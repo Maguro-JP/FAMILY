@@ -4,7 +4,21 @@
  * and later sent over the network to meet other families.
  */
 
-export type Role = "父" | "母" | "祖父" | "祖母" | "息子" | "娘" | "ロボット" | "犬" | "猫";
+/** Role is derived from family relations each year (see lifecycle.ts updateRoles). */
+export type Role =
+  | "父" | "母" | "祖父" | "祖母" | "息子" | "娘" | "夫" | "妻" | "おじ" | "おば"
+  | "ロボット" | "犬" | "猫";
+
+export type Sex = "male" | "female" | "none";
+
+/** Appearance. Children inherit it from their parents with small changes. */
+export interface Look {
+  skin: string;
+  hair: string;
+  hairStyle: "short" | "spiky" | "long" | "bob" | "bun";
+  outfit: string;
+  accent: string;
+}
 
 export type RoomId = "living" | "kitchen" | "bedroom" | "kids" | "garden" | "outside";
 
@@ -50,7 +64,15 @@ export interface Member {
   id: string;
   name: string;
   role: Role;
+  sex: Sex;
   age: number;
+  /** Ids of parents. A parent may already be an ancestor or have left the house. */
+  parentIds: string[];
+  spouseId?: string;
+  /** 1 for the founding couple's generation; children are +1. */
+  generation: number;
+  bornYear: number;
+  look: Look;
   hobby: string;
   personality: Personality;
   needs: Needs;
@@ -72,12 +94,30 @@ export interface LogEntry {
   kind: "action" | "talk" | "diary" | "system";
 }
 
+/** A member who has passed away. Kept so the family line can be traced. */
+export interface Ancestor {
+  id: string;
+  name: string;
+  role: Role;
+  sex: Sex;
+  generation: number;
+  parentIds: string[];
+  bornYear: number;
+  diedYear: number;
+  ageAtDeath: number;
+}
+
 export interface World {
-  version: 1;
+  version: 2;
   seed: number;
   familyName: string;
   members: Member[];
   /** Simulated minutes since day 1, 00:00. */
   minutes: number;
   log: LogEntry[];
+  ancestors: Ancestor[];
+  /** Next number for member ids, so ids are never reused across generations. */
+  nextId: number;
+  /** Real time (ms since epoch) of the last save, used to catch up after a break. */
+  savedAt?: number;
 }

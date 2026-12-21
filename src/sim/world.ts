@@ -1,4 +1,5 @@
-import { isChild, isPet, isWorker } from "./family";
+import { isBaby, isChild, isElder, isPet, isWorker } from "./family";
+import { passYear, seasonOf, yearOf, YEAR_DAYS } from "./lifecycle";
 import type { Rng } from "./random";
 import type { ActionId, LogEntry, Member, Needs, RoomId, World } from "./types";
 
@@ -54,18 +55,54 @@ export function isWeekend(minutes: number): boolean {
   return weekday >= 5;
 }
 
+export function formatTime(minutes: number): string {
+  return `${String(hourOf(minutes)).padStart(2, "0")}:${String(Math.floor(minutes % 60)).padStart(2, "0")}`;
+}
+
 export function formatClock(minutes: number): string {
-  const h = hourOf(minutes);
-  const m = Math.floor(minutes % 60);
-  return `${dayOf(minutes)}日目 ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  return `${yearOf(minutes)}年目 ${seasonOf(minutes)} ${formatTime(minutes)}`;
 }
 
 /** Advances the world by `step` simulated minutes. Returns a new world. */
 export function tick(world: World, rng: Rng, step = 5): { world: World; events: WorldEvent[] } {
   const next: World = structuredClone(world);
   const events: WorldEvent[] = [];
+  tickInPlace(next, rng, step, events);
+  return { world: next, events };
+}
+
+/** Upper bound for catching up after the app was closed: 14 real days. */
+export const MAX_CATCH_UP_MINUTES = 14 * 24 * 60 * 60;
+
+/**
+ * Fast-forwards `minutes` without the language model (talk and diary events are dropped).
+ * Returns the important happenings (births, marriages, deaths, new years) for a digest.
+ * Steps are 10 minutes so two weeks away finish in a few seconds.
+ */
+export function advance(world: World, rng: Rng, minutes: number, step = 10): { world: World; digest: LogEntry[] } {
+  const next: World = structuredClone(world);
+  const digest: LogEntry[] = [];
+  const total = Math.min(minutes, MAX_CATCH_UP_MINUTES);
+  for (let done = 0; done < total; done += step) {
+    const last = next.log[next.log.length - 1];
+    tickInPlace(next, rng, Math.min(step, total - done), []);
+    const from = last ? next.log.lastIndexOf(last) + 1 : 0;
+    for (const entry of next.log.slice(from)) {
+      if (entry.kind === "system" && !entry.text.startsWith("季節は")) digest.push(entry);
+    }
+  }
+  return { world: next, digest };
+}
+
+function tickInPlace(next: World, rng: Rng, step: number, events: WorldEvent[]): void {
   const before = next.minutes;
   next.minutes += step;
+
+  // A new day is a new season; every fourth day a new year begins.
+  if (dayOf(before) !== dayOf(next.minutes)) {
+    if ((dayOf(next.minutes) - 1) % YEAR_DAYS === 0) passYear(next, rng);
+    else pushLog(next, { at: next.minutes, text: `季節は${seasonOf(next.minutes)}になりました。`, kind: "system" });
+  }
 
   for (const member of next.members) {
     applyNeeds(member, step);
@@ -77,13 +114,12 @@ export function tick(world: World, rng: Rng, step = 5): { world: World; events: 
 
   // One diary per day, written at 22:00 by a member chosen in turn.
   if (hourOf(before) < 22 && hourOf(next.minutes) >= 22) {
-    const writers = next.members.filter((m) => !isPet(m));
+    const writers = next.members.filter((m) => !isPet(m) && !isBaby(m));
     if (writers.length > 0) {
       const writer = writers[(dayOf(next.minutes) - 1) % writers.length];
       events.push({ type: "diary", memberId: writer.id });
     }
   }
-  return { world: next, events };
 }
 
 function applyNeeds(member: Member, step: number): void {
@@ -168,6 +204,11 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
     eat: (100 - hunger) * 1.3 + (mealTime ? 35 : 0),
     idle: 10,
   };
+  if (isBaby(member)) {
+    scores.sleep = (scores.sleep ?? 0) + 20; // babies sleep a lot
+    scores.talk = (100 - social) * 0.8; // being held counts as talking
+    return scores;
+  }
   if (isPet(member)) {
     scores.walk = (100 - fun) * 0.9;
     scores.talk = (100 - social) * 0.6; // playing with the family
@@ -177,7 +218,7 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
   scores.hobby = (100 - fun) * (0.5 + p.curious);
   scores.tv = (100 - fun) * 0.6;
   scores.clean = p.tidy * 35 + (member.role === "ロボット" ? 30 : 0);
-  if (member.role === "祖父" || member.role === "祖母" || p.curious > 0.7) scores.garden = (100 - fun) * 0.7 + 10;
+  if (isElder(member) || p.curious > 0.7) scores.garden = (100 - fun) * 0.7 + 10;
   if ((isWorker(member) || member.role === "ロボット") && [6, 11, 18].includes(hour)) scores.cook = 70;
   if (isWorker(member) && weekday && hour >= 8 && hour < 10 && !didToday(world, member, "work")) scores.work = 110;
   if (isChild(member) && weekday && hour >= 7 && hour < 9 && !didToday(world, member, "school")) scores.school = 110;
@@ -195,7 +236,7 @@ function didToday(world: World, member: Member, action: ActionId): boolean {
 
 function findTalkPartner(world: World, member: Member, rng: Rng): Member | undefined {
   const candidates = world.members.filter(
-    (m) => m.id !== member.id && m.room !== "outside" && m.action !== "sleep" && m.action !== "talk" && !(isPet(m) && isPet(member)),
+    (m) => m.id !== member.id && m.room !== "outside" && m.action !== "sleep" && m.action !== "talk" && !(isPet(m) && isPet(member)) && !(isBaby(m) && isBaby(member)),
   );
   if (candidates.length === 0) return undefined;
   return candidates[Math.floor(rng() * candidates.length)];

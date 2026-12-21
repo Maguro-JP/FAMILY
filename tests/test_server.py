@@ -31,7 +31,8 @@ class ServerTest(unittest.TestCase):
         self.dist.cleanup()
 
     def serve(self, writer):
-        server = start_server(writer, 0, self.dist.name)
+        server = start_server(writer, 0, self.dist.name, lan_port=0)
+        self.server = server
         self.addCleanup(server.shutdown)
         return f"http://127.0.0.1:{server.server_address[1]}"
 
@@ -57,6 +58,35 @@ class ServerTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             post(base + "/llm/generate", {"system": "s", "user": "u"})
         self.assertEqual(ctx.exception.code, 503)
+
+
+    def test_world_snapshot_and_lan_watch(self):
+        base = self.serve(EchoWriter())
+        self.assertEqual(urllib.request.urlopen(base + "/api/world", timeout=5).status, 204)
+        post(base + "/api/world", {"version": 2, "familyName": "テスト"})
+        self.assertEqual(json.loads(get(base + "/api/world")[1])["familyName"], "テスト")
+
+        url = post(base + "/api/lan/start", {})["url"]
+        self.addCleanup(self.server.lan.stop)
+        key = url.split("?k=")[1]
+        port = url.split(":")[2].split("/")[0]
+        watch = f"http://127.0.0.1:{port}"
+        self.assertEqual(json.loads(get(f"{watch}/api/world?k={key}")[1])["familyName"], "テスト")
+        self.assertIn(b"family", get(watch + "/")[1])
+        for bad in ("/api/world", "/api/world?k=wrong"):
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                get(watch + bad)
+            self.assertEqual(ctx.exception.code, 403)
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            get(watch + "/llm/health")
+        self.assertEqual(ctx.exception.code, 404)
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            post(watch + "/api/world", {"version": 2})
+        self.assertEqual(ctx.exception.code, 501)  # watchers cannot write
+
+        post(base + "/api/lan/stop", {})
+        with self.assertRaises(OSError):
+            get(f"{watch}/api/world?k={key}")
 
 
 if __name__ == "__main__":

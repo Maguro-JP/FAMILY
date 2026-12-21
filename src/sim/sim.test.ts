@@ -132,3 +132,93 @@ describe("one minute steps", () => {
     expect(world.minutes).toBe(7 * 60 + 1440);
   });
 });
+
+import { deathChance, passYear, updateRoles } from "./lifecycle";
+import { migrateWorld } from "./family";
+import { advance, MAX_CATCH_UP_MINUTES } from "./world";
+
+describe("generations", () => {
+  it("keeps the family going for 300 years with consistent records", () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const world = generateWorld(seed);
+      const rng = createRng(seed * 7);
+      let births = 0;
+      for (let year = 0; year < 300; year++) {
+        const before = world.members.length + world.ancestors.length;
+        world.minutes += 4 * 1440;
+        passYear(world, rng);
+        births += world.log.filter((e) => e.text.includes("が生まれました")).length > 0 ? 1 : 0;
+        expect(world.members.some((m) => m.role !== "犬" && m.role !== "猫" && m.role !== "ロボット")).toBe(true);
+        const ids = [...world.members, ...world.ancestors].map((m) => m.id);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(new Set(world.members.map((m) => m.name)).size).toBe(world.members.length);
+        for (const m of world.members) {
+          if (m.spouseId && world.members.some((o) => o.id === m.spouseId)) {
+            expect(world.members.find((o) => o.id === m.spouseId)!.spouseId).toBe(m.id);
+          }
+        }
+        expect(world.members.length).toBeLessThan(25);
+        void before;
+      }
+      expect(births).toBeGreaterThan(0);
+      expect(world.ancestors.length).toBeGreaterThan(5);
+      expect(Math.max(...world.members.map((m) => m.generation))).toBeGreaterThan(5);
+    }
+  });
+
+  it("children inherit skin from a parent", () => {
+    const world = generateWorld(99);
+    const rng = createRng(3);
+    for (let i = 0; i < 80; i++) {
+      world.minutes += 4 * 1440;
+      passYear(world, rng);
+    }
+    const all = world.members;
+    for (const child of all) {
+      const parents = all.filter((p) => child.parentIds.includes(p.id) && p.sex !== "none");
+      if (parents.length === 0) continue;
+      expect(parents.map((p) => p.look.skin)).toContain(child.look.skin);
+    }
+  });
+
+  it("death becomes likely only in old age", () => {
+    const base = generateWorld(1).members[0];
+    expect(deathChance({ ...base, age: 30 })).toBeLessThan(0.01);
+    expect(deathChance({ ...base, age: 90 })).toBeGreaterThan(0.5);
+  });
+
+  it("names roles from relations", () => {
+    const world = generateWorld(4);
+    updateRoles(world);
+    for (const m of world.members) {
+      const kids = world.members.filter((k) => k.parentIds.includes(m.id));
+      if (kids.length > 0 && m.role !== "祖父" && m.role !== "祖母") expect(["父", "母"]).toContain(m.role);
+    }
+  });
+
+  it("migrates a first-version save", () => {
+    const old = { ...generateWorld(6), version: 1 } as unknown as Record<string, unknown>;
+    delete old.ancestors;
+    const migrated = migrateWorld(old)!;
+    expect(migrated.version).toBe(2);
+    expect(migrated.ancestors).toEqual([]);
+  });
+});
+
+describe("advance (catching up)", () => {
+  it("moves time forward and reports yearly happenings", () => {
+    const world = generateWorld(12);
+    const { world: after, digest } = advance(world, createRng(1), 3 * 4 * 1440);
+    expect(after.minutes).toBe(world.minutes + 3 * 4 * 1440);
+    expect(digest.filter((e) => e.text.includes("春が来ました")).length).toBe(3);
+    expect(digest.some((e) => e.text.startsWith("季節は"))).toBe(false);
+  });
+
+  it("caps the catch-up length", () => {
+    const world = generateWorld(12);
+    const start = performance.now();
+    const { world: after } = advance(world, createRng(1), MAX_CATCH_UP_MINUTES * 10);
+    expect(after.minutes - world.minutes).toBe(MAX_CATCH_UP_MINUTES);
+    expect(performance.now() - start).toBeLessThan(60_000);
+  });
+});

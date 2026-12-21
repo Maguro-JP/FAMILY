@@ -1,3 +1,4 @@
+import { migrateWorld } from "../sim/family";
 import type { World } from "../sim/types";
 
 /**
@@ -8,15 +9,9 @@ import type { World } from "../sim/types";
 const CURRENT_KEY = "ai-family:world";
 const PREVIOUS_KEY = "ai-family:previous";
 
-function isWorld(value: unknown): value is World {
-  const w = value as World;
-  return !!w && w.version === 1 && Array.isArray(w.members) && typeof w.minutes === "number";
-}
-
 function read(key: string): World | null {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
-    return isWorld(parsed) ? parsed : null;
+    return migrateWorld(JSON.parse(localStorage.getItem(key) ?? "null"));
   } catch {
     return null;
   }
@@ -26,7 +21,7 @@ export const loadWorld = () => read(CURRENT_KEY);
 export const loadPreviousWorld = () => read(PREVIOUS_KEY);
 
 export function saveWorld(world: World): void {
-  localStorage.setItem(CURRENT_KEY, JSON.stringify(world));
+  localStorage.setItem(CURRENT_KEY, JSON.stringify({ ...world, savedAt: Date.now() }));
 }
 
 export function archiveWorld(world: World): void {
