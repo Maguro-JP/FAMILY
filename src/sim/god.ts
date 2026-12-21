@@ -220,8 +220,8 @@ export function whenFrom(text: string, now: number): number {
   if (days) return dayStart + Number(days[1]) * 1440 + 9 * 60;
   if (/来年/.test(text)) return (Math.floor(now / (4 * 1440)) + 1) * 4 * 1440 + 9 * 60;
   if (/来季|次の季節|明日/.test(text)) return dayStart + 1440 + 9 * 60;
-  if (/今夜|今晩|夜に/.test(text)) return Math.max(now + 1, dayStart + 20 * 60);
-  return now + 1;
+  if (/今夜|今晩|夜に/.test(text)) return Math.max(now, dayStart + 20 * 60);
+  return now;
 }
 
 /** Reads the watcher's message with plain rules. The model may refine it, but this always works. */

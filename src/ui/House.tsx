@@ -2,9 +2,15 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { seasonOf } from "../sim/lifecycle";
 import { ACTIONS, placeOf } from "../sim/world";
 import { AREA_INFO, homeLabel } from "../sim/economy";
-import { ROOM_LABEL, type ActionId, type Member, type PlaceId, type RoomId, type World } from "../sim/types";
+import { ROOM_LABEL, type ActionId, type AreaKind, type Member, type PlaceId, type RoomId, type World } from "../sim/types";
 import { Avatar } from "./Avatar";
 
+
+/** Where the sun is across the sky: rises at 5:00 on the left, sets at 19:00 on the right. */
+function sunLeft(minutes: number): number {
+  const hour = (minutes % 1440) / 60;
+  return Math.min(92, Math.max(4, ((hour - 5) / 14) * 88 + 4));
+}
 
 /** Part of the day, used for light and sky colours. */
 export function dayPhase(minutes: number): "dawn" | "day" | "dusk" | "night" {
@@ -78,6 +84,93 @@ const FURNITURE: Record<RoomId, ReactNode> = {
       <line x1="0" y1="58" x2="184" y2="58" strokeDasharray="8 6" />
       <rect x="150" y="18" width="26" height="40" className="f-fill" />
       <path d="M146 20 L163 6 L180 20" className="f-fill" />
+    </g>
+  ),
+};
+
+/** Far-away scenery behind the town, by where the family lives. */
+const BACKDROP: Record<AreaKind, ReactNode> = {
+  都会: (
+    <g className="bd">
+      {[0, 40, 70, 120, 150, 200, 240, 290, 330, 380, 420, 470, 510, 560].map((x, i) => (
+        <rect key={x} x={x} y={10 + ((i * 23) % 40)} width={30 + ((i * 7) % 20)} height={80} />
+      ))}
+    </g>
+  ),
+  郊外: <path className="bd" d="M0 80 V50 Q80 30 160 48 T320 40 T480 46 T600 38 V80 z" />,
+  下町: (
+    <g className="bd">
+      <path d="M0 80 V56 L30 46 L60 56 L90 44 L120 56 L150 48 L180 56 L210 42 L240 56 L270 48 L300 56 L330 44 L360 56 L390 46 L420 56 L450 42 L480 56 L510 48 L540 56 L570 44 L600 56 V80 z" />
+      <rect x="440" y="4" width="10" height="52" />
+    </g>
+  ),
+  海辺の町: (
+    <g className="bd">
+      <rect x="0" y="40" width="600" height="40" className="sea" />
+      <path d="M380 40 L420 18 L470 40 z" />
+    </g>
+  ),
+  山あいの村: <path className="bd" d="M0 80 V60 L70 14 L130 50 L200 6 L290 56 L360 20 L430 54 L510 10 L600 52 V80 z" />,
+};
+
+/** Buildings for each place in town, drawn at the bottom of their area. */
+const BUILDINGS: Record<PlaceId, ReactNode> = {
+  school: (
+    <g>
+      <rect x="20" y="20" width="144" height="44" fill="#f1e6cf" />
+      <rect x="72" y="4" width="40" height="22" fill="#f1e6cf" />
+      <circle cx="92" cy="15" r="7" fill="#fff" />
+      <path d="M92 10 v5 h4" stroke="#2a2522" strokeWidth="1.4" fill="none" />
+      {[30, 52, 120, 142].map((x) => <rect key={x} x={x} y="30" width="14" height="12" className="win" />)}
+      <rect x="84" y="40" width="16" height="24" fill="#8a5a2b" />
+    </g>
+  ),
+  office: (
+    <g>
+      <rect x="40" y="0" width="70" height="64" fill="#9fb1c2" />
+      <rect x="110" y="20" width="40" height="44" fill="#b9c6d3" />
+      {[6, 18, 30, 42].map((y) => [48, 66, 84].map((x) => <rect key={`${x}-${y}`} x={x} y={y} width="12" height="8" className="win" />))}
+      {[28, 40].map((y) => <rect key={y} x="118" y={y} width="24" height="7" className="win" />)}
+    </g>
+  ),
+  shop: (
+    <g>
+      <rect x="14" y="24" width="156" height="40" fill="#f6efe2" />
+      <path d="M10 24 h164 l-6 12 h-152 z" className="awning" />
+      <rect x="24" y="40" width="40" height="24" className="win" />
+      <rect x="120" y="40" width="40" height="24" className="win" />
+      <rect x="80" y="40" width="24" height="24" fill="#8a5a2b" />
+    </g>
+  ),
+  park: (
+    <g>
+      <rect x="0" y="54" width="184" height="10" fill="#9cc47a" />
+      <circle cx="30" cy="30" r="20" fill="#5f9e4a" />
+      <rect x="27" y="40" width="6" height="18" fill="#7a5230" />
+      <circle cx="150" cy="34" r="16" fill="#6fae55" />
+      <rect x="147" y="42" width="6" height="16" fill="#7a5230" />
+      <rect x="76" y="46" width="34" height="4" fill="#8a5a2b" />
+      <line x1="80" y1="50" x2="80" y2="58" stroke="#2a2522" strokeWidth="2" />
+      <line x1="106" y1="50" x2="106" y2="58" stroke="#2a2522" strokeWidth="2" />
+    </g>
+  ),
+  cafe: (
+    <g>
+      <path d="M30 30 L92 2 L154 30 z" fill="#c0563f" />
+      <rect x="40" y="30" width="104" height="34" fill="#fbf4e6" />
+      <rect x="56" y="38" width="20" height="16" className="win" />
+      <rect x="108" y="38" width="20" height="16" className="win" />
+      <rect x="84" y="42" width="16" height="22" fill="#8a5a2b" />
+    </g>
+  ),
+  away: (
+    <g>
+      <rect x="0" y="54" width="184" height="4" fill="#555" />
+      <rect x="16" y="24" width="150" height="30" rx="8" fill="#e8ecef" />
+      <rect x="16" y="40" width="150" height="5" fill="var(--red)" />
+      {[28, 58, 88, 118].map((x) => <rect key={x} x={x} y="28" width="22" height="10" className="win" />)}
+      <circle cx="40" cy="56" r="5" fill="#333" />
+      <circle cx="140" cy="56" r="5" fill="#333" />
     </g>
   ),
 };
@@ -168,7 +261,16 @@ export function House({ world, selectedId, onSelect }: { world: World; selectedI
   return (
     <section className={`house phase-${phase} weather-${world.weather}`} data-season={season} aria-label="家と町の見取り図">
       <div className="sky" aria-hidden>
-        <span className={`sun ${phase}`} />
+        {phase === "night" ? (
+          <>
+            {[8, 19, 33, 47, 61, 76, 88].map((x, i) => <span key={x} className="star" style={{ left: `${x}%`, top: `${20 + ((i * 37) % 50)}%` }} />)}
+            <span className="moon" />
+          </>
+        ) : (
+          <span className={`sun ${phase}`} style={{ left: `${sunLeft(world.minutes)}%` }} />
+        )}
+        {world.weather !== "晴れ" && world.weather !== "猛暑" && [10, 42, 70].map((x) => <span key={x} className="cloud" style={{ left: `${x}%` }} />)}
+        {(world.weather === "晴れ" || world.weather === "猛暑") && <span className="cloud small" style={{ left: "62%" }} />}
         <span className="home-tag">{homeLabel(world.home)}</span>
         <span className="season-tag">{season}</span>
       </div>
@@ -179,6 +281,8 @@ export function House({ world, selectedId, onSelect }: { world: World; selectedI
               {ROOM_LABEL[room]}
               {count(room) > 0 && <span className="count">{count(room)}</span>}
             </div>
+            {room !== "garden" && <span className="window" aria-hidden />}
+            {lit(room) && <span className="lamp" aria-hidden />}
             <svg className="furniture" viewBox="0 0 184 64" preserveAspectRatio="xMidYMax meet" aria-hidden>
               {FURNITURE[room]}
             </svg>
@@ -186,12 +290,26 @@ export function House({ world, selectedId, onSelect }: { world: World; selectedI
           </div>
         ))}
         <div className="road" style={{ top: "62%", height: "4%" }} aria-hidden />
+        <svg className="backdrop" viewBox="0 0 600 80" preserveAspectRatio="none" style={{ top: "66%", height: "22%" }} aria-hidden>
+          {BACKDROP[world.home.area]}
+        </svg>
         {PLACES.map((place) => (
           <div key={place} className={`area town town-${place}`} style={boxStyle(areas[place]!)}>
             <div className="room-name">
               {PLACE_ICON[place]} {placeLabel(place)}
               {count(place) > 0 && <span className="count">{count(place)}</span>}
             </div>
+            <svg className="building" viewBox="0 0 184 64" preserveAspectRatio="xMidYMax meet" aria-hidden>
+              {place === "park" && world.home.area === "海辺の町" ? (
+                <g>
+                  <rect x="0" y="30" width="184" height="34" fill="#7fb7d9" />
+                  <path d="M0 40 q12 -6 24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0" fill="none" stroke="#fff" strokeWidth="2" />
+                  <rect x="0" y="54" width="184" height="10" fill="#ead9a8" />
+                </g>
+              ) : (
+                BUILDINGS[place]
+              )}
+            </svg>
             <Weather weather={world.weather} />
           </div>
         ))}
@@ -226,7 +344,7 @@ function Person({ member: m, x, y, outside, selected, onSelect }: { member: Memb
   const size = outside ? 40 : m.age < 6 || m.role === "犬" || m.role === "猫" ? 46 : 58;
   return (
     <button
-      className={`person ${m.action === "sleep" ? "asleep" : ""} ${m.action === "talk" ? "talking" : ""} ${selected ? "selected" : ""} ${walking ? "walking" : ""} act-${m.action}`}
+      className={`person ${m.action === "sleep" ? "asleep" : ""} ${m.action === "talk" ? "talking" : ""} ${selected ? "selected" : ""} ${walking ? "walking" : ""} ${m.role === "ロボット" ? "robot" : ""} act-${m.action}`}
       style={{ left: `${x}%`, top: `${y}%`, ["--face" as string]: facing }}
       onClick={() => onSelect(m.id)}
       title={`${m.name}：${ACTIONS[m.action].label}`}

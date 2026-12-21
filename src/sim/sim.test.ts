@@ -489,3 +489,13 @@ describe("god chat", () => {
     expect(next.log.some((e) => e.text.includes(`${someone.name}の宝くじが当たりました`))).toBe(true);
   });
 });
+
+describe("god chat timing", () => {
+  it("an order for now happens right away", () => {
+    const w = generateWorld(9);
+    const text = "今すぐ宝くじを当てて";
+    const next = obeyGod(w, text, readOrder(w, text), "よかろう。");
+    runDueOrders(next, createRng(1));
+    expect(next.money.savings).toBe(w.money.savings + 300);
+  });
+});
