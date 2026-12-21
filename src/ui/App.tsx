@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { SpectacleLayer } from "./SpectacleLayer";
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { generateWorld, isPet, migrateWorld } from "../sim/family";
 import { createRng, randomSeed } from "../sim/random";
 import { ROOM_LABEL, type LogEntry, type Member, type RoomId, type World } from "../sim/types";
-import { checkLocalModel, createLocalGenerate, speak, writeDiary, type Generate } from "../sim/voice";
-import { ACTIONS, advance, formatClock, formatTime, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
+import { moodLabel } from "../sim/mind";
+import { checkLocalModel, choosePlan, createLocalGenerate, speak, thinkAbout, writeDiary, type Generate } from "../sim/voice";
+import { ACTIONS, advance, applyThought, formatClock, formatTime, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
 import { Avatar } from "./Avatar";
 import { archiveWorld, downloadWorld, loadPreviousWorld, loadWorld, saveWorld } from "./storage";
+
+const WEATHER_ICON: Record<World["weather"], string> = { 晴れ: "☀", くもり: "☁", 雨: "☂", 雪: "❄", 台風: "🌀", 猛暑: "🔥" };
 
 const ROOMS: RoomId[] = ["bedroom", "kids", "kitchen", "living", "garden", "outside"];
 
@@ -22,11 +26,36 @@ const SPEEDS = [
 const viewerKey = new URLSearchParams(location.search).get("k");
 
 export default function App() {
-  return viewerKey ? <Viewer viewKey={viewerKey} /> : <Host />;
+  return viewerKey ? <Viewer viewKey={viewerKey} /> : <Loader />;
 }
 
-function Host() {
-  const [world, setWorld] = useState<World>(() => loadWorld() ?? generateWorld(randomSeed()));
+/**
+ * Picks the newest of the disk save (written by the local server) and the browser copy.
+ * The disk save is the main one; the browser copy covers running without the Python side.
+ */
+function Loader() {
+  const [initial, setInitial] = useState<World | null>(null);
+  useEffect(() => {
+    const local = loadWorld();
+    fetch("/api/save")
+      .then(async (r) => (r.status === 200 ? migrateWorld(await r.json()) : null))
+      .catch(() => null)
+      .then((disk) => {
+        const newest = [disk, local].filter((w): w is World => !!w).sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))[0];
+        setInitial(newest ?? generateWorld(randomSeed()));
+      });
+  }, []);
+  if (!initial) return <p className="viewer-wait">家族を呼んでいます…</p>;
+  return <Host initial={initial} />;
+}
+
+function stamped(world: World): string {
+  return JSON.stringify({ ...world, savedAt: Date.now() });
+}
+
+function Host({ initial }: { initial: World }) {
+  const [world, setWorld] = useState<World>(initial);
+  const [notice, setNotice] = useState<string | null>(null);
   const [speed, setSpeed] = useState(0);
   const [paused, setPaused] = useState(false);
   const [model, setModel] = useState<string | null>(null);
@@ -46,6 +75,28 @@ function Host() {
 
   const generate: Generate | undefined = useMemo(() => (model ? createLocalGenerate() : undefined), [model]);
 
+  // Real headlines (if the PC is online) wait in a queue for the 19:00 TV news.
+  useEffect(() => {
+    const seen = new Set<string>();
+    const load = () =>
+      fetch("/api/news")
+        .then((r) => (r.ok ? (r.json() as Promise<{ titles: string[] }>) : { titles: [] }))
+        .then(({ titles }) => {
+          const fresh = titles.filter((t) => !seen.has(t));
+          fresh.forEach((t) => seen.add(t));
+          if (fresh.length === 0) return;
+          setWorld((w) => {
+            const aired = new Set(w.news.map((n) => n.title));
+            const queue = [...w.newsQueue, ...fresh.filter((t) => !aired.has(t) && !w.newsQueue.includes(t))].slice(-10);
+            return { ...w, newsQueue: queue };
+          });
+        })
+        .catch(() => {});
+    load();
+    const id = setInterval(load, 30 * 60 * 1000);
+    return () => clearInterval(id);
+  }, []);
+
   const handleEvents = useCallback(
     (events: WorldEvent[]) => {
       for (const event of events) {
@@ -59,6 +110,41 @@ function Host() {
           if (useModel) busy.current = true;
           speak(useModel, current, speaker, listener, rng)
             .then((line) => setWorld((w) => withLine(w, speaker.id, listener.name, line)))
+            .finally(() => {
+              if (useModel) busy.current = false;
+            });
+        } else if (event.type === "plan") {
+          const member = current.members.find((m) => m.id === event.memberId);
+          if (!member || busy.current || !generate) continue;
+          busy.current = true;
+          choosePlan(generate, current, member)
+            .then((choice) => {
+              if (!choice) return;
+              setWorld((w) => {
+                const next = structuredClone(w);
+                const m = next.members.find((x) => x.id === member.id);
+                if (!m || !m.intent) return w;
+                m.intent = { ...m.intent, action: choice.action, label: choice.label };
+                pushLog(next, { at: next.minutes, memberId: m.id, text: `${m.name}は今日「${choice.label}」をしようと決めました。`, kind: "thought" });
+                return next;
+              });
+            })
+            .finally(() => {
+              busy.current = false;
+            });
+        } else if (event.type === "thought") {
+          const member = current.members.find((m) => m.id === event.memberId);
+          if (!member) continue;
+          const useModel = !busy.current ? generate : undefined;
+          if (useModel) busy.current = true;
+          thinkAbout(useModel, current, member, event.about, event.fallback)
+            .then((text) =>
+              setWorld((w) => {
+                const next = structuredClone(w);
+                applyThought(next, member.id, text);
+                return next;
+              }),
+            )
             .finally(() => {
               if (useModel) busy.current = false;
             });
@@ -84,19 +170,45 @@ function Host() {
     return () => clearInterval(id);
   }, [paused, speed, rng, handleEvents, catchUp.running]);
 
-  // Save locally, and hand the latest state to the local server for watchers.
+  // Saving:
+  // - every 2 s the latest state goes to the local server's memory (phones watch it;
+  //   the server writes it to disk every minute, keeps hourly backups, and saves on exit);
+  // - every minute and when the page closes, a copy also goes to the browser.
+  // Fixed intervals, not "after the last change", because the world changes every tick.
   useEffect(() => {
     if (catchUp.running) return; // keep the old savedAt until catching up is finished
-    const id = setTimeout(() => {
-      saveWorld(world);
-      fetch("/api/world", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(world) }).catch(() => {});
-    }, 1000);
-    return () => clearTimeout(id);
-  }, [world, catchUp.running]);
+    const share = () =>
+      fetch("/api/world", { method: "POST", headers: { "Content-Type": "application/json" }, body: stamped(worldRef.current) }).catch(() => {});
+    const local = () => saveWorld(worldRef.current);
+    share();
+    local();
+    const a = setInterval(share, 2000);
+    const b = setInterval(local, 60_000);
+    window.addEventListener("beforeunload", local);
+    return () => {
+      clearInterval(a);
+      clearInterval(b);
+      window.removeEventListener("beforeunload", local);
+    };
+  }, [catchUp.running]);
 
-  const startNewFamily = () => {
-    if (!confirm("いまの家族は「ひとつ前の家族」として保存され、新しい家族が生まれます。よろしいですか？")) return;
+  const saveNow = async () => {
+    saveWorld(world);
+    try {
+      const res = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: stamped(world) });
+      const body = (await res.json()) as { saved?: string; error?: string };
+      if (!res.ok) throw new Error(body.error ?? String(res.status));
+      setNotice(`保存しました（${body.saved}）`);
+    } catch (error) {
+      setNotice(`ファイルへの保存に失敗しました。ブラウザ側には保存済みです（${String(error)}）`);
+    }
+    setTimeout(() => setNotice(null), 5000);
+  };
+
+  const startNewFamily = async () => {
+    if (!confirm("いまの家族は「ひとつ前の家族」として保存され、ファイルにもバックアップを残してから新しい家族が生まれます。よろしいですか？")) return;
     archiveWorld(world);
+    await saveNow(); // a named backup of the current family before it is replaced
     setWorld(generateWorld(randomSeed()));
   };
 
@@ -147,6 +259,9 @@ function Host() {
       footer={
         <>
           <div className="manage">
+            <button className="primary" onClick={saveNow}>
+              💾 保存
+            </button>
             <button onClick={toggleLan}>{lanUrl ? "スマホへの公開を止める" : "📱 スマホで見る"}</button>
             <button onClick={() => downloadWorld(world)}>家族を書き出す</button>
             <button onClick={restorePrevious}>ひとつ前の家族に戻す</button>
@@ -154,6 +269,7 @@ function Host() {
               新しい家族（ランダム）
             </button>
           </div>
+          {notice && <p className="lan">{notice}</p>}
           {lanUrl && (
             <p className="lan">
               同じ Wi-Fi のスマホで次の番地を開くと、見るだけの画面が出ます: <code>{lanUrl}</code>
@@ -179,7 +295,7 @@ interface CatchUpState {
  * When the app was closed for a while, the world moves on by the same amount
  * (1 real second = 1 minute), fast-forwarded in small chunks so the window stays responsive.
  */
-function useCatchUp(initial: World, setWorld: (w: World) => void, rng: ReturnType<typeof createRng>): CatchUpState {
+function useCatchUp(initial: World, setWorld: React.Dispatch<React.SetStateAction<World>>, rng: ReturnType<typeof createRng>): CatchUpState {
   const [awayMinutes] = useState(() => {
     if (!initial.savedAt) return 0;
     const seconds = Math.floor((Date.now() - initial.savedAt) / 1000); // 1 real second = 1 minute
@@ -207,7 +323,9 @@ function useCatchUp(initial: World, setWorld: (w: World) => void, rng: ReturnTyp
       if (done < awayMinutes) {
         setTimeout(step, 0);
       } else {
-        setWorld(current);
+        // Keep headlines fetched while catching up.
+        const caught = current;
+        setWorld((latest) => ({ ...caught, newsQueue: [...new Set([...caught.newsQueue, ...latest.newsQueue])].slice(-10) }));
         // Keep a year heading only when something happened in that year.
         setDigest(collected.filter((e, i) => !e.text.includes("春が来ました") || (collected[i + 1] && !collected[i + 1].text.includes("春が来ました"))));
         setRunning(false);
@@ -290,18 +408,21 @@ function Viewer({ viewKey }: { viewKey: string }) {
 
 function WorldView({ world, header, footer }: { world: World; header?: ReactNode; footer?: ReactNode }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"family" | "ancestors">("family");
+  const [tab, setTab] = useState<"family" | "ancestors" | "news">("family");
   const selected = world.members.find((m) => m.id === selectedId) ?? null;
   const logs = world.log.slice(-60).reverse();
   const generation = Math.max(1, ...world.members.filter((m) => !isPet(m) && m.role !== "ロボット").map((m) => m.generation));
 
   return (
     <div className="app">
+      <SpectacleLayer world={world} />
       <header className="top">
         <h1>
           <span className="brand">AI FAMILY</span> {world.familyName}家 <small>{generation}代目</small>
         </h1>
-        <div className="clock">{formatClock(world.minutes)}</div>
+        <div className="clock">
+          {formatClock(world.minutes)} <span className="weather">{WEATHER_ICON[world.weather]} {world.weather}</span>
+        </div>
         {header}
       </header>
 
@@ -342,8 +463,13 @@ function WorldView({ world, header, footer }: { world: World; header?: ReactNode
                 <button className={tab === "ancestors" ? "on" : ""} onClick={() => setTab("ancestors")}>
                   ご先祖さま（{world.ancestors.length}）
                 </button>
+                <button className={tab === "news" ? "on" : ""} onClick={() => setTab("news")}>
+                  ニュース
+                </button>
               </div>
-              {tab === "family" ? <FamilyList world={world} onSelect={setSelectedId} /> : <Ancestors world={world} />}
+              {tab === "family" && <FamilyList world={world} onSelect={setSelectedId} />}
+              {tab === "ancestors" && <Ancestors world={world} />}
+              {tab === "news" && <News world={world} />}
             </div>
           )}
           <div className="log">
@@ -388,7 +514,9 @@ function FamilyList({ world, onSelect }: { world: World; onSelect: (id: string) 
               <Avatar member={m} size={30} />
               <span>
                 {m.name}（{m.role}・{m.age}歳）
-                <span className="doing">{ACTIONS[m.action].label}</span>
+                <span className="doing">
+                  {ACTIONS[m.action].label}・{moodLabel(m.feelings)}
+                </span>
               </span>
             </button>
           </li>
@@ -396,6 +524,19 @@ function FamilyList({ world, onSelect }: { world: World; onSelect: (id: string) 
       </ul>
       <p className="seed">種: {world.seed}</p>
     </>
+  );
+}
+
+function News({ world }: { world: World }) {
+  if (world.news.length === 0) return <p className="empty">毎晩19時にテレビでニュースが流れます。</p>;
+  return (
+    <ul className="ancestors">
+      {[...world.news].reverse().map((n, i) => (
+        <li key={i}>
+          <span className={`news-kind ${n.kind === "実際" ? "real" : ""}`}>{n.kind === "実際" ? "実際" : "世界"}</span> {formatClock(n.at)}　{n.title}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -413,6 +554,7 @@ function Ancestors({ world }: { world: World }) {
 }
 
 const NEED_LABEL = { hunger: "満腹", energy: "体力", fun: "楽しさ", social: "人恋しさ充足" } as const;
+const FEELING_LABEL = { joy: "喜び", sorrow: "悲しみ", worry: "不安" } as const;
 const TRAIT_LABEL = { sociable: "社交的", tidy: "几帳面", curious: "好奇心" } as const;
 
 function MemberCard({ member, world, onClose }: { member: Member; world: World; onClose: () => void }) {
@@ -434,15 +576,74 @@ function MemberCard({ member, world, onClose }: { member: Member; world: World; 
           <p>
             いま: {ACTIONS[member.action].label}（{ROOM_LABEL[member.room]}）
           </p>
-          <p>趣味: {member.hobby}</p>
+          <p>
+            趣味: {member.hobby}（腕前 {Math.floor(member.skill / 10)}段）
+          </p>
           {member.parentIds.length > 0 && <p>親: {member.parentIds.map(nameOf).join("・")}</p>}
           {spouse && <p>配偶者: {spouse}</p>}
           {children.length > 0 && <p>子: {children.map((c) => c.name).join("・")}</p>}
         </div>
       </div>
+      {member.persona.tone !== "鳴き声" && (
+        <>
+          <h3>人柄</h3>
+          <p className="persona">
+            一人称「{member.persona.firstPerson}」・{member.persona.tone}
+            <br />
+            大切にしていること: {member.persona.values.join("、")}
+            {member.persona.dream && (
+              <>
+                <br />夢: {member.persona.dream}
+              </>
+            )}
+            {member.intent && (
+              <>
+                <br />
+                今日やりたいこと: {member.intent.label}
+              </>
+            )}
+          </p>
+          {member.persona.memories.length > 0 && (
+            <ul className="mind">
+              {[...member.persona.memories].reverse().slice(0, 4).map((x, i) => (
+                <li key={i}>
+                  <span className="src">思い出</span> {x.text}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      <h3>気持ち: {moodLabel(member.feelings)}</h3>
+      {(Object.keys(FEELING_LABEL) as (keyof typeof FEELING_LABEL)[]).map((k) => (
+        <Bar key={k} label={FEELING_LABEL[k]} value={member.feelings[k]} kind={k} />
+      ))}
+      <h3>体の調子{member.sickDays > 0 ? "（風邪ぎみ）" : ""}</h3>
       {(Object.keys(NEED_LABEL) as (keyof typeof NEED_LABEL)[]).map((k) => (
         <Bar key={k} label={NEED_LABEL[k]} value={member.needs[k]} />
       ))}
+      {member.thoughts.length > 0 && (
+        <>
+          <h3>考えていること</h3>
+          <ul className="mind">
+            {[...member.thoughts].reverse().slice(0, 4).map((t, i) => (
+              <li key={i}>「{t.text}」</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {member.knowledge.length > 0 && (
+        <>
+          <h3>知っていること（{member.knowledge.length}）</h3>
+          <ul className="mind">
+            {[...member.knowledge].reverse().slice(0, 6).map((k, i) => (
+              <li key={i}>
+                <span className="src">{k.from ? `${k.from}から` : k.source}</span> {k.text}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <div className="traits">
         {(Object.keys(TRAIT_LABEL) as (keyof typeof TRAIT_LABEL)[]).map((k) => (
           <span key={k}>
@@ -454,12 +655,13 @@ function MemberCard({ member, world, onClose }: { member: Member; world: World; 
   );
 }
 
-function Bar({ label, value }: { label: string; value: number }) {
+function Bar({ label, value, kind }: { label: string; value: number; kind?: string }) {
+  const tone = kind ? `feel-${kind}` : value < 25 ? "low" : "";
   return (
     <div className="bar">
       <span>{label}</span>
       <div className="track">
-        <div className={`fill ${value < 25 ? "low" : ""}`} style={{ width: `${value}%` }} />
+        <div className={`fill ${tone}`} style={{ width: `${value}%` }} />
       </div>
     </div>
   );

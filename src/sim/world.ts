@@ -1,5 +1,7 @@
-import { isBaby, isChild, isElder, isPet, isWorker } from "./family";
+import { onHour, type PlanRequest, type ThoughtRequest } from "./events";
+import { isBaby, isChild, isElder, isHuman, isPet, isWorker } from "./family";
 import { passYear, seasonOf, yearOf, YEAR_DAYS } from "./lifecycle";
+import { feel, learn, settle, share, think } from "./mind";
 import type { Rng } from "./random";
 import type { ActionId, LogEntry, Member, Needs, RoomId, World } from "./types";
 
@@ -29,6 +31,8 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   garden: { label: "庭の手入れ中", room: () => "garden", minutes: [20, 40], effect: { fun: 0.7 } },
   work: { label: "仕事に出かけている", room: () => "outside", minutes: [240, 300], effect: { social: 0.15, fun: -0.05 } },
   school: { label: "学校に行っている", room: () => "outside", minutes: [240, 300], effect: { social: 0.3, fun: 0.1 } },
+  rest: { label: "具合が悪くて休んでいる", room: () => "bedroom", minutes: [120, 240], effect: { energy: 0.2, fun: -0.05 } },
+  outing: { label: "お出かけ中", room: () => "outside", minutes: [120, 180], effect: { fun: 1.0, social: 0.8 } },
   walk: { label: "散歩している", room: () => "garden", minutes: [15, 30], effect: { fun: 1.5, energy: -0.05 } },
   idle: { label: "ぼんやりしている", room: () => "living", minutes: [10, 20], effect: { energy: 0.05 } },
 };
@@ -40,7 +44,9 @@ const MAX_LOG = 300;
 
 export type WorldEvent =
   | { type: "talk"; speakerId: string; listenerId: string }
-  | { type: "diary"; memberId: string };
+  | { type: "diary"; memberId: string }
+  | ThoughtRequest
+  | PlanRequest;
 
 export function hourOf(minutes: number): number {
   return Math.floor((minutes % 1440) / 60);
@@ -85,10 +91,14 @@ export function advance(world: World, rng: Rng, minutes: number, step = 10): { w
   const total = Math.min(minutes, MAX_CATCH_UP_MINUTES);
   for (let done = 0; done < total; done += step) {
     const last = next.log[next.log.length - 1];
-    tickInPlace(next, rng, Math.min(step, total - done), []);
+    const events: WorldEvent[] = [];
+    tickInPlace(next, rng, Math.min(step, total - done), events);
+    // Without the model, thoughts take their ready-made words.
+    for (const e of events) if (e.type === "thought") applyThought(next, e.memberId, e.fallback);
     const from = last ? next.log.lastIndexOf(last) + 1 : 0;
     for (const entry of next.log.slice(from)) {
-      if (entry.kind === "system" && !entry.text.startsWith("季節は")) digest.push(entry);
+      const important = entry.kind === "system" || (entry.kind === "event" && !entry.text.startsWith("今日の天気") && !entry.text.includes("学校で「"));
+      if (important && !entry.text.startsWith("季節は")) digest.push(entry);
     }
   }
   return { world: next, digest };
@@ -98,14 +108,19 @@ function tickInPlace(next: World, rng: Rng, step: number, events: WorldEvent[]):
   const before = next.minutes;
   next.minutes += step;
 
+  const emit = (e: ThoughtRequest | PlanRequest) => events.push(e);
   // A new day is a new season; every fourth day a new year begins.
   if (dayOf(before) !== dayOf(next.minutes)) {
-    if ((dayOf(next.minutes) - 1) % YEAR_DAYS === 0) passYear(next, rng);
+    if ((dayOf(next.minutes) - 1) % YEAR_DAYS === 0) passYear(next, rng, emit);
     else pushLog(next, { at: next.minutes, text: `季節は${seasonOf(next.minutes)}になりました。`, kind: "system" });
   }
+  // Outside happenings run once at the start of each simulated hour.
+  if (hourOf(before) !== hourOf(next.minutes)) onHour(next, rng, hourOf(next.minutes), emit);
 
   for (const member of next.members) {
     applyNeeds(member, step);
+    settle(member, step);
+    practice(next, member, step);
     member.remaining -= step;
   }
   for (const member of next.members) {
@@ -132,6 +147,28 @@ function applyNeeds(member: Member, step: number): void {
   }
 }
 
+/** Hobbies get better with practice; every 10 points is remembered as a small achievement. */
+function practice(world: World, member: Member, step: number): void {
+  if (member.action !== "hobby") return;
+  const before = Math.floor(member.skill / 10);
+  member.skill = Math.min(100, member.skill + step * 0.02);
+  const after = Math.floor(member.skill / 10);
+  if (after > before) {
+    const text = `${member.hobby}の腕前が${after}段になった`;
+    learn(member, text, "趣味", world.minutes);
+    feel(member, { joy: 15 });
+    pushLog(world, { at: world.minutes, memberId: member.id, text: `${member.name}は${text}。`, kind: "event" });
+  }
+}
+
+/** Records a thought and shows it in the log. Used by the window and while catching up. */
+export function applyThought(world: World, memberId: string, text: string): void {
+  const member = world.members.find((m) => m.id === memberId);
+  if (!member || !text) return;
+  think(member, text, world.minutes);
+  pushLog(world, { at: world.minutes, memberId, text: `${member.name}（心の声）${text}`, kind: "thought" });
+}
+
 function clamp(value: number): number {
   return Math.max(0, Math.min(100, value));
 }
@@ -148,12 +185,20 @@ function startNextAction(world: World, member: Member, rng: Rng, events: WorldEv
       begin(world, partner, "talk", minutes);
       member.partnerId = partner.id;
       partner.partnerId = member.id;
+      // Talking comforts, and passes on what one knows (this is how knowledge crosses generations).
+      feel(member, { sorrow: -6, worry: -4 });
+      feel(partner, { sorrow: -6, worry: -4 });
+      if (isHuman(member) && isHuman(partner) && partner.age >= 4 && rng() < 0.3) {
+        const told = share(member, partner, world.minutes, rng());
+        if (told) pushLog(world, { at: world.minutes, memberId: partner.id, text: `${partner.name}は${member.name}から「${told.text}」と教わりました。`, kind: "event" });
+      }
       events.push({ type: "talk", speakerId: member.id, listenerId: partner.id });
       return;
     }
     begin(world, member, "idle", rangeIn(rng, ACTIONS.idle.minutes));
     return;
   }
+  if (action === "work" || action === "school") member.attended = { ...member.attended, [action]: dayOf(world.minutes) };
   begin(world, member, action, rangeIn(rng, ACTIONS[action].minutes));
 }
 
@@ -202,36 +247,39 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
   const scores: Partial<Record<ActionId, number>> = {
     sleep: night ? 120 : (100 - energy) * 1.2 - 50,
     eat: (100 - hunger) * 1.3 + (mealTime ? 35 : 0),
-    idle: 10,
+    idle: 10 + member.feelings.sorrow * 0.4, // sad people sit still
   };
+  if (member.sickDays > 0 && !night) return { rest: 200, eat: scores.eat, sleep: scores.sleep };
   if (isBaby(member)) {
     scores.sleep = (scores.sleep ?? 0) + 20; // babies sleep a lot
     scores.talk = (100 - social) * 0.8; // being held counts as talking
     return scores;
   }
   if (isPet(member)) {
-    scores.walk = (100 - fun) * 0.9;
+    scores.walk = (100 - fun) * 0.9 - (["雨", "雪", "台風"].includes(world.weather) ? 70 : 0);
     scores.talk = (100 - social) * 0.6; // playing with the family
     return scores;
   }
-  scores.talk = (100 - social) * (0.5 + p.sociable);
+  scores.talk = (100 - social) * (0.5 + p.sociable) + member.feelings.joy * 0.15 + member.feelings.worry * 0.2;
   scores.hobby = (100 - fun) * (0.5 + p.curious);
   scores.tv = (100 - fun) * 0.6;
   scores.clean = p.tidy * 35 + (member.role === "ロボット" ? 30 : 0);
   if (isElder(member) || p.curious > 0.7) scores.garden = (100 - fun) * 0.7 + 10;
+  if (hour === 19) scores.tv = (scores.tv ?? 0) + 40; // the evening news
+  const badWeather = ["雨", "雪", "台風"].includes(world.weather);
+  if (badWeather && scores.garden !== undefined) scores.garden -= 80;
+  if (world.weather === "猛暑" && scores.garden !== undefined) scores.garden -= 30;
   if ((isWorker(member) || member.role === "ロボット") && [6, 11, 18].includes(hour)) scores.cook = 70;
-  if (isWorker(member) && weekday && hour >= 8 && hour < 10 && !didToday(world, member, "work")) scores.work = 110;
-  if (isChild(member) && weekday && hour >= 7 && hour < 9 && !didToday(world, member, "school")) scores.school = 110;
+  if (isWorker(member) && weekday && hour >= 8 && hour < 10 && member.attended?.work !== dayOf(world.minutes)) scores.work = 110;
+  if (isChild(member) && weekday && hour >= 7 && hour < 9 && member.attended?.school !== dayOf(world.minutes)) scores.school = 110;
+  // The member's own wish for today.
+  if (member.intent && member.intent.day === dayOf(world.minutes) && !night) {
+    scores[member.intent.action] = (scores[member.intent.action] ?? 0) + 35;
+  }
   if (night) {
     for (const key of Object.keys(scores) as ActionId[]) if (key !== "sleep") scores[key] = (scores[key] ?? 0) - 60;
   }
   return scores;
-}
-
-function didToday(world: World, member: Member, action: ActionId): boolean {
-  const dayStart = (dayOf(world.minutes) - 1) * 1440;
-  const label = `${member.name}は${ACTIONS[action].label}。`;
-  return world.log.some((e) => e.at >= dayStart && e.memberId === member.id && e.text === label);
 }
 
 function findTalkPartner(world: World, member: Member, rng: Rng): Member | undefined {

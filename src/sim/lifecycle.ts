@@ -1,4 +1,7 @@
 import { createMember, inheritLook, isElder, isHuman, isPet, isRobot, marry, YEAR_DAYS, yearOfMinutes } from "./family";
+import type { Emit } from "./events";
+import { feel } from "./mind";
+import { growUp, remember } from "./persona";
 import { intBetween, pick, type Rng } from "./random";
 import type { Member, Role, World } from "./types";
 
@@ -35,7 +38,7 @@ export function deathChance(member: Member): number {
 type Say = (text: string, memberId?: string) => void;
 
 /** Runs the yearly events on `world` in place. */
-export function passYear(world: World, rng: Rng): void {
+export function passYear(world: World, rng: Rng, emit: Emit = () => {}): void {
   const year = yearOf(world.minutes);
   const say: Say = (text, memberId) => {
     world.log.push({ at: world.minutes, memberId, text, kind: "system" });
@@ -43,8 +46,11 @@ export function passYear(world: World, rng: Rng): void {
   };
   say(`${year}年目の春が来ました。`);
 
-  for (const m of world.members) m.age += 1;
-  deaths(world, rng, year, say);
+  for (const m of world.members) {
+    m.age += 1;
+    if (isHuman(m) && growUp(m, rng)) say(`${m.name}は${m.age === 18 ? "大人" : "長老"}の仲間入りをしました。夢は「${m.persona.dream}」。`, m.id);
+  }
+  deaths(world, rng, year, say, emit);
   marriages(world, rng, say);
   births(world, rng, say);
   pets(world, rng, say);
@@ -52,7 +58,7 @@ export function passYear(world: World, rng: Rng): void {
   updateRoles(world);
 }
 
-function deaths(world: World, rng: Rng, year: number, say: Say): void {
+function deaths(world: World, rng: Rng, year: number, say: Say, emit: Emit): void {
   for (const m of [...world.members]) {
     if (rng() >= deathChance(m)) continue;
     world.members = world.members.filter((x) => x.id !== m.id);
@@ -70,6 +76,14 @@ function deaths(world: World, rng: Rng, year: number, say: Say): void {
     say(isPet(m) ? `${m.name}（${m.role}）が${m.age}歳で天国へ旅立ちました。` : `${m.name}が${m.age}歳で亡くなりました。`, m.id);
     for (const other of world.members) {
       if (other.partnerId === m.id) other.partnerId = undefined;
+      // Grief is deepest for spouse, parents and children.
+      const close = other.spouseId === m.id || other.parentIds.includes(m.id) || m.parentIds.includes(other.id);
+      feel(other, { sorrow: close ? 70 : isPet(m) ? 30 : 45, joy: -20 });
+      if (isHuman(other) && other.age >= 6) remember(other, `${m.name}との別れ`, world.minutes);
+    }
+    const mourner = world.members.find((o) => isHuman(o) && (o.spouseId === m.id || o.parentIds.includes(m.id))) ?? world.members.find(isHuman);
+    if (mourner) {
+      emit({ type: "thought", memberId: mourner.id, about: `${m.name}が亡くなった`, fallback: `${m.name}、いままでありがとう。` });
     }
   }
 }
@@ -97,6 +111,9 @@ function marriages(world: World, rng: Rng, say: Say): void {
     });
     world.members.push(spouse);
     marry(m, spouse);
+    for (const o of world.members) feel(o, { joy: 25 });
+    remember(m, `${spouse.name}と結婚した`, world.minutes);
+    remember(spouse, `${m.name}と結婚して${world.familyName}家に来た`, world.minutes);
     say(`${m.name}と${spouse.name}が結婚しました。${spouse.name}が家族に加わりました。`, m.id);
   }
 }
@@ -118,6 +135,9 @@ function births(world: World, rng: Rng, say: Say): void {
       look: inheritLook(rng, [father, mother], sex),
     });
     world.members.push(baby);
+    for (const o of world.members) feel(o, { joy: 35 });
+    remember(mother, `${baby.name}が生まれた`, world.minutes);
+    remember(father, `${baby.name}が生まれた`, world.minutes);
     say(`${mother.name}と${father.name}に${sex === "male" ? "男の子" : "女の子"}が生まれました。名前は${baby.name}です。`, baby.id);
   }
 }

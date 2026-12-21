@@ -1,3 +1,4 @@
+import { createPersona } from "./persona";
 import { createRng, intBetween, pick, type Rng } from "./random";
 import type { Look, Member, Role, Sex, World } from "./types";
 
@@ -22,7 +23,7 @@ export function generateWorld(seed: number, startMinutes = 7 * 60): World {
   const rng = createRng(seed);
   const familyName = pick(rng, FAMILY_NAMES);
   const world: World = {
-    version: 2,
+    version: 3,
     seed,
     familyName,
     members: [],
@@ -30,6 +31,9 @@ export function generateWorld(seed: number, startMinutes = 7 * 60): World {
     log: [{ at: startMinutes, text: `${familyName}家の暮らしが始まりました。`, kind: "system" }],
     ancestors: [],
     nextId: 0,
+    weather: "晴れ",
+    news: [],
+    newsQueue: [],
   };
   const add = (role: Role, age: number, generation: number, parentIds: string[] = [], look?: Look) => {
     const member = createMember(world, rng, { role, sex: sexOf(role, rng), age, generation, parentIds, look });
@@ -98,6 +102,20 @@ export function createMember(world: World, rng: Rng, spec: NewMember): Member {
     action: "idle",
     room: "living",
     remaining: 0,
+    ...freshMind(rng),
+    persona: createPersona(rng, spec.role, spec.sex, spec.age, world.members.filter((m) => spec.parentIds.includes(m.id))),
+  };
+}
+
+/** Fields added in version 3: feelings, thoughts, knowledge and small life details. */
+export function freshMind(rng: Rng): Pick<Member, "feelings" | "thoughts" | "knowledge" | "skill" | "sickDays" | "birthSeason"> {
+  return {
+    feelings: { joy: intBetween(rng, 20, 50), sorrow: intBetween(rng, 0, 15), worry: intBetween(rng, 0, 20) },
+    thoughts: [],
+    knowledge: [],
+    skill: intBetween(rng, 0, 20),
+    sickDays: 0,
+    birthSeason: intBetween(rng, 0, 3),
   };
 }
 
@@ -183,7 +201,8 @@ export function isElder(member: Member): boolean {
 export function migrateWorld(raw: unknown): World | null {
   const w = raw as World & { version: number };
   if (!w || !Array.isArray(w.members) || typeof w.minutes !== "number") return null;
-  if (w.version === 2) return w;
+  if (w.version === 3) return w;
+  if (w.version === 2) return toV3(w);
   if (w.version !== 1) return null;
   const rng = createRng(w.seed ?? 1);
   const year = yearOfMinutes(w.minutes);
@@ -204,5 +223,17 @@ export function migrateWorld(raw: unknown): World | null {
   for (const kid of members.filter((m) => m.role === "息子" || m.role === "娘")) {
     kid.parentIds = [father, mother].filter((p): p is Member => !!p).map((p) => p.id);
   }
-  return { ...w, version: 2, members, ancestors: [], nextId: members.length + 1 };
+  return toV3({ ...w, version: 2, members, ancestors: [], nextId: members.length + 1 } as unknown as World);
+}
+
+function toV3(w: World): World {
+  const rng = createRng((w.seed ?? 1) + 3);
+  return {
+    ...w,
+    version: 3,
+    members: w.members.map((m) => ({ ...freshMind(rng), ...m, persona: m.persona ?? createPersona(rng, m.role, m.sex, m.age) })),
+    weather: w.weather ?? "晴れ",
+    news: w.news ?? [],
+    newsQueue: w.newsQueue ?? [],
+  };
 }

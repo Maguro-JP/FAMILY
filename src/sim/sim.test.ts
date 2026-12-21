@@ -200,7 +200,9 @@ describe("generations", () => {
     const old = { ...generateWorld(6), version: 1 } as unknown as Record<string, unknown>;
     delete old.ancestors;
     const migrated = migrateWorld(old)!;
-    expect(migrated.version).toBe(2);
+    expect(migrated.version).toBe(3);
+    expect(migrated.members.every((m) => m.feelings && Array.isArray(m.knowledge))).toBe(true);
+    expect(migrated.newsQueue).toEqual([]);
     expect(migrated.ancestors).toEqual([]);
   });
 });
@@ -220,5 +222,155 @@ describe("advance (catching up)", () => {
     const { world: after } = advance(world, createRng(1), MAX_CATCH_UP_MINUTES * 10);
     expect(after.minutes - world.minutes).toBe(MAX_CATCH_UP_MINUTES);
     expect(performance.now() - start).toBeLessThan(60_000);
+  });
+});
+
+import { onHour } from "./events";
+import { feel, learn, moodLabel, settle, share } from "./mind";
+
+describe("outside happenings and inner life", () => {
+  it("airs queued real news first, then made-up news, and watchers learn it", () => {
+    const world = generateWorld(31, 19 * 60);
+    for (const m of world.members) {
+      m.room = "living";
+      m.action = "tv";
+      m.age = Math.max(m.age, 10);
+    }
+    world.newsQueue = ["実際の見出し"];
+    const thoughts: string[] = [];
+    onHour(world, createRng(1), 19, (e) => thoughts.push(e.memberId));
+    onHour(world, createRng(2), 19, () => {});
+    expect(world.news.map((n) => n.kind)).toEqual(["実際", "世界"]);
+    expect(world.newsQueue).toEqual([]);
+    const human = world.members.find((m) => m.role !== "犬" && m.role !== "猫" && m.role !== "ロボット")!;
+    expect(human.knowledge.some((k) => k.text === "実際の見出し")).toBe(true);
+    expect(thoughts.length).toBe(1);
+  });
+
+  it("feelings stay in range and calm down over time", () => {
+    const m = generateWorld(2).members[0];
+    feel(m, { sorrow: 500, joy: -500 });
+    expect(m.feelings.sorrow).toBe(100);
+    expect(m.feelings.joy).toBe(0);
+    expect(moodLabel(m.feelings)).toBe("悲しい");
+    settle(m, 3000);
+    expect(m.feelings.sorrow).toBeLessThan(30);
+  });
+
+  it("knowledge is shared once and capped", () => {
+    const [a, b] = generateWorld(3).members;
+    learn(a, "富士山は日本一高い", "学校", 0);
+    expect(share(a, b, 1, 0)?.text).toBe("富士山は日本一高い");
+    expect(b.knowledge[0]).toMatchObject({ source: "家族", from: a.name });
+    expect(share(a, b, 2, 0)).toBeUndefined();
+    for (let i = 0; i < 40; i++) learn(a, `ニュース${i}`, "ニュース", i);
+    expect(a.knowledge.length).toBe(24);
+    expect(a.knowledge.some((k) => k.text === "富士山は日本一高い")).toBe(true); // older school fact outlives news
+  });
+
+  it("a long run produces events, news, thoughts and passed-on knowledge", () => {
+    const { world, digest } = advance(generateWorld(77), createRng(8), 2 * 4 * 1440);
+    const kinds = new Set(world.log.map((e) => e.kind));
+    expect(world.news.length).toBeGreaterThan(0);
+    expect(world.members.some((m) => m.thoughts.length > 0)).toBe(true);
+    expect(world.members.some((m) => m.knowledge.length > 0)).toBe(true);
+    expect(digest.some((e) => e.kind === "event")).toBe(true);
+    for (const m of world.members) for (const v of Object.values(m.feelings)) expect(v).toBeGreaterThanOrEqual(0);
+    void kinds;
+  });
+
+  it("sick members rest in the daytime", () => {
+    const world = generateWorld(5, 14 * 60);
+    const m = world.members.find((x) => x.role !== "犬" && x.role !== "猫" && x.role !== "ロボット")!;
+    m.sickDays = 1;
+    expect(chooseAction(world, m, createRng(1))).toBe("rest");
+  });
+});
+
+import { createPersona, defaultIntent, parseIntent, personaPrompt } from "./persona";
+import { systemFor } from "./voice";
+
+describe("personas (one agent per member on a shared model)", () => {
+  it("every member gets a persona; people have a voice, pets do not", () => {
+    for (let seed = 0; seed < 50; seed++) {
+      for (const m of generateWorld(seed).members) {
+        expect(m.persona.values.length).toBeGreaterThan(0);
+        if (m.role === "犬" || m.role === "猫") expect(m.persona.tone).toBe("鳴き声");
+        else expect(m.persona.firstPerson.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("each call carries the speaker's own persona", () => {
+    const world = generateWorld(9);
+    const [a, b] = world.members;
+    expect(systemFor(a, "task")).toContain(`あなたは${a.name}です`);
+    expect(systemFor(a, "task")).not.toContain(`あなたは${b.name}です`);
+    expect(personaPrompt(a)).toContain(a.persona.values[0]);
+  });
+
+  it("children take a value from a parent", () => {
+    const rng = createRng(4);
+    let inherited = 0;
+    for (let i = 0; i < 100; i++) {
+      const parent = generateWorld(i).members[0];
+      const child = createPersona(rng, "娘", "female", 0, [parent]);
+      if (child.values.some((v) => parent.persona.values.includes(v))) inherited++;
+    }
+    expect(inherited).toBe(100);
+  });
+
+  it("the morning wish follows the persona and the model's answer is parsed", () => {
+    const m = generateWorld(1).members[0];
+    m.persona.values = ["家族", "自由"];
+    expect(defaultIntent(m, createRng(1)).action).toBe("talk");
+    expect(parseIntent("今日は庭仕事がしたいです")?.action).toBe("garden");
+    expect(parseIntent("わかりません")).toBeUndefined();
+  });
+
+  it("a long life gathers memories and keeps them bounded", () => {
+    const world = generateWorld(15);
+    const rng = createRng(2);
+    for (let y = 0; y < 120; y++) {
+      world.minutes += 4 * 1440;
+      passYear(world, rng);
+    }
+    expect(world.members.some((m) => m.persona.memories.length > 0)).toBe(true);
+    for (const m of world.members) expect(m.persona.memories.length).toBeLessThanOrEqual(12);
+  });
+});
+
+import { looksBroken, relationTo } from "./voice";
+
+describe("speaking quality guards", () => {
+  it("detects looping or empty answers", () => {
+    expect(looksBroken("お母さん、お母さん。")).toBe(true);
+    expect(looksBroken("あ")).toBe(true);
+    expect(looksBroken("雪がきれいだね、散歩に行こうか。")).toBe(false);
+  });
+
+  it("knows family relations from the speaker's side", () => {
+    const world = generateWorld(1);
+    for (let seed = 0; seed < 40; seed++) {
+      const w = generateWorld(seed);
+      for (const kid of w.members.filter((m) => m.parentIds.length > 0)) {
+        const parent = w.members.find((m) => m.id === kid.parentIds[0]);
+        if (!parent) continue;
+        expect(["父親", "母親"]).toContain(relationTo(kid, parent));
+        expect(["息子", "娘"]).toContain(relationTo(parent, kid));
+      }
+    }
+    void world;
+  });
+});
+
+import { spectacleOf } from "./spectacle";
+describe("spectacle", () => {
+  it("picks scenes only for big moments", () => {
+    expect(spectacleOf({ at: 0, text: "AとBに女の子が生まれました。名前はCです。", kind: "system" })?.kind).toBe("birth");
+    expect(spectacleOf({ at: 0, text: "Aが80歳で亡くなりました。", kind: "system" })?.kind).toBe("death");
+    expect(spectacleOf({ at: 0, text: "夜中に大きな地震がありました。", kind: "event" })?.kind).toBe("quake");
+    expect(spectacleOf({ at: 0, text: "季節は夏になりました。", kind: "system" })).toBeUndefined();
+    expect(spectacleOf({ at: 0, text: "誕生日だね", kind: "talk" })).toBeUndefined();
   });
 });

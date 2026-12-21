@@ -1,3 +1,4 @@
+import { moodValue } from "../sim/mind";
 import type { Member } from "../sim/types";
 
 /**
@@ -74,7 +75,9 @@ function Person({ member }: { member: Member }) {
       <Hair member={member} color={hairColor(member)} />
       <circle className="eye" cx="30" cy="27" r="2" fill="#1b1b1b" />
       <circle className="eye" cx="42" cy="27" r="2" fill="#1b1b1b" />
-      <rect className="mouth" x="33" y="34" width="6" height="1.6" rx=".8" fill="#8c4a3a" />
+      <Mouth member={member} />
+      {member.feelings.sorrow >= 60 && <path d="M27 31 q-1.5 3 0 4.5 q1.5 -1.5 0 -4.5 z" fill="#8ab4f8" />}
+      {member.sickDays > 0 && <rect x="27" y="31" width="18" height="7" rx="2" fill="#ffffff" stroke="#bbb" strokeWidth=".8" />}
       {elder && (
         <g fill="none" stroke="#5b5b5b" strokeWidth="1.4">
           <circle cx="30" cy="27" r="4.8" />
@@ -84,6 +87,14 @@ function Person({ member }: { member: Member }) {
       )}
     </>
   );
+}
+
+/** Smile when happy, a flat line when calm, turned down when sad or worried. */
+function Mouth({ member }: { member: Member }) {
+  const mood = moodValue(member.feelings);
+  const curve = Math.round(mood * 3 * 10) / 10;
+  if (Math.abs(curve) < 0.8) return <rect className="mouth" x="33" y="34" width="6" height="1.6" rx=".8" fill="#8c4a3a" />;
+  return <path className="mouth" d={`M32 ${34 - curve / 2} q4 ${curve} 8 0`} fill="none" stroke="#8c4a3a" strokeWidth="1.6" strokeLinecap="round" />;
 }
 
 function Robot() {

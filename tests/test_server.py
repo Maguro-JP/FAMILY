@@ -31,9 +31,15 @@ class ServerTest(unittest.TestCase):
         self.dist.cleanup()
 
     def serve(self, writer):
-        server = start_server(writer, 0, self.dist.name, lan_port=0)
+        from family.news import NewsFeed
+
+        from family.saves import SaveStore
+
+        self.home = tempfile.TemporaryDirectory()
+        self.addCleanup(self.home.cleanup)
+        server = start_server(writer, 0, self.dist.name, lan_port=0, news=NewsFeed("off"), store=SaveStore(self.home.name))
         self.server = server
-        self.addCleanup(server.shutdown)
+        self.addCleanup(server.close_family)
         return f"http://127.0.0.1:{server.server_address[1]}"
 
     def test_health_and_generate(self):
@@ -91,3 +97,39 @@ class ServerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ManualSaveTest(ServerTest):
+    def test_manual_save_round_trip(self):
+        base = self.serve(EchoWriter())
+        self.assertEqual(urllib.request.urlopen(base + "/api/save", timeout=5).status, 204)
+        saved = post(base + "/api/save", {"version": 3, "familyName": "保存"})["saved"]
+        self.assertTrue(saved.endswith("current.json"))
+        self.assertEqual(json.loads(get(base + "/api/save")[1])["familyName"], "保存")
+        self.assertTrue(any(n.startswith("manual-") for n in json.loads(get(base + "/api/backups")[1])["backups"]))
+
+
+class NewsTest(unittest.TestCase):
+    def test_parse_and_cache(self):
+        from family.news import NewsFeed
+
+        calls = []
+        rss = b"<rss><channel><item><title>A</title></item><item><title> B </title></item></channel></rss>"
+
+        def fetch(url):
+            calls.append(url)
+            return rss
+
+        feed = NewsFeed("http://example.invalid/rss", fetch)
+        self.assertEqual(feed.titles(), ["A", "B"])
+        self.assertEqual(feed.titles(), ["A", "B"])
+        self.assertEqual(len(calls), 1)  # cached
+
+    def test_offline_and_off(self):
+        from family.news import NewsFeed
+
+        def broken(url):
+            raise OSError("offline")
+
+        self.assertEqual(NewsFeed("http://example.invalid/rss", broken).titles(), [])
+        self.assertEqual(NewsFeed("off").titles(), [])

@@ -5,6 +5,9 @@ Main server (127.0.0.1 only, used by the window on this PC):
   POST /llm/generate  {"system": str, "user": str} -> {"text": str}
   POST /api/world     latest world JSON from the window (kept in memory)
   GET  /api/world     latest world JSON (204 until the window has sent one)
+  GET  /api/save      the saved world from disk (204 if none)
+  POST /api/save      manual save of the posted world (also kept as a named backup)
+  GET  /api/news      {"titles": [...]} real headlines for the evening TV (may be empty)
   POST /api/lan/start opens the watch server on the home network -> {"url": str}
   POST /api/lan/stop  closes it
   GET  /*             files under dist/
@@ -29,19 +32,58 @@ DIST = Path(__file__).resolve().parent.parent / "dist"
 
 
 class Snapshot:
-    """Latest world sent by the window. Watchers read it; nothing else writes it."""
+    """Latest world sent by the window. Watchers read it; the autosaver writes it to disk."""
 
     def __init__(self):
         self._lock = threading.Lock()
         self._data = None
+        self.version = 0
 
     def set(self, data):
         with self._lock:
             self._data = data
+            self.version += 1
 
     def get(self):
         with self._lock:
             return self._data
+
+
+AUTOSAVE_SECONDS = 60
+
+
+class AutoSaver:
+    """Writes the latest snapshot to disk every minute, and once more on shutdown."""
+
+    def __init__(self, snapshot, store, interval=AUTOSAVE_SECONDS):
+        self.snapshot = snapshot
+        self.store = store
+        self.interval = interval
+        self._saved_version = 0
+        self._stop = threading.Event()
+
+    def start(self):
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        while not self._stop.wait(self.interval):
+            self.flush()
+
+    def flush(self):
+        version = self.snapshot.version
+        data = self.snapshot.get()
+        if data is None or version == self._saved_version:
+            return False
+        try:
+            self.store.save(data)
+            self._saved_version = version
+            return True
+        except (OSError, ValueError):
+            return False
+
+    def stop(self):
+        self._stop.set()
+        self.flush()
 
 
 def lan_address():
@@ -105,7 +147,7 @@ class BaseHandler(BaseHTTPRequestHandler):
         pass
 
 
-def make_handler(writer, dist=DIST, snapshot=None, lan=None):
+def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=None):
     snapshot = snapshot or Snapshot()
 
     class Handler(BaseHandler):
@@ -116,6 +158,17 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None):
                 self._json(200, {"status": status, "model": writer.name if status == "ready" else None})
             elif path == "/api/world":
                 self._world()
+            elif path == "/api/save":
+                data = store.load() if store else None
+                if data is None:
+                    self.send_response(204)
+                    self.end_headers()
+                else:
+                    self._send(200, data, "application/json; charset=utf-8")
+            elif path == "/api/backups":
+                self._json(200, {"backups": store.list_backups() if store else [], "folder": str(store.dir) if store else None})
+            elif path == "/api/news":
+                self._json(200, {"titles": news.titles() if news else []})
             else:
                 self._static(path)
 
@@ -132,6 +185,15 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None):
                     return
                 snapshot.set(data)
                 self._json(200, {"ok": True})
+            elif path == "/api/save" and store is not None:
+                try:
+                    data = self._body(MAX_WORLD_BYTES)
+                    snapshot.set(data)
+                    self._json(200, {"saved": store.save(data, manual=True)})
+                except (ValueError, json.JSONDecodeError):
+                    self._json(400, {"error": "invalid world"})
+                except OSError as error:
+                    self._json(500, {"error": str(error)})
             elif path == "/api/lan/start" and lan is not None:
                 try:
                     self._json(200, {"url": lan.start()})
@@ -212,11 +274,29 @@ class LanWatch:
             self.url = None
 
 
-def start_server(writer, port=0, dist=DIST, lan_port=LAN_PORT):
-    """Starts in a background thread. port=0 picks a free port."""
+def start_server(writer, port=0, dist=DIST, lan_port=LAN_PORT, news=None, store=None):
+    """Starts in a background thread. port=0 picks a free port.
+
+    Call server.close_family() on exit: it closes the watch server and saves once more.
+    """
+    from .news import NewsFeed
+    from .saves import SaveStore
+
     snapshot = Snapshot()
     lan = LanWatch(snapshot, dist, lan_port)
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(writer, dist, snapshot, lan))
+    news = news if news is not None else NewsFeed()
+    store = store if store is not None else SaveStore()
+    saver = AutoSaver(snapshot, store)
+    saver.start()
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(writer, dist, snapshot, lan, news, store))
     server.lan = lan
+    server.saver = saver
+
+    def close_family():
+        lan.stop()
+        saver.stop()
+        server.shutdown()
+
+    server.close_family = close_family
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

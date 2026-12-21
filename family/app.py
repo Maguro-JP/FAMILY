@@ -32,6 +32,7 @@ def main(argv=None):
             while True:
                 time.sleep(3600)
         except KeyboardInterrupt:
+            server.close_family()  # save once more on Ctrl+C
             return 0
 
     from PySide6.QtCore import QUrl
@@ -45,7 +46,7 @@ def main(argv=None):
     view.load(QUrl(url))
     view.show()
     code = app.exec()
-    server.shutdown()
+    server.close_family()  # the window closed: save the last state to disk
     return code
 
 
