@@ -8,11 +8,10 @@ import { archiveWorld, downloadWorld, loadPreviousWorld, loadWorld, saveWorld } 
 
 const ROOMS: RoomId[] = ["bedroom", "kids", "kitchen", "living", "garden", "outside"];
 
-/** Real milliseconds per 5 simulated minutes. */
+/** Each tick advances 1 simulated minute. The standard pace is 1 real second = 1 minute. */
 const SPEEDS = [
-  { label: "ゆっくり", ms: 4000 },
-  { label: "ふつう", ms: 1500 },
-  { label: "はやい", ms: 400 },
+  { label: "1秒=1分", ms: 1000 },
+  { label: "早送り×10", ms: 100 },
 ];
 
 const ROLE_ICON: Record<Member["role"], string> = {
@@ -21,7 +20,7 @@ const ROLE_ICON: Record<Member["role"], string> = {
 
 export default function App() {
   const [world, setWorld] = useState<World>(() => loadWorld() ?? generateWorld(randomSeed()));
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(0);
   const [paused, setPaused] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [model, setModel] = useState<string | null>(null);
@@ -70,7 +69,7 @@ export default function App() {
   useEffect(() => {
     if (paused) return;
     const id = setInterval(() => {
-      const result = tick(worldRef.current, rng);
+      const result = tick(worldRef.current, rng, 1);
       setWorld(result.world);
       handleEvents(result.events);
     }, SPEEDS[speed].ms);

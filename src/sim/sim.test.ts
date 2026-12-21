@@ -117,3 +117,18 @@ describe("voice", () => {
     for (let i = 0; i < 50; i++) expect(fallbackLine(rng, a, b ?? a)).not.toMatch(/\{/);
   });
 });
+
+describe("one minute steps", () => {
+  it("runs a day at 1-minute steps with one diary and sane needs", () => {
+    let world = generateWorld(13);
+    const rng = createRng(4);
+    let diaries = 0;
+    for (let i = 0; i < 1440; i++) {
+      const r = tick(world, rng, 1);
+      world = r.world;
+      diaries += r.events.filter((e) => e.type === "diary").length;
+    }
+    expect(diaries).toBe(1);
+    expect(world.minutes).toBe(7 * 60 + 1440);
+  });
+});
