@@ -13,6 +13,7 @@
     "app": "npm run build && python3 -m family.app"
   },
   "dependencies": {
+    "pixi.js": "^8.24.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

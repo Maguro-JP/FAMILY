@@ -1,5 +1,5 @@
 import { SpectacleLayer } from "./SpectacleLayer";
-import { House } from "./House";
+import { PixelHouse } from "./pixel/PixelHouse";
 import { ChoiceBanner, GodPanel, LogPanel, MoneyPanel, TodayStrip, type GodActions } from "./Panels";
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { generateWorld, isPet, migrateWorld } from "../sim/family";
@@ -466,7 +466,7 @@ function WorldView({ world, header, footer, god }: { world: World; header?: Reac
       <main className="main">
         <div className="stage">
           <ChoiceBanner world={world} />
-          <House world={world} selectedId={selectedId} onSelect={(id) => setSelectedId(id === selectedId ? null : id)} />
+          <PixelHouse world={world} selectedId={selectedId} onSelect={(id) => setSelectedId((cur) => (id === cur ? null : id))} />
           <TodayStrip world={world} />
         </div>
 

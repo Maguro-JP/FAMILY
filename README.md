@@ -97,3 +97,8 @@ npm run typecheck && npm test && npm run test:py && npm run build
 
 ## ライセンス
 未定です。Qwen3 の利用条件は [Qwen/Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) を確認してください。
+
+## 画面の描き方
+- 家と町はドット絵で、PixiJS が描きます。絵はすべて src/ui/pixel/ のコードで描いています（外部素材なし）。
+- 家族は部屋の間や町へ歩いて移動し、昼夜で明かりが変わります。名前をクリックすると選べます。
+- 「⚡神さま」タブで、神さまに言葉でお告げができます（例: 「明日、陸に宝くじを当ててあげて」）。
