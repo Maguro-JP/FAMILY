@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { formatTime } from "../sim/world";
-import { GOD_EVENTS } from "../sim/god";
+import { formatClock, formatTime } from "../sim/world";
+import { GOD_EVENTS, POLICY_LABEL } from "../sim/god";
 import { yearlyExpense, yearlyIncome } from "../sim/economy";
 import type { LogEntry, World } from "../sim/types";
 
@@ -73,22 +73,87 @@ export function TodayStrip({ world }: { world: World }) {
 
 export interface GodActions {
   run: (id: string) => void;
+  /** Sends a chat message to the god. Resolves when the god has answered. */
+  say: (text: string) => Promise<void>;
 }
 
-/** The watcher's window: start any event at will. Judging stays with the AI. */
-export function GodPanel({ god }: { god: GodActions }) {
+const EXAMPLES = ["明日、陸に宝くじを当ててあげて", "しばらく試練を多めに", "今夜、お客さんを呼んで", "穏やかに見守って"];
+
+/** The watcher talks to the god in chat; the god answers and makes it happen. Quick buttons stay below. */
+export function GodPanel({ world, god }: { world: World; god: GodActions }) {
+  const [text, setText] = useState("");
+  const [waiting, setWaiting] = useState(false);
+  const chat = world.godChat ?? [];
+  const orders = world.godOrders ?? [];
+  const send = async (message: string) => {
+    const trimmed = message.trim();
+    if (!trimmed || waiting) return;
+    setWaiting(true);
+    setText("");
+    try {
+      await god.say(trimmed);
+    } finally {
+      setWaiting(false);
+    }
+  };
   return (
     <div className="god">
-      <p className="god-lead">あなたはこの世界の神さまです。好きなときにできごとを起こせます。家族がどう受け止め、どう選ぶかは AI に任されています。</p>
-      <div className="god-grid">
-        {GOD_EVENTS.map((e) => (
-          <button key={e.id} onClick={() => god.run(e.id)} title={e.note}>
-            <span className="god-icon">{e.icon}</span>
-            {e.label}
-            <small>{e.note}</small>
+      <p className="god-lead">
+        神さまへのお告げ <span className="policy">方針: {POLICY_LABEL[world.godPolicy ?? "normal"]}</span>
+      </p>
+      <ul className="god-chat" aria-live="polite">
+        {chat.length === 0 && <li className="god-msg god">なんなりと申せ。この家に起こしてほしいことを聞こう。</li>}
+        {chat.slice(-12).map((m, i) => (
+          <li key={i} className={`god-msg ${m.from}`}>
+            {m.text}
+          </li>
+        ))}
+        {waiting && <li className="god-msg god typing">…</li>}
+      </ul>
+      <form
+        className="god-input"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send(text);
+        }}
+      >
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="例: 明日、陸に宝くじを当ててあげて" aria-label="神さまへのお告げ" maxLength={120} />
+        <button type="submit" disabled={waiting || !text.trim()}>
+          送る
+        </button>
+      </form>
+      <div className="examples">
+        {EXAMPLES.map((ex) => (
+          <button key={ex} onClick={() => void send(ex)} disabled={waiting}>
+            {ex}
           </button>
         ))}
       </div>
+      {orders.length > 0 && (
+        <>
+          <h3>予約中のお告げ</h3>
+          <ul className="orders">
+            {orders.map((o) => (
+              <li key={o.id}>
+                {formatClock(o.dueAt)}　{GOD_EVENTS.find((e) => e.id === o.eventId)?.label}
+                {o.memberId ? `（${world.members.find((m) => m.id === o.memberId)?.name ?? "？"}）` : ""}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <details className="quick">
+        <summary>すぐに起こす</summary>
+        <div className="god-grid">
+          {GOD_EVENTS.map((e) => (
+            <button key={e.id} onClick={() => god.run(e.id)} title={e.note}>
+              <span className="god-icon">{e.icon}</span>
+              {e.label}
+              <small>{e.note}</small>
+            </button>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }

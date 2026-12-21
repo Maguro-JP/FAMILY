@@ -1,3 +1,4 @@
+import { GOD_EVENTS, godReplyFallback, readOrder, whenFrom, type GodPlan } from "./god";
 import { isPet } from "./family";
 import { pick, type Rng } from "./random";
 import { ROOM_LABEL, type Choice, type Member, type World } from "./types";
@@ -267,5 +268,37 @@ export async function chooseOption(generate: Generate | undefined, world: World,
     return choice.options.find((o) => answer.includes(o.label))?.id;
   } catch {
     return undefined;
+  }
+}
+
+const GOD_SYSTEM =
+  "あなたはこの小さな世界の神さまです。家族を見守る、おおらかで少し古風な口調で話します。" +
+  "見ている人（もう一柱の神）から願いを受け、日本語1〜2文、60文字以内で返事をします。カギかっこや説明文は付けません。";
+
+/**
+ * The god chat. The rules read the message first; if they cannot, the model may pick one event
+ * from the fixed list. The god then answers in its own voice. Without the model, a set reply is used.
+ */
+export async function talkToGod(generate: Generate | undefined, world: World, text: string): Promise<{ plan: GodPlan; reply: string }> {
+  let plan = readOrder(world, text);
+  if (plan.kind === "unknown" && generate) {
+    try {
+      const labels = GOD_EVENTS.map((e) => e.label).join(" / ");
+      const answer = await generate("願いに合うできごとを、選択肢から1つだけ選び、その言葉だけを答えます。合うものが無ければ「なし」と答えます。", `願い: ${text}\n選択肢: ${labels}`);
+      const event = GOD_EVENTS.find((e) => answer.includes(e.label));
+      const member = world.members.find((m) => text.includes(m.name));
+      if (event) plan = { kind: "event", eventId: event.id, memberId: member?.id, dueAt: whenFrom(text, world.minutes) };
+    } catch {
+      // keep the rule reading
+    }
+  }
+  const fallback = godReplyFallback(world, plan);
+  if (!generate) return { plan, reply: fallback };
+  try {
+    const intent = plan.kind === "unknown" ? "願いの意味が分からなかったので、例を挙げて聞き返す" : `願いを聞き入れた（${fallback}）`;
+    const line = cleanLine(await generate(GOD_SYSTEM, `願い: ${text}\n${world.familyName}家の様子: 家族${world.members.length}人、貯金${world.money.savings}万円。\nあなたの答え: ${intent}`), 60);
+    return { plan, reply: line && !looksBroken(line) ? line : fallback };
+  } catch {
+    return { plan, reply: fallback };
   }
 }

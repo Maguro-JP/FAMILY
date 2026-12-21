@@ -209,6 +209,30 @@ export interface World {
   money: Money;
   /** A big choice waiting for a member's answer (job, move, renovation...). */
   pendingChoice?: Choice;
+  /** How the AI god tends to act, set by the watcher's words. */
+  godPolicy?: GodPolicy;
+  /** Events the watcher asked the god for, waiting for their time. */
+  godOrders?: GodOrder[];
+  /** The chat between the watcher and the god. */
+  godChat?: GodMessage[];
+}
+
+export type GodPolicy = "normal" | "calm" | "harsh" | "lucky";
+
+export interface GodOrder {
+  id: string;
+  eventId: string;
+  memberId?: string;
+  /** Sim minutes when it happens. */
+  dueAt: number;
+  /** The watcher's words, kept for the log. */
+  text: string;
+}
+
+export interface GodMessage {
+  from: "you" | "god";
+  text: string;
+  at: number;
 }
 
 export type HomeKind = "アパート" | "マンション" | "一戸建て" | "二世帯住宅" | "古民家";

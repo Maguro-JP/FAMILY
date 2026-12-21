@@ -6,8 +6,8 @@ import { generateWorld, isPet, migrateWorld } from "../sim/family";
 import { createRng, randomSeed } from "../sim/random";
 import { ROOM_LABEL, type LogEntry, type Member, type World } from "../sim/types";
 import { moodLabel } from "../sim/mind";
-import { checkLocalModel, chooseOption, choosePlan, createLocalGenerate, speak, thinkAbout, writeDiary, type Generate } from "../sim/voice";
-import { judgeChoice, runGodEvent } from "../sim/god";
+import { checkLocalModel, chooseOption, choosePlan, createLocalGenerate, speak, talkToGod, thinkAbout, writeDiary, type Generate } from "../sim/voice";
+import { judgeChoice, obeyGod, runDueOrders, runGodEvent } from "../sim/god";
 import { ACTIONS, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
 import { Avatar } from "./Avatar";
 import { archiveWorld, downloadWorld, loadPreviousWorld, loadWorld, saveWorld } from "./storage";
@@ -257,7 +257,24 @@ function Host({ initial }: { initial: World }) {
     <CatchUpPanel state={catchUp} />
     <WorldView
       world={world}
-      god={{ run: (id) => setWorld((w) => runGodEvent(w, rng, id)) }}
+      god={{
+        run: (id) => setWorld((w) => runGodEvent(w, rng, id)),
+        say: async (text) => {
+          // Wait for the model to be free so the god's answer can use it.
+          const useModel = !busy.current ? generate : undefined;
+          if (useModel) busy.current = true;
+          try {
+            const { plan, reply } = await talkToGod(useModel, worldRef.current, text);
+            setWorld((w) => {
+              const next = obeyGod(w, text, plan, reply);
+              runDueOrders(next, rng); // "now" orders happen right away
+              return next;
+            });
+          } finally {
+            if (useModel) busy.current = false;
+          }
+        },
+      }}
       header={
         <>
           <div className="controls">
@@ -481,7 +498,7 @@ function WorldView({ world, header, footer, god }: { world: World; header?: Reac
               {tab === "ancestors" && <Ancestors world={world} />}
               {tab === "news" && <News world={world} />}
               {tab === "money" && <MoneyPanel world={world} />}
-              {tab === "god" && god && <GodPanel god={god} />}
+              {tab === "god" && god && <GodPanel world={world} god={god} />}
             </div>
           )}
           <LogPanel world={world} />

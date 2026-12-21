@@ -259,3 +259,21 @@ button { font: inherit; cursor: pointer; }
 .money dt { color: var(--grey); }
 .money dd { margin: 0; }
 .jobs { margin: 0; padding-left: 18px; font-size: 13px; }
+
+/* ---- God chat ---- */
+.god-lead { display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
+.policy { font-size: 11px; font-weight: normal; background: var(--ink); color: var(--paper); padding: 1px 8px; border-radius: 8px; }
+.god-chat { list-style: none; margin: 6px 0; padding: 8px; max-height: 240px; overflow-y: auto; background: #faf6ee; border: 1px solid #ddd; display: flex; flex-direction: column; gap: 6px; }
+.god-msg { max-width: 85%; padding: 6px 10px; border: 2px solid var(--ink); border-radius: 10px; font-size: 13px; line-height: 1.5; }
+.god-msg.you { align-self: flex-end; background: var(--ink); color: var(--paper); border-bottom-right-radius: 2px; }
+.god-msg.god { align-self: flex-start; background: #fff; border-color: var(--orange); border-bottom-left-radius: 2px; }
+.god-msg.god::before { content: "⚡神 "; color: var(--red); font-weight: bold; }
+.god-msg.typing { animation: spec-bob 1s ease-in-out infinite; }
+.god-input { display: flex; gap: 6px; }
+.god-input input { flex: 1; font: inherit; font-size: 13px; padding: 6px 8px; border: 2px solid var(--ink); }
+.god-input button { background: var(--red); color: #fff; border: 2px solid var(--ink); padding: 0 14px; font-weight: bold; }
+.god-input button:disabled { opacity: 0.4; }
+.examples { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.examples button { font-size: 11px; background: #fff; border: 1px dashed var(--grey); border-radius: 10px; padding: 2px 8px; }
+.orders { margin: 0; padding-left: 18px; font-size: 12px; }
+.quick summary { cursor: pointer; font-size: 13px; margin-top: 8px; color: var(--grey); }

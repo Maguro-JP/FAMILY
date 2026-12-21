@@ -1,4 +1,4 @@
-import { aiGodTurn } from "./god";
+import { aiGodTurn, runDueOrders } from "./god";
 import { applyChoice } from "./economy";
 import { isElder, isHuman, isPet, isRobot, YEAR_DAYS } from "./family";
 import { feel, learn, moodLabel } from "./mind";
@@ -136,6 +136,7 @@ function everyone(world: World, change: Parameters<typeof feel>[1]): void {
 
 /** Called once for every simulated hour that begins. */
 export function onHour(world: World, rng: Rng, hour: number, emit: Emit): void {
+  runDueOrders(world, rng);
   if (hour === 13) aiGodTurn(world, rng);
   // A choice nobody answered in time is made by character alone.
   if (world.pendingChoice && world.minutes >= world.pendingChoice.deadline) {

@@ -462,3 +462,30 @@ describe("home and money", () => {
     expect(copy.log.length).toBeGreaterThan(w.log.length);
   });
 });
+
+import { obeyGod, readOrder, runDueOrders, whenFrom } from "./god";
+describe("god chat", () => {
+  it("reads events, people, times and policies from plain words", () => {
+    const w = generateWorld(9);
+    const someone = w.members.find((m) => !isPet(m) && m.role !== "ロボット")!;
+    const plan = readOrder(w, `明日、${someone.name}に宝くじを当ててあげて`);
+    expect(plan).toMatchObject({ kind: "event", eventId: "lottery", memberId: someone.id });
+    if (plan.kind === "event") expect(plan.dueAt).toBe(whenFrom("明日", w.minutes));
+    expect(readOrder(w, "しばらく試練を多めに")).toEqual({ kind: "policy", policy: "harsh" });
+    expect(readOrder(w, "穏やかに見守ってほしい")).toMatchObject({ kind: "policy" });
+    expect(readOrder(w, "こんにちは")).toEqual({ kind: "unknown" });
+  });
+
+  it("an order waits for its time, then happens to the named member", () => {
+    const w = generateWorld(9);
+    const someone = w.members.find((m) => !isPet(m) && m.role !== "ロボット")!;
+    const text = `明日、${someone.name}に宝くじを当てて`;
+    let next = obeyGod(w, text, readOrder(w, text), "承知した。");
+    expect(next.godChat).toHaveLength(2);
+    runDueOrders(next, createRng(1));
+    expect(next.money.savings).toBe(w.money.savings);
+    next = advance(next, createRng(2), 1440 + 3 * 60).world;
+    expect(next.godOrders).toEqual([]);
+    expect(next.log.some((e) => e.text.includes(`${someone.name}の宝くじが当たりました`))).toBe(true);
+  });
+});
