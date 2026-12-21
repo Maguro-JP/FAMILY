@@ -1,3 +1,5 @@
+import { aiGodTurn } from "./god";
+import { applyChoice } from "./economy";
 import { isElder, isHuman, isPet, isRobot, YEAR_DAYS } from "./family";
 import { feel, learn, moodLabel } from "./mind";
 import { defaultIntent, remember } from "./persona";
@@ -28,7 +30,14 @@ export interface PlanRequest {
   memberId: string;
 }
 
-export type Emit = (request: ThoughtRequest | PlanRequest) => void;
+/** A member has a big choice to make; the model may answer before the deadline. */
+export interface DecisionRequest {
+  type: "decision";
+  choiceId: string;
+  memberId: string;
+}
+
+export type Emit = (request: ThoughtRequest | PlanRequest | DecisionRequest) => void;
 
 const MAX_NEWS = 30;
 
@@ -127,6 +136,12 @@ function everyone(world: World, change: Parameters<typeof feel>[1]): void {
 
 /** Called once for every simulated hour that begins. */
 export function onHour(world: World, rng: Rng, hour: number, emit: Emit): void {
+  if (hour === 13) aiGodTurn(world, rng);
+  // A choice nobody answered in time is made by character alone.
+  if (world.pendingChoice && world.minutes >= world.pendingChoice.deadline) {
+    const text = applyChoice(world, rng, world.pendingChoice.fallback);
+    if (text) say(world, text, "system");
+  }
   switch (hour) {
     case 0:
       newDay(world, rng);

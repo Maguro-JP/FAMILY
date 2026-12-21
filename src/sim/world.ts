@@ -1,9 +1,10 @@
-import { onHour, type PlanRequest, type ThoughtRequest } from "./events";
+import { onHour, type DecisionRequest, type PlanRequest, type ThoughtRequest } from "./events";
+import { roomIn, settleSeason } from "./economy";
 import { isBaby, isChild, isElder, isHuman, isPet, isWorker } from "./family";
 import { passYear, seasonOf, yearOf, YEAR_DAYS } from "./lifecycle";
 import { feel, learn, settle, share, think } from "./mind";
 import type { Rng } from "./random";
-import type { ActionId, LogEntry, Member, Needs, RoomId, World } from "./types";
+import type { ActionId, LogEntry, Member, Needs, RoomId, World, PlaceId } from "./types";
 
 /**
  * Rule based life simulation.
@@ -25,15 +26,18 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   eat: { label: "ごはんを食べている", room: () => "kitchen", minutes: [20, 30], effect: { hunger: 2.5, social: 0.3 } },
   cook: { label: "料理をしている", room: () => "kitchen", minutes: [30, 45], effect: { fun: 0.3 } },
   talk: { label: "おしゃべりしている", room: () => "living", minutes: [10, 25], effect: { social: 2.0, fun: 0.4 } },
-  hobby: { label: "趣味に夢中", room: (m) => (isChild(m) ? "kids" : "living"), minutes: [30, 60], effect: { fun: 1.2 } },
+  hobby: { label: "趣味に夢中", room: (m) => (isChild(m) ? "kids" : m.age >= 18 ? "study" : "living"), minutes: [30, 60], effect: { fun: 1.2 } },
   tv: { label: "テレビを見ている", room: () => "living", minutes: [20, 40], effect: { fun: 0.8 } },
   clean: { label: "掃除をしている", room: () => "living", minutes: [20, 30], effect: { fun: -0.1 } },
   garden: { label: "庭の手入れ中", room: () => "garden", minutes: [20, 40], effect: { fun: 0.7 } },
-  work: { label: "仕事に出かけている", room: () => "outside", minutes: [240, 300], effect: { social: 0.15, fun: -0.05 } },
-  school: { label: "学校に行っている", room: () => "outside", minutes: [240, 300], effect: { social: 0.3, fun: 0.1 } },
+  work: { label: "仕事に出かけている", room: () => "outside", minutes: [480, 540], effect: { social: 0.15, fun: -0.05 } },
+  school: { label: "学校に行っている", room: () => "outside", minutes: [400, 450], effect: { social: 0.3, fun: 0.1 } },
   rest: { label: "具合が悪くて休んでいる", room: () => "bedroom", minutes: [120, 240], effect: { energy: 0.2, fun: -0.05 } },
   outing: { label: "お出かけ中", room: () => "outside", minutes: [120, 180], effect: { fun: 1.0, social: 0.8 } },
-  walk: { label: "散歩している", room: () => "garden", minutes: [15, 30], effect: { fun: 1.5, energy: -0.05 } },
+  walk: { label: "散歩している", room: (m) => (isPet(m) ? "garden" : "outside"), minutes: [15, 30], effect: { fun: 1.5, energy: -0.05 } },
+  shop: { label: "買い物に出かけている", room: () => "outside", minutes: [40, 70], effect: { fun: 0.3, social: 0.3 } },
+  play: { label: "公園で遊んでいる", room: () => "outside", minutes: [50, 90], effect: { fun: 1.8, social: 1.0, energy: -0.1 } },
+  friends: { label: "友だちと会っている", room: () => "outside", minutes: [60, 120], effect: { social: 2.2, fun: 1.0 } },
   idle: { label: "ぼんやりしている", room: () => "living", minutes: [10, 20], effect: { energy: 0.05 } },
 };
 
@@ -46,7 +50,8 @@ export type WorldEvent =
   | { type: "talk"; speakerId: string; listenerId: string }
   | { type: "diary"; memberId: string }
   | ThoughtRequest
-  | PlanRequest;
+  | PlanRequest
+  | DecisionRequest;
 
 export function hourOf(minutes: number): number {
   return Math.floor((minutes % 1440) / 60);
@@ -108,9 +113,10 @@ function tickInPlace(next: World, rng: Rng, step: number, events: WorldEvent[]):
   const before = next.minutes;
   next.minutes += step;
 
-  const emit = (e: ThoughtRequest | PlanRequest) => events.push(e);
+  const emit = (e: ThoughtRequest | PlanRequest | DecisionRequest) => events.push(e);
   // A new day is a new season; every fourth day a new year begins.
   if (dayOf(before) !== dayOf(next.minutes)) {
+    settleSeason(next);
     if ((dayOf(next.minutes) - 1) % YEAR_DAYS === 0) passYear(next, rng, emit);
     else pushLog(next, { at: next.minutes, text: `季節は${seasonOf(next.minutes)}になりました。`, kind: "system" });
   }
@@ -198,14 +204,14 @@ function startNextAction(world: World, member: Member, rng: Rng, events: WorldEv
     begin(world, member, "idle", rangeIn(rng, ACTIONS.idle.minutes));
     return;
   }
-  if (action === "work" || action === "school") member.attended = { ...member.attended, [action]: dayOf(world.minutes) };
+  if (action === "work" || action === "school" || action === "shop" || action === "friends") member.attended = { ...member.attended, [action]: dayOf(world.minutes) };
   begin(world, member, action, rangeIn(rng, ACTIONS[action].minutes));
 }
 
 function begin(world: World, member: Member, action: ActionId, minutes: number): void {
   const changed = member.action !== action;
   member.action = action;
-  member.room = ACTIONS[action].room(member);
+  member.room = roomIn(world.home, ACTIONS[action].room(member));
   member.remaining = minutes;
   if (changed && action !== "talk") {
     pushLog(world, { at: world.minutes, memberId: member.id, text: `${member.name}は${ACTIONS[action].label}。`, kind: "action" });
@@ -255,6 +261,8 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
     scores.talk = (100 - social) * 0.8; // being held counts as talking
     return scores;
   }
+  // Grown-ups and school kids rarely nap in the daytime unless exhausted.
+  if (!night && energy > 20 && !isElder(member)) scores.sleep = (scores.sleep ?? 0) - 45;
   if (isPet(member)) {
     scores.walk = (100 - fun) * 0.9 - (["雨", "雪", "台風"].includes(world.weather) ? 70 : 0);
     scores.talk = (100 - social) * 0.6; // playing with the family
@@ -264,7 +272,7 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
   scores.hobby = (100 - fun) * (0.5 + p.curious);
   scores.tv = (100 - fun) * 0.6;
   scores.clean = p.tidy * 35 + (member.role === "ロボット" ? 30 : 0);
-  if (isElder(member) || p.curious > 0.7) scores.garden = (100 - fun) * 0.7 + 10;
+  if ((isElder(member) || p.curious > 0.7) && world.home.rooms.includes("garden")) scores.garden = (100 - fun) * 0.7 + 10;
   if (hour === 19) scores.tv = (scores.tv ?? 0) + 40; // the evening news
   const badWeather = ["雨", "雪", "台風"].includes(world.weather);
   if (badWeather && scores.garden !== undefined) scores.garden -= 80;
@@ -272,6 +280,18 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
   if ((isWorker(member) || member.role === "ロボット") && [6, 11, 18].includes(hour)) scores.cook = 70;
   if (isWorker(member) && weekday && hour >= 8 && hour < 10 && member.attended?.work !== dayOf(world.minutes)) scores.work = 110;
   if (isChild(member) && weekday && hour >= 7 && hour < 9 && member.attended?.school !== dayOf(world.minutes)) scores.school = 110;
+  // Life outside the house: shopping, the park, friends, walks.
+  const today = dayOf(world.minutes);
+  const daytime = hour >= 9 && hour < 18;
+  if (!badWeather) {
+    if ((isWorker(member) || isElder(member) || member.role === "ロボット") && hour >= 10 && hour < 18 && member.attended?.shop !== today)
+      scores.shop = 30 + (100 - fun) * 0.2 + (member.role === "ロボット" ? 15 : 0);
+    if (isChild(member) && member.age <= 12 && ((weekday && hour >= 15 && hour < 18) || (!weekday && daytime)))
+      scores.play = (100 - fun) * 0.8 + 25;
+    if (member.age >= 13 && member.age < 70 && member.role !== "ロボット" && member.attended?.friends !== today && (!weekday ? daytime : hour >= 17 && hour < 21))
+      scores.friends = (100 - social) * 0.6 + p.sociable * 30;
+    if ((hour >= 6 && hour < 8) || (hour >= 16 && hour < 18)) scores.walk = (100 - fun) * 0.4 + (isElder(member) ? 30 : 10);
+  }
   // The member's own wish for today.
   if (member.intent && member.intent.day === dayOf(world.minutes) && !night) {
     scores[member.intent.action] = (scores[member.intent.action] ?? 0) + 35;
@@ -288,4 +308,18 @@ function findTalkPartner(world: World, member: Member, rng: Rng): Member | undef
   );
   if (candidates.length === 0) return undefined;
   return candidates[Math.floor(rng() * candidates.length)];
+}
+
+/** Where in town a member is, or undefined while at home. Pure, so a server can use it too. */
+export function placeOf(member: Member): PlaceId | undefined {
+  if (member.room !== "outside") return undefined;
+  switch (member.action) {
+    case "school": return "school";
+    case "work": return "office";
+    case "shop": return "shop";
+    case "play":
+    case "walk": return "park";
+    case "friends": return "cafe";
+    default: return "away";
+  }
 }

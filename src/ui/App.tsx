@@ -1,17 +1,19 @@
 import { SpectacleLayer } from "./SpectacleLayer";
+import { House } from "./House";
+import { ChoiceBanner, GodPanel, LogPanel, MoneyPanel, TodayStrip, type GodActions } from "./Panels";
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { generateWorld, isPet, migrateWorld } from "../sim/family";
 import { createRng, randomSeed } from "../sim/random";
-import { ROOM_LABEL, type LogEntry, type Member, type RoomId, type World } from "../sim/types";
+import { ROOM_LABEL, type LogEntry, type Member, type World } from "../sim/types";
 import { moodLabel } from "../sim/mind";
-import { checkLocalModel, choosePlan, createLocalGenerate, speak, thinkAbout, writeDiary, type Generate } from "../sim/voice";
-import { ACTIONS, advance, applyThought, formatClock, formatTime, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
+import { checkLocalModel, chooseOption, choosePlan, createLocalGenerate, speak, thinkAbout, writeDiary, type Generate } from "../sim/voice";
+import { judgeChoice, runGodEvent } from "../sim/god";
+import { ACTIONS, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
 import { Avatar } from "./Avatar";
 import { archiveWorld, downloadWorld, loadPreviousWorld, loadWorld, saveWorld } from "./storage";
 
 const WEATHER_ICON: Record<World["weather"], string> = { 晴れ: "☀", くもり: "☁", 雨: "☂", 雪: "❄", 台風: "🌀", 猛暑: "🔥" };
 
-const ROOMS: RoomId[] = ["bedroom", "kids", "kitchen", "living", "garden", "outside"];
 
 /** Each tick advances 1 simulated minute. The standard pace is 1 real second = 1 minute. */
 const SPEEDS = [
@@ -132,6 +134,20 @@ function Host({ initial }: { initial: World }) {
             .finally(() => {
               busy.current = false;
             });
+        } else if (event.type === "decision") {
+          // The member decides in character through the model, unless the god (the watcher) judges.
+          const member = current.members.find((m) => m.id === event.memberId);
+          const choice = current.pendingChoice;
+          if (!member || !choice || choice.id !== event.choiceId || !generate || busy.current) continue;
+          busy.current = true;
+          chooseOption(generate, current, member, choice)
+            .then((optionId) => {
+              if (!optionId) return;
+              setWorld((w) => (w.pendingChoice?.id === choice.id ? judgeChoice(w, rng, optionId) : w));
+            })
+            .finally(() => {
+              busy.current = false;
+            });
         } else if (event.type === "thought") {
           const member = current.members.find((m) => m.id === event.memberId);
           if (!member) continue;
@@ -241,6 +257,7 @@ function Host({ initial }: { initial: World }) {
     <CatchUpPanel state={catchUp} />
     <WorldView
       world={world}
+      god={{ run: (id) => setWorld((w) => runGodEvent(w, rng, id)) }}
       header={
         <>
           <div className="controls">
@@ -406,11 +423,10 @@ function Viewer({ viewKey }: { viewKey: string }) {
   return <WorldView world={world} header={<div className="model">見守り表示{error ? `（${error}）` : ""}</div>} />;
 }
 
-function WorldView({ world, header, footer }: { world: World; header?: ReactNode; footer?: ReactNode }) {
+function WorldView({ world, header, footer, god }: { world: World; header?: ReactNode; footer?: ReactNode; god?: GodActions }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"family" | "ancestors" | "news">("family");
+  const [tab, setTab] = useState<"family" | "ancestors" | "news" | "money" | "god">("family");
   const selected = world.members.find((m) => m.id === selectedId) ?? null;
-  const logs = world.log.slice(-60).reverse();
   const generation = Math.max(1, ...world.members.filter((m) => !isPet(m) && m.role !== "ロボット").map((m) => m.generation));
 
   return (
@@ -422,34 +438,20 @@ function WorldView({ world, header, footer }: { world: World; header?: ReactNode
         </h1>
         <div className="clock">
           {formatClock(world.minutes)} <span className="weather">{WEATHER_ICON[world.weather]} {world.weather}</span>
+          <span className={`purse ${world.money.savings < 0 ? "minus" : ""}`} title="貯金">💰 {world.money.savings.toLocaleString()}万円</span>
         </div>
         {header}
       </header>
 
+      <div className="day-progress" aria-hidden>
+        <div style={{ width: `${((world.minutes % 1440) / 1440) * 100}%` }} />
+      </div>
       <main className="main">
-        <section className="house" aria-label="家の見取り図">
-          {ROOMS.map((room) => (
-            <div key={room} className={`room room-${room}`}>
-              <div className="room-name">{ROOM_LABEL[room]}</div>
-              <div className="room-people">
-                {world.members
-                  .filter((m) => m.room === room)
-                  .map((m) => (
-                    <button
-                      key={m.id}
-                      className={`person ${m.action === "sleep" ? "asleep" : ""} ${m.action === "talk" ? "talking" : ""} ${m.id === selectedId ? "selected" : ""}`}
-                      onClick={() => setSelectedId(m.id === selectedId ? null : m.id)}
-                      title={`${m.name}：${ACTIONS[m.action].label}`}
-                    >
-                      {m.says && <span className="bubble">{m.says}</span>}
-                      <Avatar member={m} />
-                      <span className="name">{m.name}</span>
-                    </button>
-                  ))}
-              </div>
-            </div>
-          ))}
-        </section>
+        <div className="stage">
+          <ChoiceBanner world={world} />
+          <House world={world} selectedId={selectedId} onSelect={(id) => setSelectedId(id === selectedId ? null : id)} />
+          <TodayStrip world={world} />
+        </div>
 
         <aside className="side">
           {selected ? (
@@ -466,22 +468,23 @@ function WorldView({ world, header, footer }: { world: World; header?: ReactNode
                 <button className={tab === "news" ? "on" : ""} onClick={() => setTab("news")}>
                   ニュース
                 </button>
+                <button className={tab === "money" ? "on" : ""} onClick={() => setTab("money")}>
+                  家計
+                </button>
+                {god && (
+                  <button className={`god-tab ${tab === "god" ? "on" : ""}`} onClick={() => setTab("god")}>
+                    ⚡神さま
+                  </button>
+                )}
               </div>
               {tab === "family" && <FamilyList world={world} onSelect={setSelectedId} />}
               {tab === "ancestors" && <Ancestors world={world} />}
               {tab === "news" && <News world={world} />}
+              {tab === "money" && <MoneyPanel world={world} />}
+              {tab === "god" && god && <GodPanel god={god} />}
             </div>
           )}
-          <div className="log">
-            <h2>できごと</h2>
-            <ul>
-              {logs.map((e, i) => (
-                <li key={`${e.at}-${i}`} className={`log-${e.kind}`}>
-                  <time>{formatTime(e.at)}</time> {e.text}
-                </li>
-              ))}
-            </ul>
-          </div>
+          <LogPanel world={world} />
           {footer}
         </aside>
       </main>

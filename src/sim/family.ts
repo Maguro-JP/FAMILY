@@ -1,3 +1,4 @@
+import { freshMoney, makeHome, randomHome, updateJobs } from "./economy";
 import { createPersona } from "./persona";
 import { createRng, intBetween, pick, type Rng } from "./random";
 import type { Look, Member, Role, Sex, World } from "./types";
@@ -5,7 +6,7 @@ import type { Look, Member, Role, Sex, World } from "./types";
 const FAMILY_NAMES = ["佐藤", "鈴木", "高橋", "田中", "伊藤", "渡辺", "山本", "中村", "小林", "加藤", "星野", "桜井"];
 const MALE_NAMES = ["健太", "翔", "大輝", "蓮", "悠真", "誠", "浩二", "勇", "陽太", "湊", "颯", "樹", "陸", "朔", "岳"];
 const FEMALE_NAMES = ["結衣", "美咲", "陽菜", "さくら", "葵", "恵子", "裕子", "凛", "芽衣", "千尋", "紬", "楓", "澪", "灯", "小春"];
-const ROBOT_NAMES = ["ギア", "ボルト", "ネジ丸", "アトム号", "ラジオ"];
+const ROBOT_NAMES = ["ギア", "ボルト", "ネジ丸", "マメタ", "ラジオ"];
 const PET_NAMES = ["ポチ", "コタロウ", "ミケ", "タマ", "モカ", "きなこ", "ムギ", "あずき"];
 const HOBBIES = ["料理", "読書", "ゲーム", "絵を描くこと", "ギター", "プラモデル", "園芸", "天体観測", "昼寝", "ラジオ修理"];
 
@@ -34,6 +35,8 @@ export function generateWorld(seed: number, startMinutes = 7 * 60): World {
     weather: "晴れ",
     news: [],
     newsQueue: [],
+    home: randomHome(rng, startMinutes),
+    money: freshMoney(rng),
   };
   const add = (role: Role, age: number, generation: number, parentIds: string[] = [], look?: Look) => {
     const member = createMember(world, rng, { role, sex: sexOf(role, rng), age, generation, parentIds, look });
@@ -65,6 +68,7 @@ export function generateWorld(seed: number, startMinutes = 7 * 60): World {
   }
   if (rng() < 0.3) add("ロボット", intBetween(rng, 1, 10), 0);
   if (rng() < 0.5) add(pick(rng, ["犬", "猫"] as const), intBetween(rng, 1, 10), 0);
+  updateJobs(world, rng);
   return world;
 }
 
@@ -201,8 +205,8 @@ export function isElder(member: Member): boolean {
 export function migrateWorld(raw: unknown): World | null {
   const w = raw as World & { version: number };
   if (!w || !Array.isArray(w.members) || typeof w.minutes !== "number") return null;
-  if (w.version === 3) return w;
-  if (w.version === 2) return toV3(w);
+  if (w.version === 3) return withHome(w);
+  if (w.version === 2) return withHome(toV3(w));
   if (w.version !== 1) return null;
   const rng = createRng(w.seed ?? 1);
   const year = yearOfMinutes(w.minutes);
@@ -223,7 +227,7 @@ export function migrateWorld(raw: unknown): World | null {
   for (const kid of members.filter((m) => m.role === "息子" || m.role === "娘")) {
     kid.parentIds = [father, mother].filter((p): p is Member => !!p).map((p) => p.id);
   }
-  return toV3({ ...w, version: 2, members, ancestors: [], nextId: members.length + 1 } as unknown as World);
+  return withHome(toV3({ ...w, version: 2, members, ancestors: [], nextId: members.length + 1 } as unknown as World));
 }
 
 function toV3(w: World): World {
@@ -236,4 +240,13 @@ function toV3(w: World): World {
     news: w.news ?? [],
     newsQueue: w.newsQueue ?? [],
   };
+}
+
+/** Worlds saved before homes and money existed get a plain suburban house. */
+function withHome(w: World): World {
+  if (w.home && w.money) return w;
+  const rng = createRng((w.seed ?? 1) + 5);
+  const next = { ...w, home: makeHome("一戸建て", "郊外", w.minutes), money: freshMoney(rng) };
+  updateJobs(next, rng);
+  return next;
 }

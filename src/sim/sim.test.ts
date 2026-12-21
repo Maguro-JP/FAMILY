@@ -374,3 +374,91 @@ describe("spectacle", () => {
     expect(spectacleOf({ at: 0, text: "誕生日だね", kind: "talk" })).toBeUndefined();
   });
 });
+
+import { placeOf, tick as tickWorld } from "./world";
+describe("life outside the house", () => {
+  it("members go out to town places over a week, not only to work or school", () => {
+    const rng = createRng(7);
+    let world = generateWorld(7);
+    const seen = new Set<string>();
+    for (let i = 0; i < (7 * 1440) / 5; i++) {
+      world = tickWorld(world, rng).world;
+      for (const m of world.members) {
+        const place = placeOf(m);
+        if (place) seen.add(place);
+      }
+    }
+    const leisure = ["shop", "park", "cafe"].filter((p) => seen.has(p));
+    expect(leisure.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("nobody is out in town at 3 a.m.", () => {
+    const rng = createRng(11);
+    let world = generateWorld(11);
+    for (let i = 0; i < (1440 + 180) / 5; i++) world = tickWorld(world, rng).world;
+    const out = world.members.filter((m) => ["shop", "park", "cafe"].includes(placeOf(m) ?? ""));
+    expect(out).toEqual([]);
+  });
+});
+
+import { applyChoice, defaultOption, makeHome, roomIn, settleSeason } from "./economy";
+import { aiGodTurn, runGodEvent } from "./god";
+describe("home and money", () => {
+  it("every new world has a home, savings and jobs for working adults", () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const w = generateWorld(seed);
+      expect(w.home.rooms.length).toBeGreaterThanOrEqual(3);
+      for (const m of w.members) if (m.age >= 22 && m.age <= 64 && !isPet(m) && m.role !== "ロボット") expect(m.job).toBeDefined();
+    }
+  });
+
+  it("missing rooms fall back to rooms the home has", () => {
+    const home = makeHome("アパート", "下町", 0);
+    expect(roomIn(home, "kids")).toBe("bedroom");
+    expect(roomIn(home, "garden")).toBe("living");
+    expect(roomIn(home, "outside")).toBe("outside");
+  });
+
+  it("a season moves a quarter of the year's balance", () => {
+    const w = generateWorld(3);
+    const before = w.money.savings;
+    settleSeason(w);
+    expect(w.money.savings).not.toBe(before);
+  });
+
+  it("a choice changes the home, and the member's character picks the default", () => {
+    const w = generateWorld(5);
+    const who = w.members.find((m) => m.age >= 18 && !isPet(m))!;
+    w.pendingChoice = { id: "c1", memberId: who.id, topic: "家が手狭", options: [{ id: "move", label: "広い家に引っ越す" }, { id: "stay", label: "このまま暮らす" }], fallback: "stay", deadline: 0 };
+    const kind = w.home.kind;
+    applyChoice(w, createRng(1), "move");
+    expect(w.pendingChoice).toBeUndefined();
+    expect(w.home.kind === kind && kind !== "一戸建て" && kind !== "古民家").toBe(false);
+    expect(["move", "stay"]).toContain(defaultOption(who, [{ id: "move", label: "a" }, { id: "stay", label: "b" }]));
+  });
+
+  it("homes and incomes change over decades without anyone touching it", () => {
+    let world = generateWorld(21);
+    const rng = createRng(21);
+    const homes = new Set<string>([`${world.home.area}${world.home.kind}${world.home.rooms.length}`]);
+    const incomes = new Set<number>();
+    for (let year = 0; year < 40; year++) {
+      world = advance(world, rng, 4 * 1440).world;
+      homes.add(`${world.home.area}${world.home.kind}${world.home.rooms.length}`);
+      incomes.add(world.money.income);
+    }
+    expect(homes.size).toBeGreaterThan(1);
+    expect(incomes.size).toBeGreaterThan(5);
+  });
+
+  it("the watcher's events and the AI god both change the world", () => {
+    const w = generateWorld(9);
+    const after = runGodEvent(w, createRng(2), "lottery");
+    expect(after.money.savings).toBe(w.money.savings + 300);
+    expect(after.log.some((e) => e.text.includes("神さま（あなた）"))).toBe(true);
+    const copy = structuredClone(w);
+    const rng = createRng(4);
+    for (let i = 0; i < 30; i++) aiGodTurn(copy, rng);
+    expect(copy.log.length).toBeGreaterThan(w.log.length);
+  });
+});

@@ -1,6 +1,6 @@
 import { isPet } from "./family";
 import { pick, type Rng } from "./random";
-import { ROOM_LABEL, type Member, type World } from "./types";
+import { ROOM_LABEL, type Choice, type Member, type World } from "./types";
 import { innerState } from "./events";
 import { INTENT_CHOICES, parseIntent, personaPrompt } from "./persona";
 import { ACTIONS, formatClock } from "./world";
@@ -247,6 +247,24 @@ export async function choosePlan(generate: Generate | undefined, world: World, m
   if (!generate) return undefined;
   try {
     return parseIntent(await generate(systemFor(member, TASK_PLAN), planPrompt(world, member)));
+  } catch {
+    return undefined;
+  }
+}
+
+const TASK_CHOICE = "人生の大きな選択です。自分の人柄と家族の暮らしを考えて、選択肢から1つだけ選び、その言葉だけを答えます。";
+
+/** The member answers a big choice in character. Returns an option id, or undefined to use the default. */
+export async function chooseOption(generate: Generate | undefined, world: World, member: Member, choice: Choice): Promise<string | undefined> {
+  if (!generate) return undefined;
+  const prompt = [
+    `悩みごと: ${choice.topic}`,
+    `家計: 貯金${world.money.savings}万円。住まいは${world.home.area}の${world.home.kind}。家族は${world.members.length}人。`,
+    `選択肢: ${choice.options.map((o) => o.label).join(" / ")}`,
+  ].join("\n");
+  try {
+    const answer = await generate(systemFor(member, TASK_CHOICE), prompt);
+    return choice.options.find((o) => answer.includes(o.label))?.id;
   } catch {
     return undefined;
   }

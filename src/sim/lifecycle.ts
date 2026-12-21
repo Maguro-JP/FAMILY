@@ -1,3 +1,4 @@
+import { passYearMoney } from "./economy";
 import { createMember, inheritLook, isElder, isHuman, isPet, isRobot, marry, YEAR_DAYS, yearOfMinutes } from "./family";
 import type { Emit } from "./events";
 import { feel } from "./mind";
@@ -56,6 +57,7 @@ export function passYear(world: World, rng: Rng, emit: Emit = () => {}): void {
   pets(world, rng, say);
   keepLineAlive(world, rng, say);
   updateRoles(world);
+  passYearMoney(world, rng, say, (choice) => emit({ type: "decision", choiceId: choice.id, memberId: choice.memberId }));
 }
 
 function deaths(world: World, rng: Rng, year: number, say: Say, emit: Emit): void {

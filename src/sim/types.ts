@@ -20,13 +20,14 @@ export interface Look {
   accent: string;
 }
 
-export type RoomId = "living" | "kitchen" | "bedroom" | "kids" | "garden" | "outside";
+export type RoomId = "living" | "kitchen" | "bedroom" | "kids" | "study" | "garden" | "outside";
 
 export const ROOM_LABEL: Record<RoomId, string> = {
   living: "リビング",
   kitchen: "キッチン",
   bedroom: "寝室",
   kids: "子ども部屋",
+  study: "書斎",
   garden: "庭",
   outside: "外出中",
 };
@@ -115,7 +116,13 @@ export type ActionId =
   | "walk"
   | "rest"
   | "outing"
+  | "shop"
+  | "play"
+  | "friends"
   | "idle";
+
+/** Where in town a member is while outside the house. */
+export type PlaceId = "school" | "office" | "shop" | "park" | "cafe" | "away";
 
 export interface Member {
   id: string;
@@ -151,7 +158,8 @@ export interface Member {
   /** Season index (0 spring .. 3 winter) of the birthday. */
   birthSeason: number;
   /** Day number on which work / school was last attended. */
-  attended?: { work?: number; school?: number };
+  job?: Job;
+  attended?: { work?: number; school?: number; shop?: number; friends?: number };
   /** Latest short line shown in a speech bubble. */
   says?: string;
 }
@@ -195,4 +203,55 @@ export interface World {
   newsQueue: string[];
   /** Real time (ms since epoch) of the last save, used to catch up after a break. */
   savedAt?: number;
+  /** Where and how the family lives. Changes with the family's choices. */
+  home: Home;
+  /** Household money in 万円. */
+  money: Money;
+  /** A big choice waiting for a member's answer (job, move, renovation...). */
+  pendingChoice?: Choice;
+}
+
+export type HomeKind = "アパート" | "マンション" | "一戸建て" | "二世帯住宅" | "古民家";
+export type AreaKind = "都会" | "郊外" | "下町" | "海辺の町" | "山あいの村";
+
+export interface Home {
+  kind: HomeKind;
+  area: AreaKind;
+  /** Rooms this home has. "outside" is never listed. */
+  rooms: RoomId[];
+  /** Yearly rent or loan payment in 万円. */
+  housingCost: number;
+  /** Minutes when the family moved in or last rebuilt. */
+  since: number;
+}
+
+export interface Money {
+  savings: number;
+  /** Last year's totals, for the household panel. */
+  income: number;
+  expense: number;
+  /** Savings at the start of each year, oldest first (kept short). */
+  history: number[];
+}
+
+export interface Job {
+  title: string;
+  /** Yearly income in 万円. 0 while looking for work. */
+  income: number;
+}
+
+export interface ChoiceOption {
+  id: string;
+  label: string;
+}
+
+/** A life choice a member makes in character. The model may pick; otherwise the persona-based default is used. */
+export interface Choice {
+  id: string;
+  memberId: string;
+  topic: string;
+  options: ChoiceOption[];
+  fallback: string;
+  /** Minutes after which the fallback is applied if nobody answered. */
+  deadline: number;
 }
