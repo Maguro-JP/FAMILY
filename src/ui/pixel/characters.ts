@@ -17,9 +17,12 @@ export interface CharacterFrames {
   sleep: HTMLCanvasElement[]; // breathing: 0 out, 1 in
 }
 
+/** What it takes to draw someone; family members and passers-by alike. */
+export type Person = Pick<Member, "age" | "sex" | "role" | "look" | "feelings" | "sickDays" | "action">;
+
 type Body = { torso: number; legs: number; head: number };
 
-function bodyFor(m: Member): Body {
+function bodyFor(m: Person): Body {
   if (m.age < 3) return { head: 10, torso: 3, legs: 0 };
   if (m.age < 8) return { head: 12, torso: 4, legs: 2 };
   if (m.age < 14) return { head: 12, torso: 5, legs: 3 };
@@ -27,20 +30,20 @@ function bodyFor(m: Member): Body {
   return { head: 12, torso: 7, legs: 3 };
 }
 
-function hairColor(m: Member): string {
+function hairColor(m: Person): string {
   if (m.age >= 70) return "#d6d1c8";
   if (m.age >= 60) return tone(m.look.hair, -0.45);
   return m.look.hair;
 }
 
-function moodOf(m: Member): "smile" | "flat" | "sad" {
+function moodOf(m: Person): "smile" | "flat" | "sad" {
   const v = moodValue(m.feelings);
   return v > 0.25 ? "smile" : v < -0.25 ? "sad" : "flat";
 }
 
 const cache = new Map<string, CharacterFrames>();
 
-export function framesFor(m: Member): CharacterFrames {
+export function framesFor(m: Person): CharacterFrames {
   const kind = m.role === "ロボット" ? "robot" : m.role === "犬" ? "dog" : m.role === "猫" ? "cat" : "human";
   const ageBand = m.age < 3 ? 0 : m.age < 8 ? 1 : m.age < 14 ? 2 : m.age < 18 ? 3 : m.age < 60 ? 4 : m.age < 70 ? 5 : 6;
   const key = [kind, m.look.skin, m.look.hair, m.look.hairStyle, m.look.outfit, m.look.accent, ageBand, moodOf(m), m.sickDays > 0, m.feelings.sorrow >= 60, m.sex].join("|");
@@ -64,7 +67,7 @@ const HEADROOM = 4;
 
 type Pose = { step: -1 | 0 | 1; bob: number; blink: boolean; mouth: "smile" | "flat" | "sad" | "open"; look: 0 | 1 | 2; hold?: boolean; back?: boolean };
 
-function human(m: Member): CharacterFrames {
+function human(m: Person): CharacterFrames {
   const b = bodyFor(m);
   const h = HEADROOM + b.head + b.torso + b.legs + 2;
   const mood = moodOf(m);
@@ -92,7 +95,7 @@ function human(m: Member): CharacterFrames {
   };
 }
 
-function drawPerson(px: Paint, m: Member, b: Body, pose: Pose): void {
+function drawPerson(px: Paint, m: Person, b: Body, pose: Pose): void {
   const skin = m.look.skin;
   const skinShade = tone(skin, 0.13);
   const outfit = m.look.outfit;
@@ -262,7 +265,7 @@ function drawPerson(px: Paint, m: Member, b: Body, pose: Pose): void {
 }
 
 /** Lying on a pillow under a quilt in the person's own colour. */
-function sleeping(m: Member, breath: 0 | 1): HTMLCanvasElement {
+function sleeping(m: Person, breath: 0 | 1): HTMLCanvasElement {
   const small = m.age < 8;
   const len = small ? 20 : 25;
   const quilt = m.look.outfit;
@@ -320,7 +323,7 @@ function robot(): CharacterFrames {
   };
 }
 
-function pet(m: Member, cat: boolean): CharacterFrames {
+function pet(m: Person, cat: boolean): CharacterFrames {
   const fur = m.look.hair;
   const dark = tone(fur, 0.3);
   const light = tone(fur, -0.3);
