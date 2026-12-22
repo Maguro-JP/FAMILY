@@ -231,8 +231,10 @@ function Host({ initial }: { initial: World }) {
     const share = () =>
       fetch("/api/world", { method: "POST", headers: { "Content-Type": "application/json" }, body: stamped(worldRef.current) })
         .then((r) => (r.ok ? (r.json() as Promise<{ saveError?: string | null }>) : null))
-        .catch(() => null)
-        .then((answer) => setLink((l) => nextLink(l, answer)));
+        .then(
+          (answer) => setLink((l) => nextLink(l, answer)),
+          () => setLink((l) => nextLink(l, null)), // counted; the band appears after a few in a row
+        );
     const local = () => saveWorld(worldRef.current);
     share();
     local();
