@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import type { ActionId } from "../../sim/types";
+import { seatFor } from "./furniture";
+import { VIEW_W, type Rect } from "./scenery";
+
+// Room widths that really occur: three to a row, two to a row, and a whole row.
+const rooms: Rect[] = [96, 128, 192, VIEW_W].map((w) => ({ x: 0, y: 100, w, h: 68 }));
+const uses: [string, ActionId][] = [["bedroom", "sleep"], ["kids", "sleep"], ["kitchen", "eat"], ["living", "tv"]];
+
+describe("家具の席", () => {
+  it.each(uses)("%s で %s をする3人は、別々の席で部屋の中に収まる", (room, action) => {
+    for (const r of rooms) {
+      const seats = [0, 1, 2].map((n) => seatFor(room, action, n, "human", r)!);
+      expect(new Set(seats.map((s) => `${s.x},${s.y}`)).size).toBe(3);
+      for (const s of seats) {
+        expect(s.x).toBeGreaterThan(r.x);
+        expect(s.x).toBeLessThan(r.x + r.w);
+        expect(s.y).toBeLessThanOrEqual(r.y + r.h);
+      }
+    }
+  });
+
+  it("具合が悪い人もベッドで休む", () => {
+    expect(seatFor("bedroom", "rest", 0, "human", rooms[2])?.pose).toBe("sleep");
+  });
+});

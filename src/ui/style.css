@@ -369,5 +369,5 @@ button { font: inherit; cursor: pointer; }
 @media (max-width: 600px) {
   .area-label { font-size: 8px; padding: 0 3px; margin: 1px 0 0 1px; letter-spacing: 0; }
   .area-label b { font-size: 8px; padding: 0 2px; margin-left: 2px; }
-  .pixel-tag { font-size: 9px !important; }
+  .pixel-tag { font-size: 8px; padding: 0 4px; border-width: 1px; top: 2px; }
 }
