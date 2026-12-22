@@ -8,5 +8,6 @@ input="$(cat)"
 # （JSON は区切りの前後に空白や改行を入れてよいので、並びは 1 つに決まらない）
 if python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin.buffer).get("stop_hook_active") else 1)' <<<"$input" 2>/dev/null; then exit 0; fi  # no-fake: ignore（読めない入力では、Traceback を出さずに、いつも通り走る）
 cd "$(git rev-parse --show-toplevel)"
-# コマンドが見つからなかったので何もしない。分かったら足す。
-exit 0
+fail=0
+out=$(npm run typecheck 2>&1) || { echo "[npm run typecheck]" >&2; echo "$out" | tail -40 >&2; fail=1; }
+[ $fail -eq 0 ] || exit 2
