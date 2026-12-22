@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateWorld } from "../sim/family";
-import { archiveWorld, loadPreviousWorld } from "./storage";
+import { archiveWorld, loadPreviousWorld, swapWithPrevious } from "./storage";
 
 /** localStorage belongs to one origin, and the port is part of it: a restart opens an empty one. */
 function openOnNewPort() {
@@ -13,14 +13,18 @@ function openOnNewPort() {
 
 describe("ひとつ前の家族", () => {
   let disk: string | null;
+  let writes: string[]; // "path seed", in the order the server got them
   let serverUp: boolean;
 
   beforeEach(() => {
     disk = null;
+    writes = [];
     serverUp = true;
     openOnNewPort();
     vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
       if (!serverUp) throw new TypeError("Failed to fetch");
+      if (init?.method === "POST") writes.push(`${path} ${JSON.parse(String(init.body)).seed}`);
+      if (path === "/api/save") return new Response("{}", { status: 200 });
       if (path !== "/api/previous") return new Response(null, { status: 404 });
       if (init?.method === "POST") {
         disk = String(init.body);
@@ -40,6 +44,14 @@ describe("ひとつ前の家族", () => {
   it("サーバーが無いときは localStorage から読める", async () => {
     serverUp = false;
     await archiveWorld(generateWorld(2));
+    expect((await loadPreviousWorld())?.seed).toBe(2);
+  });
+
+  it("入れ替えでは、戻す家族を保存してから、ひとつ前のファイルを上書きする", async () => {
+    await archiveWorld(generateWorld(1));
+    const previous = (await loadPreviousWorld())!;
+    expect(await swapWithPrevious(generateWorld(2), previous)).toBe(true);
+    expect(writes).toEqual(["/api/previous 1", "/api/save 1", "/api/previous 2"]);
     expect((await loadPreviousWorld())?.seed).toBe(2);
   });
 

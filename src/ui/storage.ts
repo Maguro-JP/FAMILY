@@ -44,6 +44,19 @@ export async function archiveWorld(world: World): Promise<boolean> {
     .catch(() => false);
 }
 
+/**
+ * Swaps the family on screen with the previous one. The returning family is saved before
+ * its file is overwritten; otherwise closing the app right after would lose it.
+ * Returns false when only the browser has the copies.
+ */
+export async function swapWithPrevious(current: World, previous: World): Promise<boolean> {
+  const body = JSON.stringify({ ...previous, savedAt: Date.now() });
+  const saved = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body })
+    .then((r) => r.ok)
+    .catch(() => false);
+  return (await archiveWorld(current)) && saved;
+}
+
 export function downloadWorld(world: World): void {
   const blob = new Blob([JSON.stringify(world, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
