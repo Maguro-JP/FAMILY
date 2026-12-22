@@ -68,7 +68,16 @@ export const PARTICLES: Record<ParticleKind, { img: () => HTMLCanvasElement; vx:
 };
 
 const CAR_COLORS = ["#e8452c", "#f08a24", "#f4f0ea", "#4a90c2", "#3b4048"];
+const cars = new Map<number, HTMLCanvasElement>();
+/** The n-th car. There are only a few kinds, so each is drawn once. */
 export function carImage(n: number): HTMLCanvasElement {
+  const kind = n % CAR_COLORS.length;
+  const image = cars.get(kind) ?? drawCar(kind);
+  cars.set(kind, image);
+  return image;
+}
+
+function drawCar(n: number): HTMLCanvasElement {
   const color = CAR_COLORS[n % CAR_COLORS.length];
   // Every fifth car is a small van.
   if (n % 5 === 4) {

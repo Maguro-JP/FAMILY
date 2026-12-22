@@ -134,6 +134,7 @@ export class FamilyScene {
     this.arrow.visible = false;
     this.people.addChild(this.arrow);
     this.arrow.zIndex = 10000;
+    this.app.ticker.maxFPS = 30; // left open all day; walking is drawn at 8 frames a second
     this.app.ticker.add((t) => this.step(t.deltaMS / 1000));
     this.ready = true;
     this.resized.observe(this.host);
@@ -189,7 +190,10 @@ export class FamilyScene {
     paintBackdrop(tctx, this.skyBottom, world.home.area, season, snow);
     const rooms = blank();
     const ctx = rooms.getContext("2d")!;
+    // Painted anew for every home and sky, so the old pictures go as well.
+    const old = new Set([...this.furniture.map((f) => f.texture), ...this.animated.flatMap((a) => [a.frames.off, ...a.frames.on])]);
     for (const f of this.furniture) f.destroy();
+    for (const t of old) t.destroy(true);
     this.furniture = [];
     this.animated = [];
     this.floors.clear();
@@ -636,8 +640,15 @@ export class FamilyScene {
       const bg = (a.label as Text & { bg?: Graphics }).bg!;
       bg.visible = a.label.visible;
       if (bg.visible) {
+        // Drawn only when it changes; every frame just moves it.
         const w = a.label.width + 8;
-        bg.clear().roundRect(a.x * S - w / 2, ly - 1, w, a.label.height + 2, 4).fill({ color: a.id === this.selectedId ? 0xf08a24 : 0xffffff, alpha: 0.9 });
+        const h = a.label.height + 2;
+        const look = `${w}|${h}|${a.id === this.selectedId}`;
+        if (bg.label !== look) {
+          bg.label = look;
+          bg.clear().roundRect(-w / 2, 0, w, h, 4).fill({ color: a.id === this.selectedId ? 0xf08a24 : 0xffffff, alpha: 0.9 });
+        }
+        bg.position.set(a.x * S, ly - 1);
       }
       a.zz.visible = asleep && shown;
       a.bubble.alpha = a.alpha;

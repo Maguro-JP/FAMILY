@@ -20,7 +20,19 @@ export const DOOR_AT: Record<string, number> = { bedroom: 0.76, kids: 0.76, stud
 export const ENTRANCE_ROOM = "living";
 export const ENTRANCE_AT = 0.43;
 
-export function entranceTextures(): { closed: Texture; open: Texture } {
+type Pair = { closed: Texture; open: Texture };
+const drawn = new Map<string, Pair>();
+/** Each kind of door is drawn once and shared. */
+function once(kind: string, make: () => Pair): Pair {
+  const pair = drawn.get(kind) ?? make();
+  drawn.set(kind, pair);
+  return pair;
+}
+
+export const entranceTextures = () => once("entrance", drawEntrance);
+export const doorTextures = (gate: boolean) => once(gate ? "gate" : "door", () => drawDoor(gate));
+
+function drawEntrance(): Pair {
   const draw = (open: boolean) => sprite(16, 22, (px) => {
     px(1, 0, 14, 2, "#5a3a26"); // little roof over the door
     px(2, 2, 12, 17, "#5a3a26"); // frame
@@ -43,7 +55,7 @@ export function entranceTextures(): { closed: Texture; open: Texture } {
   return { closed: tex(draw(false)), open: tex(draw(true)) };
 }
 
-export function doorTextures(gate: boolean): { closed: Texture; open: Texture } {
+function drawDoor(gate: boolean): Pair {
   if (gate) {
     const draw = (open: boolean) => sprite(10, 12, (px) => {
       px(0, 0, 1, 12, "#e0d8c6");
