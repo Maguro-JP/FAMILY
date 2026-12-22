@@ -22,14 +22,17 @@ export interface CharacterFrames {
 /** What it takes to draw someone; family members and passers-by alike. */
 export type Person = Pick<Member, "age" | "sex" | "role" | "look" | "feelings" | "sickDays" | "action">;
 
-type Body = { torso: number; legs: number; head: number };
+/** Pixels for each part; `wide` is the front of the torso, `stoop` how far an old back bends. */
+type Body = { torso: number; legs: number; head: number; wide: number; stoop: 0 | 1 };
 
 function bodyFor(m: Person): Body {
-  if (m.age < 3) return { head: 10, torso: 3, legs: 0 };
-  if (m.age < 8) return { head: 12, torso: 4, legs: 2 };
-  if (m.age < 14) return { head: 12, torso: 5, legs: 3 };
-  if (m.age < 18) return { head: 12, torso: 6, legs: 3 };
-  return { head: 12, torso: 7, legs: 3 };
+  const woman = m.sex === "female";
+  if (m.age < 3) return { head: 10, torso: 3, legs: 0, wide: 8, stoop: 0 };
+  if (m.age < 8) return { head: 12, torso: 4, legs: 2, wide: 8, stoop: 0 };
+  if (m.age < 14) return { head: 12, torso: 5, legs: 4, wide: 8, stoop: 0 };
+  if (m.age < 18) return { head: 12, torso: 6, legs: 5, wide: 8, stoop: 0 };
+  if (m.age < 70) return { head: 12, torso: 7, legs: woman ? 5 : 6, wide: woman ? 8 : 10, stoop: 0 };
+  return { head: 12, torso: 6, legs: 4, wide: woman ? 8 : 10, stoop: 1 };
 }
 
 function hairColor(m: Person): string {
@@ -107,9 +110,9 @@ function drawPerson(px: Paint, m: Person, b: Body, pose: Pose): void {
   const hairShade = tone(hair, 0.25);
   const hairLight = tone(hair, -0.25);
   const o = pose.bob; // vertical offset for the upper body
-  const headTop = HEADROOM + o;
+  const headTop = HEADROOM + o + b.stoop;
   const hx = (W - b.head) / 2; // head left
-  const bodyTop = headTop + b.head - 1;
+  const bodyTop = HEADROOM + o + b.head - 1;
   const legTop = HEADROOM + b.head - 1 + b.torso;
   const baby = m.age < 3;
 
@@ -125,8 +128,10 @@ function drawPerson(px: Paint, m: Person, b: Body, pose: Pose): void {
     px(4, legTop + b.legs - lUp, 1, 1, "#5a4a42");
     px(9, legTop + b.legs - rUp, 1, 1, "#5a4a42");
     if (skirt) {
-      px(4, legTop - 1, 8, 2, outfitShade);
-      px(4, legTop - 1, 8, 1, outfit);
+      const long = m.age >= 60 ? 3 : 2;
+      px(4, legTop - 1, 8, long, outfitShade);
+      px(3, legTop + long - 2, 10, 1, outfitShade);
+      px(4, legTop - 1, 6, long - 1, outfit);
     }
   }
 
@@ -138,11 +143,12 @@ function drawPerson(px: Paint, m: Person, b: Body, pose: Pose): void {
   }
 
   // --- torso
-  const tw = baby ? 8 : 10;
+  const tw = b.wide;
   const tx = (W - tw) / 2;
   px(tx, bodyTop, tw, b.torso + (baby ? 2 : 0), outfit);
   px(tx, bodyTop, tw, 1, outfitLight);
   px(tx + tw - 2, bodyTop + 1, 2, b.torso - 1, outfitShade);
+  if (!baby) drawClothes(px, m, tx, bodyTop, tw, b.torso, pose.back ? "back" : "front");
   if (!baby) {
     // collar
     px(7, bodyTop, 2, 1, skin);
@@ -169,8 +175,9 @@ function drawPerson(px: Paint, m: Person, b: Body, pose: Pose): void {
 
   // --- head
   const H = b.head;
-  px(hx + 1, headTop, H - 2, H, skin);
-  px(hx, headTop + 1, H, H - 2, skin);
+  px(hx + 2, headTop, H - 4, H, skin);
+  px(hx + 1, headTop + 1, H - 2, H - 2, skin);
+  px(hx, headTop + 2, H, H - 5, skin);
   px(hx + H - 2, headTop + 2, 1, H - 4, skinShade);
   px(hx + 2, headTop + H - 1, H - 4, 1, skinShade);
 
@@ -179,10 +186,13 @@ function drawPerson(px: Paint, m: Person, b: Body, pose: Pose): void {
     px(hx + 3, headTop - 1, 4, 2, hair);
     px(hx + 5, headTop - 2, 1, 1, hair);
   } else {
-    px(hx, headTop, H, 3, hair);
-    px(hx + 1, headTop - 1, H - 2, 1, hair);
-    px(hx + 2, headTop, 4, 1, hairLight); // shine
-    px(hx + H - 3, headTop, 3, 3, hairShade);
+    px(hx + 3, headTop - 1, H - 6, 1, hair);
+    px(hx + 1, headTop, H - 2, 1, hair);
+    px(hx, headTop + 1, H, 2, hair);
+    px(hx + H - 3, headTop, 2, 3, hairShade);
+    px(hx + H - 1, headTop + 1, 1, 2, hairShade);
+    px(hx + 3, headTop, 3, 1, hairLight); // shine
+    px(hx + 2, headTop + 1, 1, 1, hairLight);
     switch (m.look.hairStyle) {
       case "spiky":
         for (let i = 0; i < 3; i++) {
@@ -220,7 +230,7 @@ function drawPerson(px: Paint, m: Person, b: Body, pose: Pose): void {
   if (pose.back) {
     // The back of the head: hair down to the neck, longer for long hair.
     px(hx, headTop + 3, H, H - 5, hair);
-    px(hx + 1, headTop + H - 2, H - 2, 1, hairShade);
+    px(hx + 2, headTop + H - 2, H - 4, 1, hairShade);
     px(hx + H - 3, headTop + 3, 3, H - 5, hairShade);
     px(hx + 3, headTop + 3, 1, H - 6, hairLight);
     if (m.look.hairStyle === "long") px(hx + 1, headTop + H - 2, H - 2, 5, hairShade);
@@ -266,6 +276,29 @@ function drawPerson(px: Paint, m: Person, b: Body, pose: Pose): void {
   }
 }
 
+/** What is worn over the plain colour. The same person always dresses the same way. */
+function drawClothes(px: Paint, m: Person, x: number, top: number, w: number, h: number, from: "front" | "side" | "back"): void {
+  const { outfit, accent, hair, skin } = m.look;
+  const kind = [...`${outfit}${hair}${skin}`].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 4;
+  const dark = tone(outfit, 0.35);
+  const trim = accent === outfit ? tone(outfit, -0.5) : accent;
+  if (kind === 0) {
+    // striped shirt
+    for (let y = 2; y < h - 1; y += 2) px(x, top + y, w, 1, tone(outfit, -0.4));
+  } else if (kind === 1) {
+    // cardigan over a pale shirt
+    if (from === "front") {
+      px(x + w / 2 - 1, top + 1, 2, h - 1, "#f4efe4");
+      px(x + w / 2 + 1, top + 2, 1, 1, dark);
+      px(x + w / 2 + 1, top + 4, 1, 1, dark);
+    } else if (from === "side") px(x + w - 1, top + 1, 1, h - 1, "#f4efe4");
+  } else if (kind === 2) {
+    // jumper with a band across the chest
+    px(x, top + Math.floor(h / 2), w, 1, trim);
+  } else if (from === "front") px(x + w - 4, top + 2, 2, 2, tone(outfit, -0.35)); // breast pocket
+  if (h >= 6) px(x + 1, top + h - 1, w - 2, 1, dark); // hem
+}
+
 /** The person in profile, facing right. */
 function drawSide(px: Paint, m: Person, b: Body, step: -1 | 0 | 1, bob: number): void {
   const { skin, outfit, accent, hairStyle } = m.look;
@@ -277,9 +310,9 @@ function drawSide(px: Paint, m: Person, b: Body, step: -1 | 0 | 1, bob: number):
   const hairShade = tone(hair, 0.25);
   const hairLight = tone(hair, -0.25);
   const H = b.head;
-  const top = HEADROOM + bob;
-  const hx = (W - H) / 2;
-  const bodyTop = top + H - 1;
+  const top = HEADROOM + bob + b.stoop;
+  const hx = (W - H) / 2 + b.stoop;
+  const bodyTop = HEADROOM + bob + H - 1;
   const legTop = HEADROOM + H - 1 + b.torso;
   const baby = m.age < 3;
 
@@ -308,9 +341,12 @@ function drawSide(px: Paint, m: Person, b: Body, step: -1 | 0 | 1, bob: number):
   px(tx, bodyTop, 8, b.torso + (baby ? 2 : 0), outfit);
   px(tx, bodyTop, 8, 1, tone(outfit, -0.18));
   px(tx, bodyTop + 1, 2, b.torso - 1, outfitShade);
+  if (!baby) drawClothes(px, m, tx, bodyTop, 8, b.torso, "side");
   if (skirt && b.legs > 0) {
-    px(3, legTop - 1, 10, 2, outfitShade);
-    px(3, legTop - 1, 10, 1, outfit);
+    const long = m.age >= 60 ? 3 : 2;
+    px(4, legTop - 1, 8, long, outfitShade);
+    px(3, legTop + long - 2, 10, 1, outfitShade);
+    px(5, legTop - 1, 7, long - 1, outfit);
   }
   if (!baby) {
     px(tx + 6, bodyTop + 1, 2, 1, accent);
@@ -320,9 +356,17 @@ function drawSide(px: Paint, m: Person, b: Body, step: -1 | 0 | 1, bob: number):
     px(ax - Math.sign(step), bodyTop + b.torso - 1, 2, 1, skin);
   }
 
+  if (b.stoop) {
+    // a walking stick, set down with each step
+    const cane = step === 0 ? 12 : 13;
+    px(cane, bodyTop + 4 - bob, 1, legTop + b.legs + 2 - (bodyTop + 4 - bob), "#8a5a2c");
+    px(cane - 1, bodyTop + 4 - bob, 2, 1, "#8a5a2c");
+  }
+
   // --- head
-  px(hx + 1, top, H - 2, H, skin);
-  px(hx, top + 1, H, H - 2, skin);
+  px(hx + 2, top, H - 4, H, skin);
+  px(hx + 1, top + 1, H - 2, H - 2, skin);
+  px(hx, top + 2, H, H - 5, skin);
   px(hx + H, top + Math.floor(H / 2) + 2, 1, 1, skin); // nose
   px(hx + 3, top + H - 1, H - 5, 1, tone(skin, 0.13));
 
@@ -332,11 +376,13 @@ function drawSide(px: Paint, m: Person, b: Body, step: -1 | 0 | 1, bob: number):
     px(hx + 4, top - 2, 1, 1, hair);
   } else {
     const nape = hairStyle === "long" || hairStyle === "bob" ? H - 1 : H - 4;
-    px(hx, top, H - 1, 3, hair);
-    px(hx + 1, top - 1, H - 3, 1, hair);
-    px(hx, top + 3, 5, nape - 3, hair);
-    px(hx, top + 2, 2, nape - 2, hairShade);
-    px(hx + 4, top, 4, 1, hairLight);
+    px(hx + 3, top - 1, H - 6, 1, hair);
+    px(hx + 1, top, H - 3, 1, hair);
+    px(hx, top + 1, H - 1, 2, hair);
+    px(hx, top + 3, 5, nape - 4, hair);
+    px(hx + 1, top + nape - 1, 4, 1, hair);
+    px(hx, top + 3, 2, nape - 4, hairShade);
+    px(hx + 5, top, 3, 1, hairLight);
     px(hx + H - 3, top + 3, 2, 1, hair); // fringe
     if (hairStyle === "spiky")
       for (let i = 0; i < 3; i++) {
