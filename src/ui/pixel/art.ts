@@ -8,7 +8,7 @@ export const INK = "#1f1a17";
 
 export type Paint = (x: number, y: number, w: number, h: number, color: string) => void;
 
-/** Paints a sprite of w×h pixels. `outline` adds a 1px dark border around every opaque pixel. */
+/** Paints a sprite of w×h pixels. `outline` adds a 1px dark border around every opaque pixel, tinted by what it borders. */
 export function sprite(w: number, h: number, draw: (px: Paint) => void, outline = true): HTMLCanvasElement {
   const pad = outline ? 1 : 0;
   const canvas = document.createElement("canvas");
@@ -24,15 +24,26 @@ export function sprite(w: number, h: number, draw: (px: Paint) => void, outline 
   return canvas;
 }
 
-function addOutline(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const img = ctx.getImageData(0, 0, w, h);
-  const a = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : img.data[(y * w + x) * 4 + 3]);
-  const edge: [number, number][] = [];
+/** A dark edge in the colour of whatever it borders: brown around wood, deep red around a red sofa. */
+export function addOutline(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : (y * w + x) * 4);
+  const edge: [number, number, string][] = [];
+  const dark = (v: number) => Math.round(v * 0.3 + 14);
   for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++)
-      if (a(x, y) === 0 && (a(x - 1, y) || a(x + 1, y) || a(x, y - 1) || a(x, y + 1))) edge.push([x, y]);
-  ctx.fillStyle = INK;
-  for (const [x, y] of edge) ctx.fillRect(x, y, 1, 1);
+    for (let x = 0; x < w; x++) {
+      if (d[at(x, y) + 3]) continue;
+      for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+        const j = at(x + dx, y + dy);
+        if (j < 0 || !d[j + 3]) continue;
+        edge.push([x, y, `rgb(${dark(d[j])},${dark(d[j + 1])},${dark(d[j + 2])})`]);
+        break;
+      }
+    }
+  for (const [x, y, color] of edge) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, 1, 1);
+  }
 }
 
 /** Mixes a #rrggbb colour toward black (amount > 0) or white (amount < 0). */

@@ -2,7 +2,7 @@
  * People, placed pixel by pixel: one head with five hair styles seen from the front, the side and behind,
  * on a small body that grows with age. The outline takes the colour of what it surrounds.
  */
-import { tone, type Paint } from "./art";
+import { addOutline, tone, type Paint } from "./art";
 import type { CharacterFrames, Person } from "./characters";
 
 const W = 16;
@@ -236,30 +236,8 @@ function canvasOf(h: number, draw: (px: Paint) => void): HTMLCanvasElement {
     ctx.fillStyle = color;
     ctx.fillRect(Math.round(x) + 1, Math.round(y) + 1, Math.round(w), Math.round(hh));
   });
-  outline(ctx, canvas.width, canvas.height);
+  addOutline(ctx, canvas.width, canvas.height);
   return canvas;
-}
-
-/** A dark edge in the colour of whatever it borders: brown around hair, deep red around a red jumper. */
-function outline(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const d = ctx.getImageData(0, 0, w, h).data;
-  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : (y * w + x) * 4);
-  const edge: [number, number, string][] = [];
-  const dark = (v: number) => Math.round(v * 0.3 + 14);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      if (d[at(x, y) + 3]) continue;
-      for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
-        const j = at(x + dx, y + dy);
-        if (j < 0 || !d[j + 3]) continue;
-        edge.push([x, y, `rgb(${dark(d[j])},${dark(d[j + 1])},${dark(d[j + 2])})`]);
-        break;
-      }
-    }
-  for (const [x, y, color] of edge) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, 1, 1);
-  }
 }
 
 interface Colors {
