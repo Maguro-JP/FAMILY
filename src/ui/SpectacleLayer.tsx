@@ -54,8 +54,9 @@ export function SpectacleLayer({ world }: { world: World }) {
 
   if (!current) return null;
   return (
-    <div className={`spectacle spectacle-${current.kind}`} onClick={next} role="alert">
-      <div className="spectacle-card" key={keyOf({ at: current.at, text: current.text, kind: "system" })}>
+    // The key gives each scene a new element: a reused one would stay faded out from the scene before.
+    <div key={`${current.at}|${current.text}`} className={`spectacle spectacle-${current.kind}`} style={{ animationDuration: `${SHOW_MS}ms` }} onClick={next} role="alert">
+      <div className="spectacle-card">
         <Stage scene={current} />
         <div className="spectacle-title">{current.title}</div>
         <p>{current.text}</p>
