@@ -12,6 +12,8 @@ export interface Waypoint {
   jump?: boolean;
   door?: string;
   place?: string;
+  /** The slow first step out of a doorway. */
+  out?: boolean;
 }
 
 type Point = { x: number; y: number };
