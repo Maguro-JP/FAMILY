@@ -55,6 +55,8 @@ interface Actor {
   alpha: number;
   fadingOut: boolean;
   facing: 1 | -1;
+  /** Which walking frames to show: along the wall, toward the viewer or away. */
+  heading: "walk" | "walkDown" | "walkUp";
   area: string;
   /** The room or town place they are in right now, while `area` is where they are headed. */
   here: string;
@@ -544,7 +546,7 @@ export class FamilyScene {
     cloud.anchor.set(0.5, 1);
     cloud.visible = false;
     this.ui.addChildAt(cloud, 0); // over the evening light, under names and talk
-    return { id: m.id, body, prop, umbrella, seat: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
+    return { id: m.id, body, prop, umbrella, seat: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
   }
 
   /* -------------------------- per-frame -------------------------- */
@@ -602,6 +604,7 @@ export class FamilyScene {
           a.y += (dy / dist) * stepLen;
           moving = true;
           if (Math.abs(dx) > 0.3) a.facing = dx < 0 ? -1 : 1;
+          a.heading = Math.abs(dy) <= Math.abs(dx) * 1.2 ? "walk" : dy > 0 ? "walkDown" : "walkUp";
         }
       }
       if (a.path.length === 0) a.here = a.area;
@@ -619,7 +622,7 @@ export class FamilyScene {
       const facing = partner?.area === a.area ? partner : undefined;
       if (facing) a.facing = facing.x < a.x ? -1 : 1;
       let frame: HTMLCanvasElement;
-      if (moving) frame = a.frames.walk[Math.floor(a.clock * 8) % 4];
+      if (moving) frame = a.frames[a.heading][Math.floor(a.clock * 8) % a.frames[a.heading].length];
       else if (asleep) frame = a.frames.sleep[Math.floor(a.clock * 0.8) % 2];
       else if (pose === "sit") frame = a.frames.sit[blink];
       else if (facing) {
@@ -652,7 +655,9 @@ export class FamilyScene {
         const wave = Math.sin(a.clock * 7);
         a.prop.texture = tex(carrying.img);
         const side = moving ? -a.facing : 1;
-        a.prop.x = carrying.dx * side + (carrying.motion === "sweep" ? Math.round(wave * 2) : 0);
+        // From the side the hand is in the middle of the body.
+        const reach = moving && a.heading === "walk" && m.role !== "ロボット" ? 0.3 : 1;
+        a.prop.x = Math.round(carrying.dx * reach) * side + (carrying.motion === "sweep" ? Math.round(wave * 2) : 0);
         a.prop.y = carrying.dy + (carrying.motion === "toss" ? -Math.round(Math.max(0, wave) * 4) : carrying.motion === "bounce" ? -Math.round(Math.max(0, wave) * 2) : 0);
         a.prop.rotation = carrying.motion === "sweep" ? wave * 0.22 : 0;
         if (settled && carrying.particle && a.clock > a.nextParticle) {
