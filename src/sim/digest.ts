@@ -34,3 +34,33 @@ export function countMoments(years: DigestYear[]): [Spectacle["kind"], number][]
   for (const { kind } of years.flatMap((y) => y.big)) if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
   return [...counts];
 }
+
+/** "蓮と葵", or "蓮、葵、凛ほか2人" when there are many. */
+function names(list: string[]): string {
+  const unique = [...new Set(list)];
+  if (unique.length > 3) return `${unique.slice(0, 3).join("、")}ほか${unique.length - 3}人`;
+  return unique.join("と");
+}
+
+/** The time away told in a few sentences, taken only from what the records say. */
+export function digestStory(years: DigestYear[]): string[] {
+  const texts = years.flatMap((y) => y.big.map((b) => b.entry.text));
+  const find = (pattern: RegExp) => texts.flatMap((t) => pattern.exec(t)?.[1] ?? []);
+  const story: string[] = [];
+  const born = find(/が生まれました。名前は(.+?)です/);
+  const joined = find(/が結婚しました。(.+?)が家族に加わりました/);
+  if (born.length && joined.length) story.push(`${names(joined)}が家族に加わり、${names(born)}が生まれました。`);
+  else if (born.length) story.push(`${names(born)}が生まれました。`);
+  else if (joined.length) story.push(`${names(joined)}が家族に加わりました。`);
+  const left = find(/^(.+?)は結婚して家を出ました/);
+  if (left.length) story.push(`${names(left)}は結婚して家を出ました。`);
+  const gone = find(/^(.+?)(?:（[^）]*）)?が\d+歳で(?:亡くなりました|天国へ旅立ちました)/);
+  if (gone.length) story.push(`${names(gone)}とは、お別れをしました。`);
+  const heir = find(/^(遠い親戚の.+?)が家を継ぐために/);
+  if (heir.length) story.push(`${names(heir)}が、家を継ぎに来ました。`);
+  const work = find(/^(.+?)(?:は新しい仕事|が昇進しました|は.+に転職しました)/);
+  if (work.length) story.push(`${names(work)}には、仕事の転機がありました。`);
+  const home = find(/家は(.+?)に引っ越しました/).pop();
+  if (home) story.push(`いまは${home}で暮らしています。`);
+  return story;
+}

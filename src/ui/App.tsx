@@ -11,7 +11,7 @@ import { judgeChoice, obeyGod, runDueOrders, runGodEvent } from "../sim/god";
 import { ACTIONS, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
 import { Portrait } from "./pixel/Portrait";
 import { momentIcon } from "./pixel/moments";
-import { countMoments, digestByYear } from "../sim/digest";
+import { countMoments, digestByYear, digestStory } from "../sim/digest";
 import { diaryEntry } from "../sim/diary";
 import { clockStep } from "./clock";
 import { LINKED, linkWarning, nextLink } from "./link";
@@ -482,8 +482,10 @@ const MOMENT_LABEL: Partial<Record<string, string>> = { birth: "誕生", death: 
 function DigestYears({ entries }: { entries: LogEntry[] }) {
   const years = digestByYear(entries);
   const counts = countMoments(years);
+  const story = digestStory(years);
   return (
     <>
+      {story.length > 0 && <p className="digest-story">{story.join("")}</p>}
       {counts.length > 0 && (
         <div className="digest-counts">
           {counts.map(([kind, n]) => (
