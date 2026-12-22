@@ -7,7 +7,7 @@
 import { moodValue } from "../../sim/mind";
 import type { Member } from "../../sim/types";
 import { INK, sprite, tone } from "./art";
-import { castLoaded, humanFrames } from "./people";
+import { castLoaded, humanFrames, sleepingPicture } from "./people";
 
 export interface CharacterFrames {
   front: HTMLCanvasElement[]; // idle: 0 normal, 1 blink
@@ -59,6 +59,8 @@ function sleeping(m: Person, breath: 0 | 1): HTMLCanvasElement {
   const len = small ? 20 : 25;
   const quilt = m.look.outfit;
   const hair = hairColor(m);
+  const picture = sleepingPicture(m, hair, len, breath);
+  if (picture) return picture;
   return sprite(len, 11, (px) => {
     px(0, 4, 11, 6, "#ffffff"); // pillow
     px(0, 9, 11, 1, "#d6d0e0");
