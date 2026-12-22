@@ -18,6 +18,7 @@ import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
 import { GLASS, GLASS_SHINE, LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
 import { mix, overcast, skyColors, townLight } from "./sky";
+import { TownLife } from "./townlife";
 import { WeatherLayer } from "./weather";
 import { aroundFurniture, standAt, type Block, type Floor } from "./floor";
 import { tex } from "./textures";
@@ -92,7 +93,7 @@ export class FamilyScene {
   });
   private animated: Animated[] = [];
   private particles: { s: Sprite; vx: number; vy: number; life: number; max: number; sway: number; x: number }[] = [];
-  private car: { s: Sprite; v: number } | null = null;
+  private cars: { s: Sprite; v: number }[] = [];
   private nextCar = 4;
   private carCount = Math.floor(Math.random() * 5);
   private nextLeaf = 1;
@@ -107,6 +108,8 @@ export class FamilyScene {
   private skyKey = "";
   private lightKey = "";
   private weather = new WeatherLayer();
+  private birds = new Container();
+  private townLife = new TownLife(this.people, this.birds);
   private windy: Sprite[] = [];
   private clouds: Sprite[] = [];
   private sun = new Sprite();
@@ -122,7 +125,7 @@ export class FamilyScene {
   async start(): Promise<void> {
     await this.app.init({ resizeTo: this.host, antialias: false, background: "#1f1a17", autoDensity: true, resolution: window.devicePixelRatio || 1 });
     this.host.appendChild(this.app.canvas);
-    this.root.addChild(this.skyLayer, this.town, this.townGlow, this.background, this.doorLayer, this.people, this.fx, this.weather.view, this.light);
+    this.root.addChild(this.skyLayer, this.birds, this.town, this.townGlow, this.background, this.doorLayer, this.people, this.fx, this.weather.view, this.light);
     this.app.stage.addChild(this.root, this.ui);
     this.people.sortableChildren = true;
     this.buildSky();
@@ -527,6 +530,7 @@ export class FamilyScene {
       if (c.x > VIEW_W) c.x = -24;
     }
     this.weather.step(dt);
+    this.townLife.step(dt, this.world, this.walkY, (VIEW_W / 6) * 2.4);
     // Trees and the washing line lean with the wind, in steps.
     const wind = this.world.weather === "台風" ? 0.16 : 0;
     this.windy.forEach((s, i) => (s.skew.x = wind ? -wind + Math.round(Math.sin(this.clock * 7 + i * 2)) * 0.07 : 0));
@@ -700,23 +704,25 @@ export class FamilyScene {
       const r = homes[Math.floor(Math.random() * homes.length)];
       if (r) this.emit(season === "春" ? "petal" : "leaf", r.x + Math.random() * (r.w - 30), r.y + r.h - 46 + Math.random() * 10);
     }
-    if (this.car) {
-      this.car.s.x += this.car.v * dt;
-      if (this.car.s.x < -30 || this.car.s.x > VIEW_W + 30) {
-        this.car.s.destroy();
-        this.car = null;
-        this.nextCar = this.clock + (this.night ? 14 : 5) + Math.random() * 9;
-      }
-    } else if (this.clock > this.nextCar && world.weather !== "台風") {
-      const right = Math.random() < 0.5;
+    this.cars = this.cars.filter((c) => {
+      c.s.x += c.v * dt;
+      if (c.s.x > -40 && c.s.x < VIEW_W + 40) return true;
+      c.s.destroy();
+      return false;
+    });
+    // One car a lane at most; they keep to the left, so the far lane runs to the right.
+    if (this.clock > this.nextCar && this.cars.length < 2 && world.weather !== "台風") {
+      this.nextCar = this.clock + (this.night ? 16 : 5) + Math.random() * 8;
+      const right = this.cars.length ? this.cars[0].v < 0 : Math.random() < 0.5;
+      const lane = this.roadY + (right ? 1 : 4);
       const s = new Sprite(tex(carImage(this.carCount++)));
       s.anchor.set(0.5, 1);
       s.scale.x = right ? 1 : -1;
-      s.position.set(right ? -26 : VIEW_W + 26, Math.round(this.roadY + 4));
-      s.zIndex = this.roadY + 4;
+      s.position.set(right ? -26 : VIEW_W + 26, Math.round(lane));
+      s.zIndex = lane;
       s.tint = this.night ? 0x8a92bc : 0xffffff;
       this.people.addChild(s);
-      this.car = { s, v: right ? 58 : -58 };
+      this.cars.push({ s, v: right ? 58 : -58 });
     }
   }
 

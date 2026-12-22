@@ -71,13 +71,28 @@ const CAR_COLORS = ["#e8452c", "#f08a24", "#f4f0ea", "#4a90c2", "#3b4048"];
 const cars = new Map<number, HTMLCanvasElement>();
 /** The n-th car. There are only a few kinds, so each is drawn once. */
 export function carImage(n: number): HTMLCanvasElement {
-  const kind = n % CAR_COLORS.length;
+  const kind = n % (CAR_COLORS.length + 1);
   const image = cars.get(kind) ?? drawCar(kind);
   cars.set(kind, image);
   return image;
 }
 
 function drawCar(n: number): HTMLCanvasElement {
+  // One in six is the town bus.
+  if (n === CAR_COLORS.length) {
+    return sprite(38, 15, (px) => {
+      px(0, 0, 38, 13, "#f4f0ea");
+      px(0, 8, 38, 3, "#3f8a6a");
+      px(0, 0, 38, 1, "#ffffff");
+      for (let x = 2; x < 28; x += 6) px(x, 2, 5, 5, "#9fd0ee");
+      px(29, 2, 4, 10, "#6fa3c0");
+      px(34, 2, 4, 6, "#9fd0ee");
+      px(6, 12, 5, 3, "#24262a");
+      px(27, 12, 5, 3, "#24262a");
+      px(37, 9, 1, 2, "#ffe08a");
+      px(0, 9, 1, 2, "#c43a24");
+    });
+  }
   const color = CAR_COLORS[n % CAR_COLORS.length];
   // Every fifth car is a small van.
   if (n % 5 === 4) {

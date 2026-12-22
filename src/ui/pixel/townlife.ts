@@ -1,0 +1,181 @@
+/** Neighbours, their dogs and birds: life in the town that is only for show and never part of the world's rules. */
+import { Container, Sprite, type Texture } from "pixi.js";
+import type { Look, World } from "../../sim/types";
+import { dayPhase } from "../layout";
+import { sprite } from "./art";
+import { framesFor, type CharacterFrames, type Person } from "./characters";
+import { VIEW_W } from "./scenery";
+import { overcast, townLight } from "./sky";
+import { tex } from "./textures";
+
+type Weather = World["weather"];
+
+const person = (age: number, sex: Person["sex"], look: Look, role: Person["role"] = "母"): Person => ({
+  age, sex, look, role, sickDays: 0, action: "idle", feelings: { joy: 50, sorrow: 0, worry: 0 },
+});
+/** Quiet colours, so the family stays the brightest thing in the street. */
+const NEIGHBOURS: Person[] = [
+  person(35, "female", { skin: "#f1c9a5", hair: "#5a3b2e", hairStyle: "bob", outfit: "#8a9a86", accent: "#f4f0ea" }),
+  person(44, "male", { skin: "#e9b98c", hair: "#1f1f1f", hairStyle: "short", outfit: "#5c6673", accent: "#c9d3dc" }),
+  person(72, "female", { skin: "#f6d7bc", hair: "#6e5a3a", hairStyle: "bun", outfit: "#a08794", accent: "#e6d8bd" }),
+  person(26, "male", { skin: "#d9a273", hair: "#3b2a1f", hairStyle: "spiky", outfit: "#a98f6b", accent: "#ffffff" }),
+  person(68, "male", { skin: "#f1c9a5", hair: "#6e5a3a", hairStyle: "short", outfit: "#7f8a6a", accent: "#e6d8bd" }),
+  person(24, "female", { skin: "#e9b98c", hair: "#8e3b46", hairStyle: "long", outfit: "#7f93a8", accent: "#ffffff" }),
+];
+const PUPILS: Person[] = [
+  person(10, "male", { skin: "#f1c9a5", hair: "#1f1f1f", hairStyle: "short", outfit: "#66789a", accent: "#f2c14e" }),
+  person(9, "female", { skin: "#f6d7bc", hair: "#5a3b2e", hairStyle: "bob", outfit: "#a87878", accent: "#f2c14e" }),
+];
+const DOG = person(4, "male", { skin: "#ffffff", hair: "#c9a06a", hairStyle: "short", outfit: "#ffffff", accent: "#4a90c2" }, "犬");
+const UMBRELLAS = ["#c9584a", "#5a7f9c", "#8a9a5a", "#e0b45c"];
+
+const umbrella = (color: string) =>
+  sprite(19, 15, (px) => {
+    px(9, 0, 1, 1, "#3b4048");
+    px(6, 1, 7, 1, color);
+    px(3, 2, 13, 2, color);
+    px(1, 4, 17, 2, color);
+    px(0, 6, 19, 1, color);
+    px(5, 2, 4, 1, "#ffffff");
+    for (const x of [3, 8, 14]) px(x, 6, 2, 1, "#ffffff");
+    px(16, 7, 1, 8, "#3b4048");
+  });
+const bird = (up: boolean, color: string) =>
+  sprite(7, 3, (px) => {
+    px(3, 1, 1, 1, color);
+    px(1, up ? 0 : 1, 2, 1, color);
+    px(4, up ? 0 : 1, 2, 1, color);
+    px(0, up ? 0 : 2, 1, 1, color);
+    px(6, up ? 0 : 2, 1, 1, color);
+  }, false);
+
+/** How many neighbours are out at that hour. */
+export function neighboursOut(hour: number, weather: Weather): number {
+  if (weather === "台風" || hour < 6 || hour >= 23) return 0;
+  const usual = hour < 9 || (hour >= 15 && hour < 19) ? 5 : hour < 15 ? 3 : 1;
+  return weather === "晴れ" || weather === "くもり" ? usual : Math.ceil(usual / 2);
+}
+
+interface Walker {
+  who: Person;
+  body: Container;
+  legs: { s: Sprite; frames: CharacterFrames; hop: number }[];
+  v: number;
+  clock: number;
+  /** Where they stop to look at the shop window, and for how much longer. */
+  stopAt: number | null;
+  pause: number;
+}
+interface Bird { s: Sprite; v: number; frames: Texture[]; clock: number }
+
+export class TownLife {
+  private walkers: Walker[] = [];
+  private birds: Bird[] = [];
+  private nextWalker = 0;
+  private nextBirds = 6;
+  private clock = 0;
+  private wet = false;
+
+  /** `street` is the depth-sorted layer people are in; `sky` lies behind the buildings. */
+  constructor(private street: Container, private sky: Container) {}
+
+  step(dt: number, world: World, walkY: number, shopX: number): void {
+    this.clock += dt;
+    const hour = Math.floor((world.minutes % 1440) / 60);
+    const phase = dayPhase(world.minutes);
+    const wet = ["雨", "雪", "台風"].includes(world.weather);
+    if (wet !== this.wet) this.nextWalker = this.clock; // people with, or without, umbrellas come soon
+    this.wet = wet;
+    if (this.walkers.length < neighboursOut(hour, world.weather) && this.clock >= this.nextWalker) {
+      this.nextWalker = this.clock + 2 + Math.random() * 4;
+      this.addWalker(hour, wet, walkY, shopX);
+    }
+    const light = townLight(phase, world.weather);
+    this.walkers = this.walkers.filter((w) => {
+      w.clock += dt;
+      if (w.stopAt !== null && (w.stopAt - w.body.x) * w.v <= 0) {
+        w.stopAt = null;
+        w.pause = 2 + Math.random() * 2;
+      }
+      w.pause = Math.max(0, w.pause - dt);
+      if (!w.pause) w.body.x += w.v * dt;
+      for (const { s, frames, hop } of w.legs) {
+        s.texture = tex(w.pause ? (frames.back[0] ?? frames.front[0]) : frames.walk[Math.floor(w.clock * 7 + hop) % frames.walk.length]);
+      }
+      for (const c of w.body.children) (c as Sprite).tint = light;
+      if (w.body.x > -40 && w.body.x < VIEW_W + 40) return true;
+      w.body.destroy({ children: true });
+      return false;
+    });
+
+    if (this.clock > this.nextBirds) {
+      this.nextBirds = this.clock + 18 + Math.random() * 22;
+      if (phase !== "night" && (!overcast(world.weather) || world.weather === "くもり")) this.addBirds(world.home.area === "海辺の町" ? "#ffffff" : "#4b5560");
+    }
+    this.birds = this.birds.filter((b) => {
+      b.clock += dt;
+      b.s.x += b.v * dt;
+      b.s.texture = b.frames[Math.floor(b.clock * 5) % 2];
+      if (b.s.x > -30 && b.s.x < VIEW_W + 30) return true;
+      b.s.destroy();
+      return false;
+    });
+  }
+
+  private addWalker(hour: number, wet: boolean, walkY: number, shopX: number): void {
+    const from = (list: Person[]) => list[Math.floor(Math.random() * list.length)];
+    const pupils = (hour >= 7 && hour < 9) || (hour >= 15 && hour < 17);
+    // Nobody is in the street twice.
+    const free = (list: Person[]) => list.filter((p) => !this.walkers.some((w) => w.who === p));
+    const children = pupils ? free(PUPILS) : [];
+    const who = children.length && Math.random() < 0.5 ? from(children) : from(free(NEIGHBOURS));
+    const right = Math.random() < 0.5;
+    const body = new Container();
+    const y = walkY - (right ? 3 : 0); // two files, so they pass each other
+    body.position.set(right ? -14 : VIEW_W + 14, y);
+    body.zIndex = y - 0.5;
+    const add = (frames: CharacterFrames, x: number, hop: number) => {
+      const s = new Sprite(tex(frames.walk[0]));
+      s.anchor.set(0.5, 1);
+      s.scale.x = right ? 1 : -1;
+      s.position.set(x, 1);
+      body.addChild(s);
+      return { s, frames, hop };
+    };
+    const frames = framesFor(who);
+    const legs = [add(frames, 0, 0)];
+    const dog = !wet && !PUPILS.includes(who) && Math.random() < 0.3;
+    if (dog) legs.push(add(framesFor(DOG), right ? 17 : -17, 2));
+    if (wet) {
+      const s = new Sprite(tex(umbrellaOf(Math.floor(Math.random() * UMBRELLAS.length))));
+      s.anchor.set(0.5, 1);
+      s.scale.x = right ? 1 : -1;
+      s.position.set(0, -frames.walk[0].height + 13);
+      body.addChild(s);
+    }
+    this.street.addChild(body);
+    const v = (18 + Math.random() * 9) * (right ? 1 : -1);
+    this.walkers.push({ who, body, legs, v, clock: Math.random(), stopAt: !dog && Math.random() < 0.4 ? shopX + Math.random() * 20 - 10 : null, pause: 0 });
+  }
+
+  private addBirds(color: string): void {
+    const frames = [tex(birdOf(true, color)), tex(birdOf(false, color))];
+    const right = Math.random() < 0.5;
+    const y = 12 + Math.random() * 16;
+    for (let i = 0; i < 3; i++) {
+      const s = new Sprite(frames[0]);
+      s.position.set((right ? -8 : VIEW_W + 8) + (right ? -1 : 1) * i * 9, y + (i % 2 ? 4 : 0) + i);
+      this.sky.addChild(s);
+      this.birds.push({ s, v: right ? 26 : -26, frames, clock: i * 0.13 });
+    }
+  }
+}
+
+const drawn = new Map<string, HTMLCanvasElement>();
+function once(key: string, make: () => HTMLCanvasElement): HTMLCanvasElement {
+  const canvas = drawn.get(key) ?? make();
+  drawn.set(key, canvas);
+  return canvas;
+}
+const umbrellaOf = (n: number) => once(`umbrella${n}`, () => umbrella(UMBRELLAS[n]));
+const birdOf = (up: boolean, color: string) => once(`bird${up}${color}`, () => bird(up, color));
