@@ -1,6 +1,7 @@
 """Local HTTP servers.
 
-Main server (127.0.0.1 only, used by the window on this PC):
+Main server (127.0.0.1 only, used by the window on this PC; requests whose Host or
+Origin names another site get 403):
   GET  /llm/health    -> {"status": "loading|ready|unavailable", "model": str|null}
   POST /llm/generate  {"system": str, "user": str} -> {"text": str}
   POST /api/world     latest world JSON from the window (kept in memory)
@@ -28,6 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 MAX_INPUT_CHARS = 4000
 MAX_WORLD_BYTES = 2 * 1024 * 1024
 LAN_PORT = 8770
+LOCAL_NAMES = {"127.0.0.1", "localhost", "::1"}
 DIST = Path(__file__).resolve().parent.parent / "dist"
 
 
@@ -147,11 +149,33 @@ class BaseHandler(BaseHTTPRequestHandler):
         pass
 
 
+def _is_local(url):
+    try:
+        return urlsplit(url).hostname in LOCAL_NAMES
+    except ValueError:  # e.g. an unclosed "["
+        return False
+
+
 def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=None):
     snapshot = snapshot or Snapshot()
 
     class Handler(BaseHandler):
+        def _refuse_other_sites(self):
+            """Answers 403 and returns True unless the request came from this PC's own page.
+
+            Host stops a site whose name was re-pointed to 127.0.0.1; Origin stops a page
+            of another site sending here directly. Ports are not compared, because
+            `npm run dev` serves the page from its own port. No Origin (page load, curl) is fine.
+            """
+            origin = self.headers.get("Origin")
+            if _is_local("//" + self.headers.get("Host", "")) and (origin is None or _is_local(origin)):
+                return False
+            self._json(403, {"error": "forbidden"})
+            return True
+
         def do_GET(self):
+            if self._refuse_other_sites():
+                return
             path = urlsplit(self.path).path
             if path == "/llm/health":
                 status = getattr(writer, "status", "ready")
@@ -173,6 +197,8 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=No
                 self._static(path)
 
         def do_POST(self):
+            if self._refuse_other_sites():
+                return
             path = urlsplit(self.path).path
             if path == "/llm/generate":
                 self._generate()
