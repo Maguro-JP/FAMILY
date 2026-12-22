@@ -18,7 +18,7 @@ import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
 import { GLASS, GLASS_SHINE, LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
 import { mix, overcast, skyColors, townLight } from "./sky";
-import { TownLife } from "./townlife";
+import { TownLife, UMBRELLAS, umbrellaOf } from "./townlife";
 import { WeatherLayer } from "./weather";
 import { aroundFurniture, standAt, type Block, type Floor } from "./floor";
 import { tex } from "./textures";
@@ -57,6 +57,7 @@ interface Actor {
   /** On its own clock: when it finishes saying what is in the bubble. */
   speakUntil: number;
   prop: Sprite;
+  umbrella: Sprite;
   /** Pose and depth once the walk is over; null means standing on the floor. */
   seat: Seat | null;
   nextParticle: number;
@@ -500,7 +501,10 @@ export class FamilyScene {
     const prop = new Sprite();
     prop.anchor.set(0.5, 0.5);
     prop.visible = false;
-    body.addChild(shadow, s, prop);
+    const umbrella = new Sprite(tex(umbrellaOf([...m.id].reduce((n, c) => n + c.charCodeAt(0), 0) % UMBRELLAS.length)));
+    umbrella.anchor.set(0.5, 1);
+    umbrella.visible = false;
+    body.addChild(shadow, s, prop, umbrella);
     this.people.addChild(body);
     const label = new Text({ text: m.name, style: { fontFamily: "BIZ UDGothic, Hiragino Sans, Noto Sans JP, sans-serif", fontSize: 11, fill: 0x1f1a17, fontWeight: "bold", padding: 2 } });
     label.anchor.set(0.5, 0);
@@ -515,7 +519,7 @@ export class FamilyScene {
     const zz = new Text({ text: "Zz", style: { fontFamily: "monospace", fontSize: 13, fill: 0xdfe4ff, stroke: { color: 0x1f1a17, width: 2 }, fontWeight: "bold" } });
     zz.visible = false;
     this.ui.addChild(label, zz, bubble);
-    return { id: m.id, body, prop, seat: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
+    return { id: m.id, body, prop, umbrella, seat: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
   }
 
   /* -------------------------- per-frame -------------------------- */
@@ -613,6 +617,12 @@ export class FamilyScene {
       a.shadow.visible = pose === "stand";
       a.shadow.y = -breathe;
       a.prop.visible = !!carrying && !asleep;
+      // In the rain and snow people put up umbrellas in town; children at play do not care, and pets have none.
+      a.umbrella.visible = ["雨", "雪"].includes(this.world.weather) && isTown(a.here) && a.member.action !== "play" && !pet;
+      if (a.umbrella.visible) {
+        a.umbrella.scale.x = a.facing;
+        a.umbrella.y = a.sprite.y - a.frames.walk[0].height + 13;
+      }
       if (carrying) {
         const wave = Math.sin(a.clock * 7);
         a.prop.texture = tex(carrying.img);

@@ -162,6 +162,8 @@ export interface Member {
   /** Day number on which work / school was last attended. */
   job?: Job;
   attended?: { work?: number; school?: number; shop?: number; friends?: number };
+  /** The day of the last walk: one a day is enough. */
+  strolled?: number;
   /** How often the member has cleaned on that day. */
   cleaned?: { day: number; times: number };
   /** Latest short line shown in a speech bubble. */

@@ -27,7 +27,7 @@ const PUPILS: Person[] = [
   person(9, "female", { skin: "#f6d7bc", hair: "#5a3b2e", hairStyle: "bob", outfit: "#a87878", accent: "#f2c14e" }),
 ];
 const DOG = person(4, "male", { skin: "#ffffff", hair: "#c9a06a", hairStyle: "short", outfit: "#ffffff", accent: "#4a90c2" }, "犬");
-const UMBRELLAS = ["#c9584a", "#5a7f9c", "#8a9a5a", "#e0b45c"];
+export const UMBRELLAS = ["#c9584a", "#5a7f9c", "#8a9a5a", "#e0b45c"];
 
 const umbrella = (color: string) =>
   sprite(19, 15, (px) => {
@@ -177,5 +177,5 @@ function once(key: string, make: () => HTMLCanvasElement): HTMLCanvasElement {
   drawn.set(key, canvas);
   return canvas;
 }
-const umbrellaOf = (n: number) => once(`umbrella${n}`, () => umbrella(UMBRELLAS[n]));
+export const umbrellaOf = (n: number) => once(`umbrella${n}`, () => umbrella(UMBRELLAS[n]));
 const birdOf = (up: boolean, color: string) => once(`bird${up}${color}`, () => bird(up, color));
