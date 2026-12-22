@@ -1,2 +1,2 @@
-# world.home は、世界の型の項目の名前（家）です。ホストの名前ではありません
-^world\.home$
+# world.home などは、世界の型の項目の名前（家）です。ホストの名前ではありません
+^(world|raw|next|w)\.home$
