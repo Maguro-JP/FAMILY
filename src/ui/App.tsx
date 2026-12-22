@@ -68,6 +68,8 @@ function Host({ initial }: { initial: World }) {
   worldRef.current = world;
   const busy = useRef(false);
   const catchUp = useCatchUp(world, setWorld, rng);
+  // The digest covers the house, so the clock waits until it is read: nothing happens unseen behind it.
+  const holding = catchUp.running || catchUp.digest !== null;
 
   useEffect(() => {
     const check = () => checkLocalModel().then(setModel);
@@ -178,14 +180,14 @@ function Host({ initial }: { initial: World }) {
   );
 
   useEffect(() => {
-    if (paused || catchUp.running) return;
+    if (paused || holding) return;
     const id = setInterval(() => {
       const result = tick(worldRef.current, rng, 1);
       setWorld(result.world);
       handleEvents(result.events);
     }, SPEEDS[speed].ms);
     return () => clearInterval(id);
-  }, [paused, speed, rng, handleEvents, catchUp.running]);
+  }, [paused, speed, rng, handleEvents, holding]);
 
   // Saving:
   // - every 2 s the latest state goes to the local server's memory (phones watch it;
@@ -262,6 +264,7 @@ function Host({ initial }: { initial: World }) {
     <CatchUpPanel state={catchUp} />
     <WorldView
       world={world}
+      hold={holding}
       god={{
         run: (id) => setWorld((w) => runGodEvent(w, rng, id)),
         say: async (text) => {
@@ -485,7 +488,7 @@ function Viewer({ viewKey }: { viewKey: string }) {
   return <WorldView world={world} header={<div className="model">見守り表示{error ? `（${error}）` : ""}</div>} />;
 }
 
-function WorldView({ world, header, footer, god }: { world: World; header?: ReactNode; footer?: ReactNode; god?: GodActions }) {
+function WorldView({ world, hold, header, footer, god }: { world: World; hold?: boolean; header?: ReactNode; footer?: ReactNode; god?: GodActions }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<"family" | "ancestors" | "news" | "money" | "god">("family");
   const selected = world.members.find((m) => m.id === selectedId) ?? null;
@@ -493,7 +496,7 @@ function WorldView({ world, header, footer, god }: { world: World; header?: Reac
 
   return (
     <div className="app">
-      <SpectacleLayer world={world} />
+      <SpectacleLayer world={world} hold={hold} />
       <header className="top">
         <h1>
           <span className="brand">AI FAMILY</span> {world.familyName}家 <small>{generation}代目</small>
