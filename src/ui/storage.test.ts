@@ -1,0 +1,55 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { generateWorld } from "../sim/family";
+import { archiveWorld, loadPreviousWorld } from "./storage";
+
+/** localStorage belongs to one origin, and the port is part of it: a restart opens an empty one. */
+function openOnNewPort() {
+  const items = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+  });
+}
+
+describe("ひとつ前の家族", () => {
+  let disk: string | null;
+  let serverUp: boolean;
+
+  beforeEach(() => {
+    disk = null;
+    serverUp = true;
+    openOnNewPort();
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (!serverUp) throw new TypeError("Failed to fetch");
+      if (path !== "/api/previous") return new Response(null, { status: 404 });
+      if (init?.method === "POST") {
+        disk = String(init.body);
+        return new Response("{}", { status: 200 });
+      }
+      return disk ? new Response(disk, { status: 200 }) : new Response(null, { status: 204 });
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("別のポートで起動し直しても読める", async () => {
+    await archiveWorld(generateWorld(1));
+    openOnNewPort();
+    expect((await loadPreviousWorld())?.seed).toBe(1);
+  });
+
+  it("サーバーが無いときは localStorage から読める", async () => {
+    serverUp = false;
+    await archiveWorld(generateWorld(2));
+    expect((await loadPreviousWorld())?.seed).toBe(2);
+  });
+
+  it("サーバーに書けなかった家族が、サーバーに残る古い家族より優先される", async () => {
+    vi.spyOn(Date, "now").mockReturnValueOnce(1000).mockReturnValueOnce(2000);
+    await archiveWorld(generateWorld(1));
+    serverUp = false;
+    await archiveWorld(generateWorld(2));
+    serverUp = true;
+    expect((await loadPreviousWorld())?.seed).toBe(2);
+    vi.restoreAllMocks();
+  });
+});

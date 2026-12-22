@@ -225,17 +225,21 @@ function Host({ initial }: { initial: World }) {
 
   const startNewFamily = async () => {
     if (!confirm("いまの家族は「ひとつ前の家族」として保存され、ファイルにもバックアップを残してから新しい家族が生まれます。よろしいですか？")) return;
-    archiveWorld(world);
+    await archiveWorld(world);
     await saveNow(); // a named backup of the current family before it is replaced
     setWorld(generateWorld(randomSeed()));
   };
 
-  const restorePrevious = () => {
-    const previous = loadPreviousWorld();
+  const restorePrevious = async () => {
+    const previous = await loadPreviousWorld();
     if (!previous) return alert("ひとつ前の家族はまだいません。");
     if (!confirm(`${previous.familyName}家に戻します。いまの家族とは入れ替わります（いまの家族が「ひとつ前」になります）。`)) return;
-    archiveWorld(world);
+    const onDisk = await archiveWorld(worldRef.current);
     setWorld(previous);
+    if (!onDisk) {
+      setNotice("いまの家族をファイルに残せませんでした。ブラウザ側には保存済みです");
+      setTimeout(() => setNotice(null), 5000);
+    }
   };
 
   const toggleLan = async () => {
