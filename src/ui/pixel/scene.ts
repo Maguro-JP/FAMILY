@@ -70,10 +70,18 @@ interface Actor {
   umbrella: Sprite;
   /** Pose and depth once the walk is over; null means standing on the floor. */
   seat: Seat | null;
+  /** At work, at school or on the train: once there they go in, and only the name stays outside, at this spot. */
+  indoors: { x: number; y: number } | null;
   nextParticle: number;
 }
 
 type Animated = { sprite: Sprite; frames: { off: Texture; on: Texture[] }; use: "tv" | "cook" };
+
+/** Whether people in this place are inside the building (or on the train). Work and school empty out at noon. */
+function goesIn(place: string, minutes: number): boolean {
+  if (place === "away") return true;
+  return (place === "office" || place === "school") && Math.floor((minutes % 1440) / 60) !== 12;
+}
 
 function hash(text: string): number {
   let h = 2166136261;
@@ -458,6 +466,12 @@ export class FamilyScene {
       if (!spot) continue;
       const seat = seats.get(m.id) ?? null;
       let target = seat ? { x: seat.x, y: seat.y } : this.targetOf(m, { x: spot.x, area: spot.area }, areas);
+      let indoors: Actor["indoors"] = null;
+      const place = areas[spot.area as keyof typeof areas];
+      if (place && goesIn(spot.area, world.minutes)) {
+        indoors = target;
+        target = { x: toPx(place).x + toPx(place).w / 2, y: target.y - 4 };
+      }
       const floor = this.floors.get(spot.area);
       if (!seat && floor) {
         const others = taken.get(spot.area) ?? [];
@@ -475,10 +489,12 @@ export class FamilyScene {
       const added = !actor;
       if (!actor) {
         actor = this.createActor(m, target);
+        if (indoors) actor.alpha = 0;
         this.actors.set(m.id, actor);
       }
       actor.member = m;
       actor.seat = seat;
+      actor.indoors = indoors;
       actor.frames = framesFor(m);
       const last = actor.path.length ? actor.path[actor.path.length - 1] : { x: actor.x, y: actor.y };
       if (Math.abs(last.x - target.x) > 0.5 || Math.abs(last.y - target.y) > 0.5) {
@@ -546,7 +562,7 @@ export class FamilyScene {
     cloud.anchor.set(0.5, 1);
     cloud.visible = false;
     this.ui.addChildAt(cloud, 0); // over the evening light, under names and talk
-    return { id: m.id, body, prop, umbrella, seat: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
+    return { id: m.id, body, prop, umbrella, seat: null, indoors: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
   }
 
   /* -------------------------- per-frame -------------------------- */
@@ -669,16 +685,19 @@ export class FamilyScene {
         a.nextParticle = a.clock + 2.4;
         this.emit("heart", a.x + 7, a.y - a.sprite.height + 2);
       }
-      if (!a.fadingOut && a.alpha < 1) a.alpha = Math.min(1, a.alpha + dt * FADE_SPEED);
+      const gone = settled ? a.indoors : null;
+      if (gone) a.alpha = Math.max(0, a.alpha - dt * FADE_SPEED);
+      else if (!a.fadingOut && a.alpha < 1) a.alpha = Math.min(1, a.alpha + dt * FADE_SPEED);
       a.body.alpha = a.alpha;
       const shown = a.alpha > 0.5;
       const top = a.y - a.sprite.height;
       // Keep the name inside the canvas: near the bottom edge it goes above the head instead.
-      const below = (a.y + 1) * S;
+      const tag = gone && !shown ? gone : a;
+      const below = (tag.y + 1) * S;
       const ly = below + a.label.height + 2 > VIEW_H * S ? (a.y - a.sprite.height - 2) * S - a.label.height : below;
-      a.label.position.set(a.x * S, ly);
+      a.label.position.set(tag.x * S, ly);
       a.label.scale.set(Math.min(1, Math.max(0.6, S / 4)));
-      a.label.visible = shown && (!asleep || a.id === this.selectedId);
+      a.label.visible = (shown || !!gone) && (!asleep || a.id === this.selectedId);
       const bg = (a.label as Text & { bg?: Graphics }).bg!;
       bg.visible = a.label.visible;
       if (bg.visible) {
@@ -690,7 +709,7 @@ export class FamilyScene {
           bg.label = look;
           bg.clear().roundRect(-w / 2, 0, w, h, 4).fill({ color: a.id === this.selectedId ? 0xf08a24 : 0xffffff, alpha: 0.9 });
         }
-        bg.position.set(a.x * S, ly - 1);
+        bg.position.set(tag.x * S, ly - 1);
       }
       a.zz.visible = asleep && shown;
       a.bubble.alpha = a.alpha;
