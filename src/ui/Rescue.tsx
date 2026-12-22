@@ -20,13 +20,16 @@ export class RescueBoundary extends Component<{ children: ReactNode }, { reason:
 function Rescue({ reason }: { reason: string }) {
   const watching = new URLSearchParams(location.search).has("k"); // phones only look
   const [backups, setBackups] = useState<string[]>([]);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState("");
   useEffect(() => {
-    if (!watching) listBackups().then(setBackups, () => setFailed(true));
+    if (!watching) listBackups().then(setBackups);
   }, [watching]);
 
   const reopen = () => location.reload();
-  const goBackTo = async (name: string) => ((await restoreBackup(name)) ? reopen() : setFailed(true));
+  const goBackTo = async (name: string) =>
+    (await restoreBackup(name)) ? reopen() : setFailure("前の記録に戻せませんでした。ほかの記録か、新しい家族を選んでください。");
+  const beginAgain = async () =>
+    (await startOver()) ? reopen() : setFailure("いまの家族を残せなかったので、新しい家族は始めていません。もう一度押してください。");
 
   return (
     <main className="rescue">
@@ -50,9 +53,9 @@ function Rescue({ reason }: { reason: string }) {
           )}
           <p>新しい家族でも始められます。いまの家族は「ひとつ前の家族」として残ります。</p>
           <div className="manage">
-            <button onClick={() => startOver().then(reopen)}>新しい家族で始める</button>
+            <button onClick={beginAgain}>新しい家族で始める</button>
           </div>
-          {failed && <p role="alert">前の記録に戻せませんでした。ほかの記録か、新しい家族を選んでください。</p>}
+          {failure && <p role="alert">{failure}</p>}
         </>
       )}
       <details>

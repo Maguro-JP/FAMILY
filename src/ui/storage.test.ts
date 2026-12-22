@@ -101,6 +101,16 @@ describe("家族の保存と読み込み", () => {
     expect((await loadSavedWorld())?.seed).toBe(loadWorld()?.seed);
   });
 
+  it("いまの保存を「ひとつ前」に残せなければ、新しい家族で上書きしない", async () => {
+    save = JSON.stringify(generateWorld(1));
+    const serverStub = fetch;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) =>
+      path === "/api/previous" && init ? new Response("{}", { status: 500 }) : serverStub(path, init),
+    );
+    expect(await startOver()).toBe(false);
+    expect((await loadSavedWorld())?.seed).toBe(1);
+  });
+
   it("バックアップの名前を、日付と時刻で見せる", () => {
     expect(backupLabel("auto-20261222-180305.json")).toBe("12月22日 18:03（自動）");
     expect(backupLabel("manual-20260105-070000.json")).toBe("1月5日 07:00（手動）");

@@ -12,13 +12,18 @@ import type { World } from "../sim/types";
 const CURRENT_KEY = "ai-family:world";
 const PREVIOUS_KEY = "ai-family:previous";
 
-function read(key: string): World | null {
+/** The browser's storage can be full, blocked or damaged. The files on the server are the main copy, so the world goes on without it. */
+function inBrowser<T>(use: (storage: Storage) => T): T | null {
   try {
-    return migrateWorld(JSON.parse(localStorage.getItem(key) ?? "null"));
-  } catch {
+    return use(localStorage);
+  } catch (error) {
+    console.warn("browser storage not used:", error);
     return null;
   }
 }
+
+const read = (key: string) => inBrowser((storage) => migrateWorld(JSON.parse(storage.getItem(key) ?? "null")));
+const keepInBrowser = (key: string, value: string) => inBrowser((storage) => storage.setItem(key, value));
 
 export const loadWorld = () => read(CURRENT_KEY);
 
@@ -41,15 +46,6 @@ function post(path: string, body: string): Promise<boolean> {
   return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body })
     .then((r) => r.ok)
     .catch(withoutServer(false));
-}
-
-/** The browser's storage can be full or blocked. The files on the server are the main copy, so the world goes on. */
-function keepInBrowser(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch (error) {
-    console.warn("not kept in the browser:", error);
-  }
 }
 
 /** The world in the save file, or null when there is none. Throws when there is one that cannot be read. */
@@ -105,21 +101,23 @@ export function backupLabel(name: string): string {
 /** Makes a backup the current world. The server keeps the file it replaces. */
 export async function restoreBackup(name: string): Promise<boolean> {
   if (!(await post("/api/restore", JSON.stringify({ name })))) return false;
-  localStorage.removeItem(CURRENT_KEY); // newer than the backup, so it would win at the next start
+  inBrowser((storage) => storage.removeItem(CURRENT_KEY)); // newer than the backup, so it would win at the next start
   return true;
 }
 
-/** A new family for when the saved one cannot be shown. The saved one becomes the previous family, as it is. */
-export async function startOver(): Promise<void> {
+/**
+ * A new family for when the saved one cannot be shown. The saved one becomes the previous family, as it is.
+ * Returns false, with nothing replaced, when the saved one could not be kept.
+ */
+export async function startOver(): Promise<boolean> {
   const saved = await ask("/api/save").catch(withoutServer(null));
-  const kept = saved === null ? localStorage.getItem(CURRENT_KEY) : JSON.stringify(saved);
-  if (kept !== null) {
-    keepInBrowser(PREVIOUS_KEY, kept);
-    await post("/api/previous", kept);
-  }
+  const kept = saved === null ? inBrowser((storage) => storage.getItem(CURRENT_KEY)) : JSON.stringify(saved);
+  if (saved !== null && !(await post("/api/previous", JSON.stringify(saved)))) return false;
+  if (kept !== null) keepInBrowser(PREVIOUS_KEY, kept);
   const fresh = generateWorld(randomSeed());
   saveWorld(fresh);
   await post("/api/save", JSON.stringify({ ...fresh, savedAt: Date.now() }));
+  return true;
 }
 
 export function downloadWorld(world: World): void {
