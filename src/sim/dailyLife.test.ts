@@ -68,6 +68,19 @@ describe("毎日の暮らし", () => {
     expect(seen).toBeGreaterThan(0);
   }, 20_000);
 
+  it("天気で外出が変わる", () => {
+    const world = generateWorld(1);
+    world.minutes = 5 * 1440 + 13 * 60; // a Saturday afternoon
+    const parent = world.members.find((m) => m.job && !isPet(m))!;
+    const child = { ...structuredClone(parent), role: "息子" as const, age: 8, job: undefined };
+    const at = (weather: World["weather"], who = parent) => scoreActions({ ...world, weather }, who);
+    expect(at("台風").shop).toBeUndefined(); // nobody goes out in a typhoon
+    expect(at("雨").shop!).toBeLessThan(at("晴れ").shop!); // in the rain some still do
+    expect(at("雨", child).play).toBeUndefined();
+    expect(at("雪", child).play!).toBeGreaterThan(at("晴れ", child).play!);
+    expect(at("猛暑", child).play!).toBeLessThan(at("晴れ", child).play!);
+  });
+
   it("仕事を探している人は、出勤しない", () => {
     const world = generateWorld(1);
     world.minutes = 8 * 60;
