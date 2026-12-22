@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatClock, formatTime } from "../sim/world";
+import { isHuman } from "../sim/family";
 import { GOD_EVENTS, POLICY_LABEL } from "../sim/god";
 import { yearlyExpense, yearlyIncome } from "../sim/economy";
 import type { LogEntry, World } from "../sim/types";
@@ -77,7 +78,7 @@ export interface GodActions {
   say: (text: string) => Promise<void>;
 }
 
-const EXAMPLES = ["明日、陸に宝くじを当ててあげて", "しばらく試練を多めに", "今夜、お客さんを呼んで", "穏やかに見守って"];
+const EXAMPLES = ["しばらく試練を多めに", "今夜、お客さんを呼んで", "穏やかに見守って"];
 
 /** The watcher talks to the god in chat; the god answers and makes it happen. Quick buttons stay below. */
 export function GodPanel({ world, god }: { world: World; god: GodActions }) {
@@ -85,6 +86,8 @@ export function GodPanel({ world, god }: { world: World; god: GodActions }) {
   const [waiting, setWaiting] = useState(false);
   const chat = world.godChat ?? [];
   const orders = world.godOrders ?? [];
+  const someone = world.members.find(isHuman)?.name;
+  const wish = someone ? `明日、${someone}に宝くじを当ててあげて` : "明日、宝くじを当てて";
   const send = async (message: string) => {
     const trimmed = message.trim();
     if (!trimmed || waiting) return;
@@ -117,13 +120,13 @@ export function GodPanel({ world, god }: { world: World; god: GodActions }) {
           void send(text);
         }}
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="例: 明日、陸に宝くじを当ててあげて" aria-label="神さまへのお告げ" maxLength={120} />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`例: ${wish}`} aria-label="神さまへのお告げ" maxLength={120} />
         <button type="submit" disabled={waiting || !text.trim()}>
           送る
         </button>
       </form>
       <div className="examples">
-        {EXAMPLES.map((ex) => (
+        {[wish, ...EXAMPLES].map((ex) => (
           <button key={ex} onClick={() => void send(ex)} disabled={waiting}>
             {ex}
           </button>

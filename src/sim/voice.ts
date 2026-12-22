@@ -128,23 +128,29 @@ const BY_WEATHER: Record<string, string[]> = {
   猛暑: ["{to}、暑すぎるね…。水、飲んでる？", "{to}、アイス食べたくない？"],
 };
 
+/** A memory as the words before 「こと」: 〜しました → 〜した, 〜との別れ → 〜との別れの. */
+function asPhrase(memory: string): string {
+  if (memory.endsWith("ました")) return memory.replace(/ました$/, "た");
+  return memory.endsWith("た") ? memory : `${memory}の`;
+}
+
 function lineCandidates(rng: Rng, world: World, speaker: Member, listener: Member): string[] {
   const hour = Math.floor((world.minutes % 1440) / 60);
   const lines = [...byTime(hour), ...(BY_WEATHER[world.weather] ?? [])];
   lines.push(`最近${speaker.hobby}にはまってるんだ。`, "{to}、ありがとう。いつも助かってる。");
-  if (listener.action !== "talk" && listener.action !== "idle") lines.push(`{to}、${ACTIONS[listener.action].label.replace(/(ている|中)$/, "")}の？`);
+  if (listener.action !== "talk" && listener.action !== "idle") lines.push(`{to}、${ACTIONS[listener.action].label.replace(/中$/, "中な")}の？`);
   if (listener.sickDays > 0) lines.push("{to}、具合はどう？無理しないでね。");
   if (speaker.feelings.sorrow >= 50) lines.push("{to}…ちょっと元気が出なくて。", "{to}、そばにいてくれる？");
   if (speaker.feelings.worry >= 50) lines.push("{to}、なんだか心配で。", "{to}、大丈夫かな…。");
   if (speaker.feelings.joy >= 70) lines.push("{to}、今日はなんだかいい気分！", "{to}、聞いて聞いて、いいことあったんだ。");
   const memory = speaker.persona.memories.length ? pick(rng, speaker.persona.memories).text : undefined;
-  if (memory) lines.push(`{to}、${memory}こと、覚えてる？`);
-  if (speaker.persona.dream && rng() < 0.3) lines.push(speaker.age < 18 ? `{to}、ぼく大きくなったら${speaker.persona.dream}になりたいんだ。` : `{to}、いつか${speaker.persona.dream.replace(/こと$/, "")}のが夢なんだ。`);
+  if (memory) lines.push(`{to}、${asPhrase(memory)}こと、覚えてる？`);
+  if (speaker.persona.dream && rng() < 0.3) lines.push(speaker.age < 18 ? `{to}、${speaker.persona.firstPerson}、大きくなったら${speaker.persona.dream}になりたいんだ。` : `{to}、いつか${speaker.persona.dream.replace(/こと$/, "")}のが夢なんだ。`);
   const known = speaker.knowledge.length ? pick(rng, speaker.knowledge) : undefined;
   if (known) {
     const origin = known.origin ?? known.source;
     if (origin === "ニュース") lines.push(known.from ? `{to}、${known.from}から聞いたんだけど「${known.text}」だって。` : `{to}、ニュース見た？「${known.text}」だって。`);
-    else if (origin === "学校") lines.push(`{to}、知ってる？${known.text}んだって。`);
+    else if (origin === "学校") lines.push(`{to}、知ってる？「${known.text}」だって。`);
     else if (known.source === "趣味") lines.push(`{to}、${known.text}んだ！`);
   }
   return lines;

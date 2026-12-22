@@ -108,7 +108,7 @@ export function advance(world: World, rng: Rng, minutes: number, step = 10): { w
     }
     const from = last ? next.log.lastIndexOf(last) + 1 : 0;
     for (const entry of next.log.slice(from)) {
-      const important = entry.kind === "system" || (entry.kind === "event" && !entry.text.startsWith("今日の天気") && !entry.text.includes("学校で「"));
+      const important = entry.kind === "system" || entry.text.endsWith("と教わりました。") || (entry.kind === "event" && !entry.text.startsWith("今日の天気") && !entry.text.includes("学校で「"));
       if (important && !entry.text.startsWith("季節は")) digest.push(entry);
     }
   }
@@ -202,7 +202,7 @@ function startNextAction(world: World, member: Member, rng: Rng, events: WorldEv
       feel(partner, { sorrow: -6, worry: -4 });
       if (isHuman(member) && isHuman(partner) && partner.age >= 4 && rng() < 0.3) {
         const told = share(member, partner, world.minutes, rng());
-        if (told) pushLog(world, { at: world.minutes, memberId: partner.id, text: `${partner.name}は${member.name}から「${told.text}」と教わりました。`, kind: "event" });
+        if (told) pushLog(world, { at: world.minutes, memberId: partner.id, text: `${partner.name}は${member.name}から「${told.text}」と教わりました。`, kind: "talk" });
       }
       events.push({ type: "talk", speakerId: member.id, listenerId: partner.id });
       return;

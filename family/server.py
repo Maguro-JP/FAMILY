@@ -286,7 +286,7 @@ def make_watch_handler(snapshot, key, dist=DIST):
             parts = urlsplit(self.path)
             if parts.path == "/api/world":
                 given = parse_qs(parts.query).get("k", [""])[0]
-                if not secrets.compare_digest(given, key):
+                if not secrets.compare_digest(given.encode(), key.encode()):
                     self._json(403, {"error": "forbidden"})
                     return
                 self._world()

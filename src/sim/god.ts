@@ -49,6 +49,8 @@ export function runGodEvent(world: World, rng: Rng, id: string): World {
   const event = GOD_EVENTS.find((e) => e.id === id);
   if (event) pushLog(next, { at: next.minutes, text: `神さま（あなた）が「${event.label}」を起こしました。`, kind: "system" });
   applyGodEvent(next, rng, id);
+  const outcome = next.log.at(-1)?.text ?? "";
+  if (event) next.godChat = [...(next.godChat ?? []), { from: "god" as const, text: `「${event.label}」を起こした。${outcome}`, at: next.minutes }].slice(-40);
   return next;
 }
 

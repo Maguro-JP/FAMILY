@@ -68,7 +68,28 @@ describe("adding a room to the home", () => {
     expect(rich).toContain("save");
     expect(rich).not.toContain("study");
     const full = offered("二世帯住宅", 8).flat();
-    expect(full).toContain("move");
+    expect(full.length).toBeGreaterThan(0);
+    expect(full).not.toContain("move"); // no home is larger
     expect(full).not.toContain("renovate");
+  });
+});
+
+describe("moving house", () => {
+  const moving = (kind: HomeKind, id: string, extra: RoomId[] = []) => {
+    const world = choosing(kind, extra);
+    world.pendingChoice!.options = [{ id, label: "引っ越す" }];
+    return { world, text: applyChoice(world, createRng(1), id) };
+  };
+
+  it("never swaps the largest home for a smaller one", () => {
+    const { world, text } = moving("二世帯住宅", "move");
+    expect(world.home.kind).toBe("二世帯住宅");
+    expect(world.money.savings).toBe(1000);
+    expect(text).toContain("見送りました");
+  });
+
+  it.each(["move", "area:都会"])("%s keeps the rooms that were added", (id) => {
+    const { world } = moving("アパート", id, ["kids", "study"]);
+    expect(world.home.rooms).toEqual(expect.arrayContaining(["kids", "study"]));
   });
 });

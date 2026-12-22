@@ -80,7 +80,7 @@ class ServerTest(unittest.TestCase):
         watch = f"http://127.0.0.1:{port}"
         self.assertEqual(json.loads(get(f"{watch}/api/world?k={key}")[1])["familyName"], "テスト")
         self.assertIn(b"family", get(watch + "/")[1])
-        for bad in ("/api/world", "/api/world?k=wrong"):
+        for bad in ("/api/world", "/api/world?k=wrong", "/api/world?k=%E3%81%82"):
             with self.assertRaises(urllib.error.HTTPError) as ctx:
                 get(watch + bad)
             self.assertEqual(ctx.exception.code, 403)
