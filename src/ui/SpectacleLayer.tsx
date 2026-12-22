@@ -25,16 +25,16 @@ function castFor(s: Spectacle, now: Member[], before: Member[]): Member[] {
 
 /**
  * Plays a short scene for big moments (birth, death, wedding...), acted by the family itself.
- * Only entries that happen while watching are played; the away digest covers the rest.
+ * Only entries that happen while watching are played. What is there at the start, and what comes
+ * during a hold (the away digest is up), counts as seen.
  */
-export function SpectacleLayer({ world }: { world: World }) {
-  // Entries already on screen when watching starts are not replayed (the away digest covers them).
+export function SpectacleLayer({ world, hold = false }: { world: World; hold?: boolean }) {
   const seen = useRef(new Set(world.log.map(keyOf)));
   const before = useRef(world.members);
   const [queue, setQueue] = useState<Scene[]>([]);
 
   useEffect(() => {
-    const fresh = world.log
+    const fresh = (hold ? [] : world.log)
       .filter((e) => !seen.current.has(keyOf(e)))
       .map(spectacleOf)
       .filter((s): s is Spectacle => !!s)
@@ -42,7 +42,7 @@ export function SpectacleLayer({ world }: { world: World }) {
     seen.current = new Set(world.log.map(keyOf));
     before.current = world.members;
     if (fresh.length) setQueue((q) => [...q, ...fresh].slice(-5));
-  }, [world]);
+  }, [world, hold]);
 
   const current = queue[0];
   const next = () => setQueue((q) => q.slice(1));
@@ -54,8 +54,9 @@ export function SpectacleLayer({ world }: { world: World }) {
 
   if (!current) return null;
   return (
-    <div className={`spectacle spectacle-${current.kind}`} onClick={next} role="alert">
-      <div className="spectacle-card" key={keyOf({ at: current.at, text: current.text, kind: "system" })}>
+    // The key gives each scene a new element: a reused one would stay faded out from the scene before.
+    <div key={`${current.at}|${current.text}`} className={`spectacle spectacle-${current.kind}`} style={{ animationDuration: `${SHOW_MS}ms` }} onClick={next} role="alert">
+      <div className="spectacle-card">
         <Stage scene={current} />
         <div className="spectacle-title">{current.title}</div>
         <p>{current.text}</p>

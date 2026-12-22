@@ -80,7 +80,7 @@ class ServerTest(unittest.TestCase):
         watch = f"http://127.0.0.1:{port}"
         self.assertEqual(json.loads(get(f"{watch}/api/world?k={key}")[1])["familyName"], "テスト")
         self.assertIn(b"family", get(watch + "/")[1])
-        for bad in ("/api/world", "/api/world?k=wrong"):
+        for bad in ("/api/world", "/api/world?k=wrong", "/api/world?k=%E3%81%82"):
             with self.assertRaises(urllib.error.HTTPError) as ctx:
                 get(watch + bad)
             self.assertEqual(ctx.exception.code, 403)
@@ -108,6 +108,21 @@ class ManualSaveTest(ServerTest):
         self.assertTrue(saved.endswith("current.json"))
         self.assertEqual(json.loads(get(base + "/api/save")[1])["familyName"], "保存")
         self.assertTrue(any(n.startswith("manual-") for n in json.loads(get(base + "/api/backups")[1])["backups"]))
+
+
+class SaveProblemTest(ServerTest):
+    def test_the_window_hears_why_the_file_was_not_written_until_it_is(self):
+        base = self.serve(EchoWriter())
+        saves = self.server.saver.store.dir
+        saves.write_text("a file where the folder should be", encoding="utf-8")
+        post(base + "/api/world", json.loads(saved_world(n=1)))
+        self.assertFalse(self.server.saver.flush())
+        reason = post(base + "/api/world", json.loads(saved_world(n=2)))["saveError"]
+        self.assertTrue(reason and not reason.isascii(), reason)
+
+        saves.unlink()
+        self.assertTrue(self.server.saver.flush())
+        self.assertIsNone(post(base + "/api/world", json.loads(saved_world(n=3)))["saveError"])
 
 
 class NewsTest(unittest.TestCase):

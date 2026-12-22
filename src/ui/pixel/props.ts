@@ -27,19 +27,21 @@ export interface Held {
   motion: "still" | "sweep" | "toss" | "bounce";
   particle?: ParticleKind;
   every?: number; // seconds between particles
+  /** How far beside the prop its particles start, so they rise past the face and not over it. */
+  aside?: number;
 }
 
 /** What a person has in hand for an action, if anything. */
 export function heldFor(action: ActionId): Held | null {
   switch (action) {
     case "cook":
-      return { img: pan(), dx: 0, dy: -7, motion: "toss", particle: "steam", every: 0.35 };
+      return { img: pan(), dx: 9, dy: -11, motion: "toss", particle: "steam", every: 0.35, aside: 1 };
     case "clean":
       return { img: broom(), dx: 8, dy: -8, motion: "sweep", particle: "dust", every: 0.4 };
     case "hobby":
       return { img: book(), dx: 0, dy: -6, motion: "still", particle: "note", every: 1.6 };
     case "eat":
-      return { img: bowl(), dx: 0, dy: -7, motion: "bounce", particle: "steam", every: 0.9 };
+      return { img: bowl(), dx: 0, dy: -7, motion: "bounce", particle: "steam", every: 0.9, aside: 9 };
     case "garden":
       return { img: can(), dx: -9, dy: -6, motion: "still", particle: "water", every: 0.12 };
     case "work":
@@ -56,7 +58,7 @@ export function heldFor(action: ActionId): Held | null {
 }
 
 export const PARTICLES: Record<ParticleKind, { img: () => HTMLCanvasElement; vx: number; vy: number; life: number; sway: number }> = {
-  steam: { img: once(() => sprite(3, 3, (px) => { px(0, 1, 3, 1, "#ffffff"); px(1, 0, 1, 3, "#ffffff"); }, false)), vx: 0, vy: -9, life: 1.3, sway: 3 },
+  steam: { img: once(() => sprite(2, 2, (px) => px(0, 0, 2, 2, "rgba(255,255,255,0.7)"), false)), vx: 1.5, vy: -9, life: 1.3, sway: 2 },
   dust: { img: once(() => sprite(2, 2, (px) => px(0, 0, 2, 2, "#e6d8bd"), false)), vx: 8, vy: -5, life: 0.7, sway: 0 },
   water: { img: once(() => sprite(1, 2, (px) => px(0, 0, 1, 2, "#6fb8e8"), false)), vx: -8, vy: 22, life: 0.4, sway: 0 },
   note: { img: once(() => sprite(4, 5, (px) => { px(2, 0, 1, 4, "#1f1a17"); px(3, 0, 1, 2, "#1f1a17"); px(0, 3, 3, 2, "#1f1a17"); }, false)), vx: 2, vy: -9, life: 1.8, sway: 5 },

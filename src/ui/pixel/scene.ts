@@ -17,10 +17,11 @@ import { paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
 import { GLASS, GLASS_SHINE, LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
+import { mix, overcast, skyColors } from "./sky";
+import { aroundFurniture, standAt, type Block, type Floor } from "./floor";
 import { tex } from "./textures";
 
 const FADE_SPEED = 5; // alpha per second
-const OVERCAST = ["雨", "台風", "くもり", "雪"];
 const NIGHT_TINT = 0x5f6aa0;
 const WALK_SPEED = 46; // view pixels per second
 interface Actor {
@@ -76,6 +77,12 @@ export class FamilyScene {
   private town = new Sprite();
   private townGlow = new Sprite();
   private furniture: Sprite[] = [];
+  private floors = new Map<string, Floor>();
+  private resized = new ResizeObserver(() => {
+    // Also while the world is paused and no update comes.
+    this.app.resize();
+    this.fit();
+  });
   private animated: Animated[] = [];
   private particles: { s: Sprite; vx: number; vy: number; life: number; max: number; sway: number; x: number }[] = [];
   private car: { s: Sprite; v: number } | null = null;
@@ -122,10 +129,12 @@ export class FamilyScene {
     this.arrow.zIndex = 10000;
     this.app.ticker.add((t) => this.step(t.deltaMS / 1000));
     this.ready = true;
+    this.resized.observe(this.host);
     if (this.world) this.update(this.world, this.selectedId);
   }
 
   destroy(): void {
+    this.resized.disconnect();
     if (this.ready) this.app.destroy({ removeView: true }, { children: true });
   }
 
@@ -157,7 +166,8 @@ export class FamilyScene {
   private paintBackground(world: World): void {
     const season = seasonOf(world.minutes);
     const snow = world.weather === "雪";
-    const key = `${world.home.kind}|${world.home.area}|${world.home.rooms.join(",")}|${season}|${snow}`;
+    const outside = { phase: dayPhase(world.minutes), weather: world.weather };
+    const key = `${world.home.kind}|${world.home.area}|${world.home.rooms.join(",")}|${season}|${outside.phase}|${world.weather}`;
     if (key === this.bgKey) return;
     this.bgKey = key;
     const areas = areasFor(world);
@@ -175,13 +185,17 @@ export class FamilyScene {
     for (const f of this.furniture) f.destroy();
     this.furniture = [];
     this.animated = [];
+    this.floors.clear();
     for (const [id, a] of Object.entries(areas)) {
       const r = toPx(a!);
       if (isTown(id)) {
         paintTown(tctx, id as never, r, world.home.area, season, snow);
         continue;
       }
-      paintRoom(ctx, id as never, r, season, snow, world.home.area);
+      paintRoom(ctx, id as never, r, season, snow, world.home.area, outside);
+      const top = r.y + wallHeight(r);
+      const blocks: Block[] = [];
+      this.floors.set(id, { area: { x: r.x + 9, y: top + 11, w: r.w - 18, h: r.y + r.h - 5 - (top + 11) }, blocks });
       for (const f of furnitureIn(id as never, r, season, snow)) {
         const s = new Sprite(tex(f.img));
         s.anchor.set(0.5, 1);
@@ -189,6 +203,11 @@ export class FamilyScene {
         s.zIndex = f.flat ? 0 : f.base;
         this.people.addChild(s);
         this.furniture.push(s);
+        // Things against the wall end above the floor people use; the rest stand in the way.
+        if (!f.flat && f.base > top + 11) {
+          const half = f.img.width / 2 + 4;
+          blocks.push({ left: f.x - half, right: f.x + half, top: f.base - Math.min(9, f.img.height * 0.6), bottom: f.base + 2 });
+        }
         if (f.id === "tv") this.animated.push({ sprite: s, use: "tv", frames: { off: tex(f.img), on: [tex(tvFrame(0)), tex(tvFrame(1))] } });
         if (f.id === "stove") this.animated.push({ sprite: s, use: "cook", frames: { off: tex(f.img), on: [tex(stoveFrame(0)), tex(stoveFrame(1))] } });
       }
@@ -247,7 +266,7 @@ export class FamilyScene {
     const phase = dayPhase(world.minutes);
     const hour = Math.floor((world.minutes % 1440) / 60);
     const sunX = Math.min(VIEW_W - 12, Math.max(2, (((world.minutes % 1440) / 60 - 5) / 14) * (VIEW_W - 14)));
-    this.sun.visible = phase !== "night" && !OVERCAST.includes(world.weather);
+    this.sun.visible = phase !== "night" && !overcast(world.weather);
     // A low arc: near the horizon in the morning and evening, high at noon.
     this.sun.position.set(sunX, Math.round(44 - Math.sin((sunX / VIEW_W) * Math.PI) * 38));
     this.moon.visible = phase === "night";
@@ -257,14 +276,8 @@ export class FamilyScene {
     if (key === this.skyKey) return;
     this.skyKey = key;
     const g = this.skyLayer.children[0] as Graphics;
-    const bands: Record<string, string[]> = {
-      dawn: ["#8fb4dc", "#d9b9c4", "#f9c9a0", "#fde6cc"],
-      day: ["#5fb0e2", "#86c6ec", "#aedcf4", "#dcf0fa"],
-      dusk: ["#6a4a80", "#c9553f", "#ef8a4e", "#fbc878"],
-      night: ["#0f1430", "#141a3a", "#1a2146", "#202852"],
-    };
     g.clear();
-    const colors = bands[phase].map((c) => (OVERCAST.includes(world.weather) ? mix(c, phase === "night" ? "#2a2f45" : "#9fabb6", 0.65) : c));
+    const colors = skyColors(phase, world.weather);
     // Twelve bands blended between the four colours.
     const steps = 12;
     const band = this.skyBottom / steps;
@@ -288,7 +301,7 @@ export class FamilyScene {
       .map(([id, a]) => ({ id, rect: toPx(a!), lit: litRooms.includes(id as never) }));
     replace(
       this.light,
-      paintLighting({ phase, overcast: OVERCAST.includes(world.weather), rooms, road: toPx({ x: 0, ...ROAD_BAND, w: 100 }), lampXs: LAMP_XS }),
+      paintLighting({ phase, overcast: overcast(world.weather), rooms, road: toPx({ x: 0, ...ROAD_BAND, w: 100 }), lampXs: LAMP_XS }),
     );
   }
 
@@ -383,20 +396,33 @@ export class FamilyScene {
         this.actors.delete(id);
       }
     }
+    // Furniture comes first: sofa, bed, table. Everyone else then stands where there is room.
+    const seats = new Map<string, Seat>();
+    const taken = new Map<string, { x: number; y: number }[]>();
+    for (const m of world.members) {
+      const spot = spots.get(m.id);
+      const box = spot && areas[spot.area as keyof typeof areas];
+      if (!spot || !box || isTown(spot.area)) continue;
+      const kind = m.role === "ロボット" ? "robot" : m.role === "犬" || m.role === "猫" ? "pet" : "human";
+      const group = `${spot.area}|${m.action === "rest" ? "sleep" : m.action}|${kind}`;
+      const n = seated.get(group) ?? 0;
+      seated.set(group, n + 1);
+      const seat = seatFor(spot.area, m.action, n, kind, toPx(box));
+      if (!seat) continue;
+      seats.set(m.id, seat);
+      taken.set(spot.area, [...(taken.get(spot.area) ?? []), seat]);
+    }
     for (const m of world.members) {
       const spot = spots.get(m.id);
       if (!spot) continue;
-      // Furniture comes first: sofa, bed, table. Everyone else stands where the layout says.
-      const kind = m.role === "ロボット" ? "robot" : m.role === "犬" || m.role === "猫" ? "pet" : "human";
-      let seat: Seat | null = null;
-      const box = areas[spot.area as keyof typeof areas];
-      if (box && !isTown(spot.area)) {
-        const group = `${spot.area}|${m.action === "rest" ? "sleep" : m.action}|${kind}`;
-        const n = seated.get(group) ?? 0;
-        seated.set(group, n + 1);
-        seat = seatFor(spot.area, m.action, n, kind, toPx(box));
+      const seat = seats.get(m.id) ?? null;
+      let target = seat ? { x: seat.x, y: seat.y } : this.targetOf(m, { x: spot.x, area: spot.area }, areas);
+      const floor = this.floors.get(spot.area);
+      if (!seat && floor) {
+        const others = taken.get(spot.area) ?? [];
+        target = standAt(target, others, floor);
+        taken.set(spot.area, [...others, target]);
       }
-      const target = seat ? { x: seat.x, y: seat.y } : this.targetOf(m, { x: spot.x, area: spot.area }, areas);
       let actor = this.actors.get(m.id);
       if (!actor) {
         actor = this.createActor(m, target);
@@ -407,7 +433,7 @@ export class FamilyScene {
       actor.frames = framesFor(m);
       const last = actor.path.length ? actor.path[actor.path.length - 1] : { x: actor.x, y: actor.y };
       if (Math.abs(last.x - target.x) > 0.5 || Math.abs(last.y - target.y) > 0.5) {
-        actor.path = reroute(actor, actor.here, actor.path, actor.fadingOut, spot.area, target, street);
+        actor.path = aroundFurniture(actor, actor.here, reroute(actor, actor.here, actor.path, actor.fadingOut, spot.area, target, street), this.floors);
       }
       actor.area = spot.area;
       actor.here ||= spot.area;
@@ -535,6 +561,7 @@ export class FamilyScene {
       else if (asleep) frame = a.frames.sleep[Math.floor(a.clock * 0.8) % 2];
       else if (pose === "sit") frame = a.frames.sit[blink];
       else if (m.action === "talk" && m.says) frame = a.frames.talk[Math.floor(a.clock * 6) % 2];
+      else if (settled && m.action === "cook" && !pet) frame = a.frames.back[0];
       else if (carrying && carrying.dx === 0) frame = a.frames.hold[blink];
       else frame = a.frames.front[blink];
       a.sprite.texture = tex(frame);
@@ -557,7 +584,7 @@ export class FamilyScene {
         a.prop.rotation = carrying.motion === "sweep" ? wave * 0.22 : 0;
         if (settled && carrying.particle && a.clock > a.nextParticle) {
           a.nextParticle = a.clock + (carrying.every ?? 1);
-          this.emit(carrying.particle, a.x + a.prop.x + (carrying.particle === "water" ? -5 : 0), a.y + a.prop.y + (carrying.particle === "dust" ? 8 : -3));
+          this.emit(carrying.particle, a.x + a.prop.x + (carrying.aside ?? 0) + (carrying.particle === "water" ? -5 : 0), a.y + a.prop.y + (carrying.particle === "dust" ? 8 : -3));
         }
       }
       if (settled && m.action === "talk" && m.feelings.joy > 60 && a.clock > a.nextParticle) {
@@ -685,10 +712,4 @@ function litWindows(ctx: CanvasRenderingContext2D): HTMLCanvasElement {
       octx.fillRect(x, y, 1, 1);
     }
   return out;
-}
-
-function mix(a: string, b: string, t: number): string {
-  const p = (c: string, s: number) => (parseInt(c.slice(1), 16) >> s) & 255;
-  const ch = (s: number) => Math.round(p(a, s) + (p(b, s) - p(a, s)) * t);
-  return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, "0")}`;
 }

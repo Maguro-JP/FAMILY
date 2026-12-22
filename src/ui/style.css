@@ -75,6 +75,10 @@ button { font: inherit; cursor: pointer; }
 .close { position: absolute; top: 6px; right: 8px; background: none; border: none; font-size: 18px; }
 .lan { font-size: 12px; background: #fff4e8; border-left: 4px solid var(--orange); padding: 6px 8px; margin: 0; word-break: break-all; }
 .viewer-wait { padding: 40px; text-align: center; }
+.link-warning { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 18px; background: var(--red); color: #fff; font-size: 14px; }
+.notice { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 14px; background: #fff; border: 3px solid var(--ink); border-left: 8px solid var(--orange); font-size: 14px; overflow-wrap: anywhere; }
+.notice.failed { border-left-color: var(--red); }
+.link-warning button, .notice button { flex: none; background: #fff; color: var(--ink); border: 2px solid var(--ink); padding: 4px 10px; font-size: 13px; }
 @media (max-width: 600px) {
 
   .top { padding: 8px 10px; }
@@ -114,7 +118,7 @@ button { font: inherit; cursor: pointer; }
 .rescue code { overflow-wrap: anywhere; }
 
 /* Big-moment scenes */
-.spectacle { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(10, 10, 10, 0.55); animation: spec-fade 5s ease forwards; cursor: pointer; overflow: hidden; }
+.spectacle { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(10, 10, 10, 0.55); animation: spec-fade ease forwards; cursor: pointer; overflow: hidden; }
 .spectacle-card { background: #fff; border: 3px solid #111; box-shadow: 8px 8px 0 #e8452c; padding: 24px 36px; text-align: center; max-width: 440px; animation: spec-pop 0.6s cubic-bezier(.2,1.6,.4,1); }
 
 .spectacle-title { font-size: 28px; font-weight: 800; letter-spacing: 0.2em; color: #e8452c; margin: 6px 0; }
@@ -125,7 +129,8 @@ button { font: inherit; cursor: pointer; }
 
 .spectacle-quake .spectacle-card { animation: spec-shake 0.4s 4; }
 
-@keyframes spec-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+/* Gone only at the very end, so nothing invisible covers the buttons. The duration comes from SpectacleLayer. */
+@keyframes spec-fade { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes spec-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes spec-bob { 50% { transform: translateY(-6px); } }
 @keyframes spec-shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
@@ -230,7 +235,7 @@ canvas.portrait { display: block; border: 2px solid var(--ink); }
 .family button:hover, .family button:focus-visible { border-color: var(--ink); background: #fff4e8; outline: none; }
 .member-head { align-items: flex-start; padding-right: 20px; }
 .member-head p { line-height: 1.45; }
-.spectacle { padding: 16px; animation-duration: 6s; }
+.spectacle { padding: 16px; }
 .spectacle-card { padding: 0 0 14px; width: min(100%, 540px); max-width: none; overflow: hidden; }
 .spectacle-stage { display: block; width: 100%; aspect-ratio: 176 / 84; border-bottom: 3px solid var(--ink); }
 .spectacle-title { margin: 12px 0 4px; }

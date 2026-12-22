@@ -43,17 +43,6 @@ export function paintLighting({ phase, overcast, rooms, road, lampXs }: LightInp
     return canvas;
   }
   for (const { rect: r, lit, id } of rooms) {
-    // The sky outside has gone dark: window panes indoors, the open sky in the garden.
-    ctx.fillStyle = "rgba(14,20,54,0.82)";
-    if (id === "garden") ctx.fillRect(r.x, r.y, r.w, 12);
-    else {
-      const wx = r.x + Math.round(r.w * WINDOW_AT);
-      ctx.fillRect(wx, r.y + 6, 7, 12);
-      ctx.fillRect(wx + 9, r.y + 6, 7, 12);
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(wx + 3, r.y + 8, 1, 1);
-      ctx.fillRect(wx + 12, r.y + 10, 1, 1);
-    }
     if (!lit || id === "garden") {
       ctx.fillStyle = id === "garden" ? "rgba(11,16,48,0.5)" : "rgba(9,14,52,0.66)";
       ctx.fillRect(r.x, r.y, r.w, r.h);

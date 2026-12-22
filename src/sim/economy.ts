@@ -138,6 +138,12 @@ function roomToAdd(home: Home, id: "renovate" | "study"): RoomId | undefined {
   return wanted.find((r) => !home.rooms.includes(r));
 }
 
+/** What "a larger home" means from this one; undefined when nothing is larger. */
+function largerHome(kind: HomeKind): HomeKind | undefined {
+  if (kind === "二世帯住宅") return undefined;
+  return kind === "一戸建て" || kind === "古民家" ? "二世帯住宅" : "一戸建て";
+}
+
 function pickYearlyChoice(world: World, rng: Rng): Choice | undefined {
   const who = decider(world);
   if (!who) return undefined;
@@ -158,7 +164,8 @@ function pickYearlyChoice(world: World, rng: Rng): Choice | undefined {
       { id: "thrift", label: "節約してがんばる" },
     ]);
   }
-  if (crowded(world) && savings > 300) {
+  const larger = largerHome(home.kind);
+  if (larger && crowded(world) && savings > 300) {
     return make("家が手狭になってきた", [
       { id: "move", label: "広い家に引っ越す" },
       ...(roomToAdd(home, "renovate") ? [{ id: "renovate", label: "リフォームして部屋を増やす" }] : []),
@@ -216,10 +223,14 @@ export function applyChoice(world: World, rng: Rng, optionId: string): string | 
     world.money.savings += 40;
     text = `${world.familyName}家は節約生活を始めました。`;
   } else if (id === "move") {
-    const kind: HomeKind = home.kind === "一戸建て" || home.kind === "古民家" ? "二世帯住宅" : "一戸建て";
-    world.money.savings -= 300;
-    world.home = makeHome(kind, home.area, at);
-    text = `${world.familyName}家は${home.area}の${kind}に引っ越しました。`;
+    const kind = largerHome(home.kind);
+    if (kind) {
+      world.money.savings -= 300;
+      world.home = makeHome(kind, home.area, at, home.rooms); // rooms added by renovation come along
+      text = `${world.familyName}家は${home.area}の${kind}に引っ越しました。`;
+    } else {
+      text = "いまの家がいちばん広いので、引っ越しは見送りました。";
+    }
   } else if (id === "renovate" || id === "study") {
     const add = roomToAdd(home, id);
     if (add) {
@@ -237,7 +248,7 @@ export function applyChoice(world: World, rng: Rng, optionId: string): string | 
   } else if (id.startsWith("area:")) {
     const area = id.slice(5) as AreaKind;
     world.money.savings -= 150;
-    world.home = makeHome(home.kind, area, at, home.rooms.filter((r) => r === "study"));
+    world.home = makeHome(home.kind, area, at, home.rooms);
     for (const m of world.members) if (m.job && m.job.income > 0) m.job = { ...m.job, income: Math.round(m.job.income * AREA_INFO[area].pay / AREA_INFO[home.area].pay) };
     text = `${world.familyName}家は${area}に引っ越しました。`;
   }

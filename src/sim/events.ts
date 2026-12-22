@@ -70,7 +70,6 @@ const SCHOOL_HAPPENINGS: [string, Parameters<typeof feel>[1]][] = [
 const WORK_HAPPENINGS: [string, Parameters<typeof feel>[1]][] = [
   ["仕事でほめられた", { joy: 25 }],
   ["仕事で大きな失敗をした", { worry: 30, sorrow: 10 }],
-  ["昇進が決まった", { joy: 40 }],
   ["残業で疲れ切った", { worry: 10, sorrow: 10 }],
   ["同僚とおいしいお店を見つけた", { joy: 15 }],
 ];
@@ -284,15 +283,16 @@ function afternoon(world: World, rng: Rng, emit: Emit): void {
 }
 
 function schoolAndWork(world: World, rng: Rng, emit: Emit): void {
+  const today = Math.floor(world.minutes / 1440) + 1;
   for (const m of humans(world)) {
     if (m.sickDays > 0) continue;
-    if (m.age >= 6 && m.age < 18) {
+    if (m.attended?.school === today) {
       if (rng() < 0.5) {
         const fact = pick(rng, SCHOOL_FACTS);
         if (learn(m, fact, "学校", world.minutes)) say(world, `${m.name}は学校で「${fact}」と習いました。`, "event", m.id);
       }
       if (rng() < 0.12) happening(world, m, pick(rng, SCHOOL_HAPPENINGS), emit);
-    } else if (m.age >= 22 && m.age < 65 && rng() < 0.08) {
+    } else if (m.attended?.work === today && rng() < 0.08) {
       happening(world, m, pick(rng, WORK_HAPPENINGS), emit);
     }
   }

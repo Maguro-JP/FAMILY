@@ -27,6 +27,7 @@ export const GOD_EVENTS: GodEvent[] = [
   { id: "snow", label: "大雪", icon: "❄", note: "天気が雪になる" },
   { id: "quake", label: "地震", icon: "⚠️", note: "家族がおびえる。修理代がかかる" },
   { id: "cold", label: "風邪の流行", icon: "🤧", note: "誰かが寝込む" },
+  { id: "heal", label: "病気が治る", icon: "💊", note: "寝込んでいる人が元気になる" },
   { id: "visitor", label: "来客", icon: "🚪", note: "家にいる人がうれしくなる" },
   { id: "offer", label: "仕事の誘い", icon: "📨", note: "働く人に転職の選択が来る" },
   { id: "rumor", label: "うわさ話", icon: "🗞", note: "家族に新しい知識が広まる" },
@@ -48,6 +49,8 @@ export function runGodEvent(world: World, rng: Rng, id: string): World {
   const event = GOD_EVENTS.find((e) => e.id === id);
   if (event) pushLog(next, { at: next.minutes, text: `神さま（あなた）が「${event.label}」を起こしました。`, kind: "system" });
   applyGodEvent(next, rng, id);
+  const outcome = next.log.at(-1)?.text ?? "";
+  if (event) next.godChat = [...(next.godChat ?? []), { from: "god" as const, text: `「${event.label}」を起こした。${outcome}`, at: next.minutes }].slice(-40);
   return next;
 }
 
@@ -137,6 +140,20 @@ export function applyGodEvent(next: World, rng: Rng, id: string, targetId?: stri
       say(next, `風邪がはやり、${m.name}が寝込みました。`, m.id);
       break;
     }
+    case "heal": {
+      const ill = humansOf(next).filter((m) => m.sickDays > 0 && (!target || m === target));
+      if (ill.length === 0) {
+        say(next, `${target ? `${target.name}は寝込んでいない` : "寝込んでいる人がいない"}ので、何も起こりませんでした。`);
+        break;
+      }
+      for (const m of ill) {
+        m.sickDays = 0;
+        if (m.action === "rest") m.remaining = 0; // up at the next minute
+        feel(m, { joy: 15, worry: -15 });
+      }
+      say(next, `${ill.map((m) => m.name).join("と")}の具合がよくなりました。`, ill[0].id);
+      break;
+    }
     case "visitor": {
       const home = next.members.filter((m) => m.room !== "outside");
       for (const m of home) {
@@ -206,6 +223,7 @@ const EVENT_WORDS: Record<string, string[]> = {
   visitor: ["来客", "お客", "訪ね", "遊びに来"],
   offer: ["転職", "仕事の誘い", "スカウト", "引き抜"],
   rumor: ["うわさ", "噂", "お祭り"],
+  heal: ["治し", "直し", "治る", "治り", "治っ", "治せ", "治す", "元気にし", "元気にな", "元気に戻", "回復"],
 };
 const POLICY_WORDS: Record<GodPolicy, string[]> = {
   harsh: ["試練", "厳しく", "困らせ", "苦労", "鍛え"],
@@ -215,7 +233,8 @@ const POLICY_WORDS: Record<GodPolicy, string[]> = {
 };
 
 export type GodPlan =
-  | { kind: "event"; eventId: string; memberId?: string; dueAt: number }
+  /** `refused`: events the same message asks not to happen. */
+  | { kind: "event"; eventId: string; memberId?: string; dueAt: number; refused?: string[] }
   | { kind: "policy"; policy: GodPolicy }
   | { kind: "refrain"; eventIds: string[] }
   | { kind: "unknown" };
@@ -245,6 +264,21 @@ function eventMentions(text: string): { id: string; rest: string }[] {
   });
 }
 
+/** The way of acting the message asks for. Refusing trials means calm; refusing the others means no special way. */
+function policyFrom(text: string): GodPolicy | undefined {
+  const found = (Object.entries(POLICY_WORDS) as [GodPolicy, string[]][])
+    .flatMap(([policy, words]) => words.flatMap((w) => [...text.matchAll(new RegExp(w, "g"))].map((m) => ({ policy, word: w, start: m.index, end: m.index + w.length }))))
+    .sort((a, b) => a.start - b.start);
+  const read = found.map(({ policy, word, end }, i) => {
+    const rest = text.slice(end, found[i + 1]?.start);
+    return { policy, refused: policy !== "normal" && word !== "何も起こさ" && asksNotTo(rest) };
+  });
+  const wanted = read.find((r) => !r.refused);
+  if (wanted) return wanted.policy;
+  if (read.length === 0) return undefined;
+  return read.some((r) => r.policy === "harsh") ? "calm" : "normal";
+}
+
 /** When the watcher wants it: now, tonight, tomorrow, next season, next year, or N days later. */
 export function whenFrom(text: string, now: number): number {
   const dayStart = Math.floor(now / 1440) * 1440;
@@ -258,11 +292,13 @@ export function whenFrom(text: string, now: number): number {
 
 /** Reads the watcher's message with plain rules. The model may refine it, but this always works. */
 export function readOrder(world: World, text: string): GodPlan {
-  for (const policy of ["harsh", "calm", "lucky", "normal"] as GodPolicy[]) {
-    // A wish about the god's way of acting, not about one event.
-    if (POLICY_WORDS[policy].some((w) => text.includes(w)) && !Object.values(EVENT_WORDS).flat().some((w) => text.includes(w))) return { kind: "policy", policy };
-  }
-  const mentions = eventMentions(text);
+  // 「風邪を治して」 names the illness only to say what to heal; 「治ったら」 and 「元気にしてる？」 do not ask for healing.
+  const mentions = eventMentions(text)
+    .filter((m) => m.id !== "heal" || !/^(た|てい?る)/.test(m.rest))
+    .filter((m, i, all) => m.id !== "cold" || all[i + 1]?.id !== "heal" || asksNotTo(m.rest));
+  // A wish about the god's way of acting, not about one event.
+  const policy = mentions.length === 0 ? policyFrom(text) : undefined;
+  if (policy) return { kind: "policy", policy };
   const refused = new Set(mentions.filter((m) => asksNotTo(m.rest)).map((m) => m.id));
   const eventId = Object.keys(EVENT_WORDS).find((id) => !refused.has(id) && mentions.some((m) => m.id === id && (refused.size === 0 || REQUEST.test(m.rest))));
   if (!eventId && refused.size > 0) {
@@ -272,7 +308,7 @@ export function readOrder(world: World, text: string): GodPlan {
   }
   if (!eventId) return { kind: "unknown" };
   const member = [...world.members].sort((a, b) => b.name.length - a.name.length).find((m) => text.includes(m.name));
-  return { kind: "event", eventId, memberId: member?.id, dueAt: whenFrom(text, world.minutes) };
+  return { kind: "event", eventId, memberId: member?.id, dueAt: whenFrom(text, world.minutes), ...(refused.size > 0 && { refused: [...refused] }) };
 }
 
 /** Applies a plan from the god chat. Works on a copy; returns the new world. */
@@ -281,6 +317,8 @@ export function obeyGod(world: World, text: string, plan: GodPlan, reply: string
   const chat = next.godChat ?? [];
   chat.push({ from: "you", text, at: next.minutes }, { from: "god", text: reply, at: next.minutes });
   next.godChat = chat.slice(-40);
+  const refused = plan.kind === "refrain" ? plan.eventIds : plan.kind === "event" ? (plan.refused ?? []) : [];
+  if (refused.length > 0) next.godOrders = next.godOrders?.filter((o) => !refused.includes(o.eventId));
   if (plan.kind === "policy") {
     next.godPolicy = plan.policy;
     pushLog(next, { at: next.minutes, text: `神さまの方針が「${POLICY_LABEL[plan.policy]}」になりました。`, kind: "system" });
@@ -306,7 +344,10 @@ export function runDueOrders(world: World, rng: Rng): void {
 export function godReplyFallback(world: World, plan: GodPlan): string {
   if (plan.kind === "unknown") return "ふむ…その願いはよく分からぬ。宝くじ、台風、来客など、起こしてほしいことを言うがよい。";
   if (plan.kind === "policy") return `よかろう。これからは「${POLICY_LABEL[plan.policy]}」この家を見守ろう。`;
-  if (plan.kind === "refrain") return `承知した。${GOD_EVENTS.filter((e) => plan.eventIds.includes(e.id)).map((e) => `「${e.label}」`).join("")}は起こさずにおこう。`;
+  if (plan.kind === "refrain") {
+    const ordered = world.godOrders?.some((o) => plan.eventIds.includes(o.eventId));
+    return `承知した。${GOD_EVENTS.filter((e) => plan.eventIds.includes(e.id)).map((e) => `「${e.label}」`).join("")}は${ordered ? "取りやめよう" : "起こさずにおこう"}。`;
+  }
   const label = GOD_EVENTS.find((e) => e.id === plan.eventId)?.label ?? "それ";
   const who = world.members.find((m) => m.id === plan.memberId)?.name;
   const when = plan.dueAt - world.minutes <= 60 ? "いますぐ" : plan.dueAt - world.minutes < 1440 ? "今夜" : "時が来たら";

@@ -1,3 +1,4 @@
+import { diaryEntry, fallbackDiary } from "./diary";
 import { onHour, type DecisionRequest, type PlanRequest, type ThoughtRequest } from "./events";
 import { roomIn, settleSeason } from "./economy";
 import { isBaby, isChild, isElder, isHuman, isPet, isWorker } from "./family";
@@ -86,7 +87,7 @@ export function tick(world: World, rng: Rng, step = 5): { world: World; events: 
 export const MAX_CATCH_UP_MINUTES = 14 * 24 * 60 * 60;
 
 /**
- * Fast-forwards `minutes` without the language model (talk and diary events are dropped).
+ * Fast-forwards `minutes` without the language model (thoughts and diaries take ready-made words; talk is dropped).
  * Returns the important happenings (births, marriages, deaths, new years) for a digest.
  * Steps are 10 minutes so two weeks away finish in a few seconds.
  */
@@ -98,11 +99,16 @@ export function advance(world: World, rng: Rng, minutes: number, step = 10): { w
     const last = next.log[next.log.length - 1];
     const events: WorldEvent[] = [];
     tickInPlace(next, rng, Math.min(step, total - done), events);
-    // Without the model, thoughts take their ready-made words.
-    for (const e of events) if (e.type === "thought") applyThought(next, e.memberId, e.fallback);
+    for (const e of events) {
+      if (e.type === "thought") applyThought(next, e.memberId, e.fallback);
+      if (e.type === "diary") {
+        const writer = next.members.find((m) => m.id === e.memberId);
+        if (writer) pushLog(next, diaryEntry(next, writer, fallbackDiary(next, writer)));
+      }
+    }
     const from = last ? next.log.lastIndexOf(last) + 1 : 0;
     for (const entry of next.log.slice(from)) {
-      const important = entry.kind === "system" || (entry.kind === "event" && !entry.text.startsWith("今日の天気") && !entry.text.includes("学校で「"));
+      const important = entry.kind === "system" || entry.text.endsWith("と教わりました。") || (entry.kind === "event" && !entry.text.startsWith("今日の天気") && !entry.text.includes("学校で「"));
       if (important && !entry.text.startsWith("季節は")) digest.push(entry);
     }
   }
@@ -196,7 +202,7 @@ function startNextAction(world: World, member: Member, rng: Rng, events: WorldEv
       feel(partner, { sorrow: -6, worry: -4 });
       if (isHuman(member) && isHuman(partner) && partner.age >= 4 && rng() < 0.3) {
         const told = share(member, partner, world.minutes, rng());
-        if (told) pushLog(world, { at: world.minutes, memberId: partner.id, text: `${partner.name}は${member.name}から「${told.text}」と教わりました。`, kind: "event" });
+        if (told) pushLog(world, { at: world.minutes, memberId: partner.id, text: `${partner.name}は${member.name}から「${told.text}」と教わりました。`, kind: "talk" });
       }
       events.push({ type: "talk", speakerId: member.id, listenerId: partner.id });
       return;
@@ -205,6 +211,10 @@ function startNextAction(world: World, member: Member, rng: Rng, events: WorldEv
     return;
   }
   if (action === "work" || action === "school" || action === "shop" || action === "friends") member.attended = { ...member.attended, [action]: dayOf(world.minutes) };
+  if (action === "clean") {
+    const day = dayOf(world.minutes);
+    member.cleaned = { day, times: (member.cleaned?.day === day ? member.cleaned.times : 0) + 1 };
+  }
   begin(world, member, action, rangeIn(rng, ACTIONS[action].minutes));
 }
 
@@ -213,6 +223,7 @@ function begin(world: World, member: Member, action: ActionId, minutes: number):
   member.action = action;
   member.room = roomIn(world.home, ACTIONS[action].room(member));
   member.remaining = minutes;
+  if (member.intent?.action === action) member.intent.done = true;
   if (changed && action !== "talk") {
     pushLog(world, { at: world.minutes, memberId: member.id, text: `${member.name}は${ACTIONS[action].label}。`, kind: "action" });
   }
@@ -271,14 +282,15 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
   scores.talk = (100 - social) * (0.5 + p.sociable) + member.feelings.joy * 0.15 + member.feelings.worry * 0.2;
   scores.hobby = (100 - fun) * (0.5 + p.curious);
   scores.tv = (100 - fun) * 0.6;
-  scores.clean = p.tidy * 35 + (member.role === "ロボット" ? 30 : 0);
+  const cleanings = member.cleaned?.day === dayOf(world.minutes) ? member.cleaned.times : 0;
+  if (cleanings < (member.role === "ロボット" ? 3 : 1)) scores.clean = p.tidy * 35 + (member.role === "ロボット" ? 30 : 0);
   if ((isElder(member) || p.curious > 0.7) && world.home.rooms.includes("garden")) scores.garden = (100 - fun) * 0.7 + 10;
   if (hour === 19) scores.tv = (scores.tv ?? 0) + 40; // the evening news
   const badWeather = ["雨", "雪", "台風"].includes(world.weather);
   if (badWeather && scores.garden !== undefined) scores.garden -= 80;
   if (world.weather === "猛暑" && scores.garden !== undefined) scores.garden -= 30;
   if ((isWorker(member) || member.role === "ロボット") && [6, 11, 18].includes(hour)) scores.cook = 70;
-  if (isWorker(member) && weekday && hour >= 8 && hour < 10 && member.attended?.work !== dayOf(world.minutes)) scores.work = 110;
+  if (isWorker(member) && member.job?.income !== 0 && weekday && hour >= 8 && hour < 10 && member.attended?.work !== dayOf(world.minutes)) scores.work = 110;
   if (isChild(member) && weekday && hour >= 7 && hour < 9 && member.attended?.school !== dayOf(world.minutes)) scores.school = 110;
   // Life outside the house: shopping, the park, friends, walks.
   const today = dayOf(world.minutes);
@@ -293,7 +305,7 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
     if ((hour >= 6 && hour < 8) || (hour >= 16 && hour < 18)) scores.walk = (100 - fun) * 0.4 + (isElder(member) ? 30 : 10);
   }
   // The member's own wish for today.
-  if (member.intent && member.intent.day === dayOf(world.minutes) && !night) {
+  if (member.intent && member.intent.day === dayOf(world.minutes) && !member.intent.done && !night) {
     scores[member.intent.action] = (scores[member.intent.action] ?? 0) + 35;
   }
   if (night) {
@@ -302,9 +314,12 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
   return scores;
 }
 
+/** Talking would cut these short. */
+const NOT_NOW: ActionId[] = ["sleep", "talk", "eat", "cook", "rest"];
+
 function findTalkPartner(world: World, member: Member, rng: Rng): Member | undefined {
   const candidates = world.members.filter(
-    (m) => m.id !== member.id && m.room !== "outside" && m.action !== "sleep" && m.action !== "talk" && !(isPet(m) && isPet(member)) && !(isBaby(m) && isBaby(member)),
+    (m) => m.id !== member.id && m.room !== "outside" && !NOT_NOW.includes(m.action) && !(isPet(m) && isPet(member)) && !(isBaby(m) && isBaby(member)),
   );
   if (candidates.length === 0) return undefined;
   return candidates[Math.floor(rng() * candidates.length)];

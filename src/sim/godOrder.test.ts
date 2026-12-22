@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { generateWorld } from "./family";
-import { obeyGod, readOrder, runDueOrders } from "./god";
+import { generateWorld, isHuman } from "./family";
+import { applyGodEvent, obeyGod, readOrder, runDueOrders } from "./god";
 import { createRng } from "./random";
 import { talkToGod } from "./voice";
 
@@ -43,6 +43,66 @@ describe("a wish that something should not happen", () => {
   it("does not let the model pick an event for a refusal the rules have no event word for", async () => {
     const { plan } = await talkToGod(async () => "台風", world, "天気を荒らさないで");
     expect(plan.kind).toBe("unknown");
+  });
+});
+
+describe("taking a wish back", () => {
+  const ask = async (w: typeof world, text: string) => {
+    const { plan, reply } = await talkToGod(undefined, w, text);
+    return { next: obeyGod(w, text, plan, reply), reply };
+  };
+
+  it("drops the order that was waiting, and only that one", async () => {
+    let w = (await ask(world, "3日後に台風を起こして")).next;
+    w = (await ask(w, "3日後に雪を降らせて")).next;
+    const { next, reply } = await ask(w, "台風はやめて");
+    expect(next.godOrders?.map((o) => o.eventId)).toEqual(["snow"]);
+    expect(reply).toBe("承知した。「台風」は取りやめよう。");
+  });
+
+  it("also when the same message asks for something else", async () => {
+    const w = (await ask(world, "3日後に台風を起こして")).next;
+    const { next } = await ask(w, "台風はやめて、宝くじを当てて");
+    expect(next.godOrders?.map((o) => o.eventId)).toEqual(["lottery"]);
+  });
+});
+
+describe("a wish about the god's way of acting", () => {
+  it.each([
+    ["試練を与えて", "harsh"],
+    ["試練はやめて", "calm"],
+    ["厳しくしないで", "calm"],
+    ["試練はやめて、幸運をあげて", "lucky"],
+    ["穏やかに見守って", "calm"],
+    ["何も起こさないで", "calm"],
+    ["穏やかじゃなくていい", "normal"],
+    ["幸運はもういらない", "normal"],
+    ["元に戻して", "normal"],
+  ])("%s: %s", (text, policy) => {
+    expect(readOrder(world, text)).toEqual({ kind: "policy", policy });
+  });
+});
+
+describe("a wish to heal", () => {
+  it.each(["風邪を治して", "病気が早く治りますように", "早く元気にして", "台風はやめて、風邪を治して"])("%s: no one falls ill", (text) => {
+    expect(readOrder(world, text)).toMatchObject({ kind: "event", eventId: "heal" });
+  });
+
+  it.each([["風邪が治ったら宝くじを当てて", "lottery"], ["風邪をひかせて", "cold"]])("%s: %s", (text, eventId) => {
+    expect(readOrder(world, text)).toMatchObject({ kind: "event", eventId });
+  });
+
+  it("heals the ill, and does nothing when nobody is", () => {
+    const ill = structuredClone(world);
+    const [first, second] = ill.members.filter(isHuman);
+    for (const m of [first, second]) Object.assign(m, { sickDays: 2, action: "rest", remaining: 200 });
+    applyGodEvent(ill, createRng(1), "heal", first.id);
+    expect([first.sickDays, second.sickDays]).toEqual([0, 2]);
+    applyGodEvent(ill, createRng(1), "heal");
+    expect(second.sickDays).toBe(0);
+    const members = structuredClone(ill.members);
+    applyGodEvent(ill, createRng(1), "heal");
+    expect(ill.members).toEqual(members);
   });
 });
 

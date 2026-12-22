@@ -12,6 +12,7 @@ export interface CharacterFrames {
   talk: HTMLCanvasElement[];
   walk: HTMLCanvasElement[]; // facing right; flip for left
   hold: HTMLCanvasElement[]; // hands together in front, for props: 0 normal, 1 blink
+  back: HTMLCanvasElement[]; // seen from behind, busy at the wall
   sit: HTMLCanvasElement[];
   sleep: HTMLCanvasElement[]; // breathing: 0 out, 1 in
 }
@@ -61,7 +62,7 @@ const W = 16;
 /** Empty rows above the head, so buns, spikes and the walking bob are never cut off. */
 const HEADROOM = 4;
 
-type Pose = { step: -1 | 0 | 1; bob: number; blink: boolean; mouth: "smile" | "flat" | "sad" | "open"; look: 0 | 1; hold?: boolean };
+type Pose = { step: -1 | 0 | 1; bob: number; blink: boolean; mouth: "smile" | "flat" | "sad" | "open"; look: 0 | 1; hold?: boolean; back?: boolean };
 
 function human(m: Member): CharacterFrames {
   const b = bodyFor(m);
@@ -78,6 +79,7 @@ function human(m: Member): CharacterFrames {
       draw({ step: 0, bob: -1, blink: false, mouth: mood, look: 1 }),
     ],
     hold: [false, true].map((blink) => draw({ step: 0, bob: 0, blink, mouth: mood, look: 0, hold: true })),
+    back: [draw({ step: 0, bob: 0, blink: false, mouth: mood, look: 0, back: true })],
     sit: [false, true].map((blink) => {
       const low = { ...b, legs: Math.min(b.legs, 1) };
       return sprite(W, HEADROOM + low.head + low.torso + low.legs + 2, (px) => drawPerson(px, m, low, { step: 0, bob: 0, blink, mouth: mood, look: 0, hold: true }));
@@ -136,8 +138,10 @@ function drawPerson(px: Paint, m: Member, b: Body, pose: Pose): void {
   if (!baby) {
     // collar
     px(7, bodyTop, 2, 1, skin);
-    px(6, bodyTop + 1, 1, 1, m.look.accent);
-    px(9, bodyTop + 1, 1, 1, m.look.accent);
+    if (!pose.back) {
+      px(6, bodyTop + 1, 1, 1, m.look.accent);
+      px(9, bodyTop + 1, 1, 1, m.look.accent);
+    }
     // arms swing opposite to legs
     const swing = pose.step;
     if (pose.hold) {
@@ -202,6 +206,16 @@ function drawPerson(px: Paint, m: Member, b: Body, pose: Pose): void {
         px(hx + H - 2, headTop + 3, 2, H - 2, hairShade);
         px(hx + 2, headTop + 3, 2, 1, hair);
     }
+  }
+
+  if (pose.back) {
+    // The back of the head: hair down to the neck, longer for long hair.
+    px(hx, headTop + 3, H, H - 5, hair);
+    px(hx + 1, headTop + H - 2, H - 2, 1, hairShade);
+    px(hx + H - 3, headTop + 3, 3, H - 5, hairShade);
+    px(hx + 3, headTop + 3, 1, H - 6, hairLight);
+    if (!baby && m.look.hairStyle === "long") px(hx + 1, headTop + H - 2, H - 2, 5, hairShade);
+    return;
   }
 
   // --- face
@@ -270,7 +284,7 @@ function sleeping(m: Member, breath: 0 | 1): HTMLCanvasElement {
 /* ------------------------------ robot & pets ------------------------------ */
 
 function robot(): CharacterFrames {
-  const draw = (eyes: "on" | "off", wheel: number, mouthOpen: boolean) =>
+  const draw = (eyes: "on" | "off" | "back", wheel: number, mouthOpen: boolean) =>
     sprite(14, 22, (px) => {
       px(6, 0, 2, 3, "#6f7780");
       px(5, -1, 4, 2, "#e8452c");
@@ -280,11 +294,11 @@ function robot(): CharacterFrames {
       if (eyes === "on") {
         px(4, 6, 2, 2, "#1f1a17");
         px(8, 6, 2, 2, "#1f1a17");
-      } else {
+      } else if (eyes === "off") {
         px(4, 7, 2, 1, "#1f1a17");
         px(8, 7, 2, 1, "#1f1a17");
-      }
-      px(5, 9, 4, mouthOpen ? 2 : 1, "#1f1a17");
+      } else px(4, 6, 5, 3, "#a3acb6"); // a panel on the back of the head
+      if (eyes !== "back") px(5, 9, 4, mouthOpen ? 2 : 1, "#1f1a17");
       px(3, 12, 8, 7, "#9aa3ad");
       px(9, 12, 2, 7, "#7f8892");
       px(6, 14, 2, 2, "#f08a24");
@@ -296,6 +310,7 @@ function robot(): CharacterFrames {
     talk: [draw("on", 0, true), draw("on", 0, false)],
     walk: [draw("on", 0, false), draw("on", 1, false), draw("on", 0, false), draw("on", 1, false)],
     hold: [draw("on", 0, false), draw("off", 0, false)],
+    back: [draw("back", 0, false)],
     sit: [draw("on", 0, false), draw("off", 0, false)],
     sleep: [draw("off", 0, false), draw("off", 0, false)],
   };
@@ -362,6 +377,7 @@ function pet(m: Member, cat: boolean): CharacterFrames {
     talk: [draw(0, false, 1), draw(0, false)],
     walk: [draw(1, false), draw(0, false, 1), draw(-1, false), draw(0, false, 1)],
     hold: idle,
+    back: idle,
     sit: idle,
     sleep: [curled(0), curled(1)],
   };

@@ -6,6 +6,9 @@
 import type { AreaKind, PlaceId, RoomId } from "../../sim/types";
 import { dither, sprite, tone, type Paint } from "./art";
 import { tree } from "./furniture";
+import { skyColors, underSky } from "./sky";
+import type { World } from "../../sim/types";
+import type { dayPhase } from "../layout";
 
 export const VIEW_W = 384;
 export const VIEW_H = 240;
@@ -216,13 +219,20 @@ function grass(season: string, snow: boolean): [string, string] {
   return season === "夏" ? ["#6fb04a", "#5f9e3e"] : ["#86bf5e", "#76ad50"];
 }
 
-export function paintRoom(ctx: CanvasRenderingContext2D, room: Exclude<RoomId, "outside">, r: Rect, season: string, snow: boolean, area: AreaKind): void {
+/** The sky outside: what the windows and the garden show. */
+export interface Outside {
+  phase: ReturnType<typeof dayPhase>;
+  weather: World["weather"];
+}
+
+export function paintRoom(ctx: CanvasRenderingContext2D, room: Exclude<RoomId, "outside">, r: Rect, season: string, snow: boolean, area: AreaKind, { phase, weather }: Outside = { phase: "day", weather: "晴れ" }): void {
+  const sky = skyColors(phase, weather);
   const px = painter(ctx);
   const wh = wallHeight(r);
   const floor = r.y + wh;
   if (room === "garden") {
     // Sky and hedge behind the fence, then the lawn.
-    px(r.x, r.y, r.w, wh, "#bfe0f2");
+    sky.forEach((c, i) => px(r.x, r.y + i * 3, r.w, wh - i * 3, c));
     px(r.x, r.y + 12, r.w, wh - 12, snow ? "#c9d8d2" : "#5f8f4c");
     for (let x = r.x; x < r.x + r.w; x += 5) px(x, r.y + 10 + ((x * 7) % 3), 5, 4, snow ? "#ffffff" : "#6fa35a");
     const [g1, g2] = grass(season, snow);
@@ -277,9 +287,12 @@ export function paintRoom(ctx: CanvasRenderingContext2D, room: Exclude<RoomId, "
     const wx = r.x + Math.round(r.w * WINDOW_AT);
     const wy = r.y + 6;
     px(wx - 1, wy - 1, 18, 14, "#7a5230");
-    px(wx, wy, 16, 12, "#a8daf4");
-    px(wx, wy, 16, 3, "#cfeafa");
-    px(wx, wy + 8, 16, 4, snow ? "#ffffff" : area === "海辺の町" ? "#5fa8d6" : area === "都会" ? "#9fb0c0" : grass(season, false)[0]);
+    sky.forEach((c, i) => px(wx, wy + i * 2, 16, 12 - i * 2, c));
+    if (phase === "night" && sky[0] === skyColors(phase, "晴れ")[0]) {
+      px(wx + 3, wy + 2, 1, 1, "#ffffff");
+      px(wx + 12, wy + 4, 1, 1, "#ffffff");
+    }
+    px(wx, wy + 8, 16, 4, underSky(snow ? "#ffffff" : area === "海辺の町" ? "#5fa8d6" : area === "都会" ? "#9fb0c0" : grass(season, false)[0], phase, weather));
     px(wx + 7, wy, 2, 12, "#7a5230");
     px(wx, wy + 5, 16, 1, "#7a5230");
     px(wx - 2, wy + 12, 20, 2, "#a87a4c");

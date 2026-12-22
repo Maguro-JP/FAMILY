@@ -23,6 +23,7 @@ const RULES: { kind: Spectacle["kind"]; test: RegExp; title: string }[] = [
 /** Picks the scene for a log entry, or undefined for everyday entries. */
 export function spectacleOf(entry: LogEntry): Spectacle | undefined {
   if (entry.kind !== "system" && entry.kind !== "event") return undefined;
-  const rule = RULES.find((r) => r.test.test(entry.text));
+  const told = entry.text.replace(/「[^」]*」/g, ""); // quoted news is not what happened here
+  const rule = RULES.find((r) => r.test.test(told));
   return rule ? { kind: rule.kind, title: rule.title, text: entry.text, at: entry.at } : undefined;
 }

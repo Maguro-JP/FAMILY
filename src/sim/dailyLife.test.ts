@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { generateWorld, isPet } from "./family";
+import { createRng } from "./random";
+import { chooseAction, dayOf, isWeekend, scoreActions, tick } from "./world";
+import type { World } from "./types";
+
+/** Runs a few families and hands over the world before and after every 5 minutes. */
+function watch(days: number, look: (before: World, after: World, talkedTo: string[]) => void): void {
+  for (let seed = 1; seed <= 4; seed++) {
+    const rng = createRng(seed);
+    let world = generateWorld(seed);
+    for (let i = 0; i < (days * 1440) / 5; i++) {
+      const { world: next, events } = tick(world, rng, 5);
+      look(world, next, events.flatMap((e) => (e.type === "talk" ? [e.listenerId] : [])));
+      world = next;
+    }
+  }
+}
+
+describe("毎日の暮らし", () => {
+  it("今日したいことは、1 回始めたら、もう強く引かれない", () => {
+    const world = generateWorld(1);
+    world.minutes = 14 * 60;
+    const member = world.members.find((m) => m.job)!;
+    member.intent = { day: dayOf(world.minutes), action: "hobby", label: "趣味" };
+    const wished = scoreActions(world, member).hobby!;
+    member.intent.done = true;
+    expect(wished - scoreActions(world, member).hobby!).toBe(35);
+
+    let begun = 0;
+    watch(3, (_, after) => {
+      for (const m of after.members) {
+        if (m.intent?.day !== dayOf(after.minutes) || m.action !== m.intent.action) continue;
+        begun++;
+        expect(m.intent.done).toBe(true);
+      }
+    });
+    expect(begun).toBeGreaterThan(0);
+  });
+
+  it("食事・料理・休養の途中の人には、話しかけない", () => {
+    let talks = 0;
+    watch(6, (before, _, talkedTo) => {
+      for (const id of talkedTo) {
+        const listener = before.members.find((m) => m.id === id);
+        if (!listener || listener.remaining <= 5) continue; // finished by itself within this step
+        talks++;
+        expect(["eat", "cook", "rest"]).not.toContain(listener.action);
+      }
+    });
+    expect(talks).toBeGreaterThan(0);
+  });
+
+  it("学校と会社のできごとは、その日に行った人にだけ起きる", () => {
+    const school = /は(学校で「|テストで満点|友達とけんか|新しい友達|先生に|宿題を)/;
+    const office = /は(仕事で|昇進が決まった|残業で|同僚と)/;
+    let seen = 0;
+    watch(14, (before, after) => {
+      for (const entry of after.log.filter((e) => e.at > before.minutes && e.kind === "event")) {
+        const m = after.members.find((x) => x.id === entry.memberId);
+        const place = school.test(entry.text) ? "school" : office.test(entry.text) ? "work" : null;
+        if (!m || !place) continue;
+        seen++;
+        expect(isWeekend(after.minutes)).toBe(false);
+        expect(m.attended?.[place]).toBe(dayOf(after.minutes));
+      }
+    });
+    expect(seen).toBeGreaterThan(0);
+  }, 20_000);
+
+  it("仕事を探している人は、出勤しない", () => {
+    const world = generateWorld(1);
+    world.minutes = 8 * 60;
+    const member = world.members.find((m) => m.job && !isPet(m))!;
+    member.attended = undefined;
+    expect(chooseAction(world, member, createRng(1))).toBe("work");
+    member.job = { ...member.job!, income: 0 };
+    expect(chooseAction(world, member, createRng(1))).not.toBe("work");
+  });
+});
