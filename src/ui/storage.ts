@@ -21,12 +21,20 @@ function read(key: string): World | null {
 
 export const loadWorld = () => read(CURRENT_KEY);
 
+/** Without the server the browser's copy is used; the reason goes to the console. */
+const withoutServer =
+  <T>(fallback: T) =>
+  (error: unknown): T => {
+    console.warn("local server not reached:", error);
+    return fallback;
+  };
+
 /** The newer of the server's copy and the browser's copy. */
 export async function loadPreviousWorld(): Promise<World | null> {
   const local = read(PREVIOUS_KEY);
   const disk = await fetch("/api/previous")
     .then(async (r) => (r.status === 200 ? migrateWorld(await r.json()) : null))
-    .catch(() => null);
+    .catch(withoutServer(null));
   if (!disk || !local) return disk ?? local;
   return (local.savedAt ?? 0) > (disk.savedAt ?? 0) ? local : disk;
 }
@@ -41,7 +49,7 @@ export async function archiveWorld(world: World): Promise<boolean> {
   localStorage.setItem(PREVIOUS_KEY, body);
   return fetch("/api/previous", { method: "POST", headers: { "Content-Type": "application/json" }, body })
     .then((r) => r.ok)
-    .catch(() => false);
+    .catch(withoutServer(false));
 }
 
 /**
@@ -53,7 +61,7 @@ export async function swapWithPrevious(current: World, previous: World): Promise
   const body = JSON.stringify({ ...previous, savedAt: Date.now() });
   const saved = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body })
     .then((r) => r.ok)
-    .catch(() => false);
+    .catch(withoutServer(false));
   return (await archiveWorld(current)) && saved;
 }
 
