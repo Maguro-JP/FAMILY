@@ -1,7 +1,7 @@
 /**
  * Pixel-art family members, drawn from each member's Look.
  * Every character has standing, holding, sitting and talking poses, a
- * four-frame walk cycle, and a sleeping pose tucked into bedding. Size follows age; hair greys and glasses appear with age.
+ * four-frame walk cycle seen from the side, the front and behind, and a sleeping pose tucked into bedding. Size follows age; hair greys and glasses appear with age.
  */
 import { moodValue } from "../../sim/mind";
 import type { Member } from "../../sim/types";
@@ -10,7 +10,9 @@ import { INK, sprite, tone, type Paint } from "./art";
 export interface CharacterFrames {
   front: HTMLCanvasElement[]; // idle: 0 normal, 1 blink
   talk: HTMLCanvasElement[]; // turned right to face someone: 0 speaking, 1 listening, 2 nodding
-  walk: HTMLCanvasElement[]; // facing right; flip for left
+  walk: HTMLCanvasElement[]; // side view, facing right; flip for left
+  walkDown: HTMLCanvasElement[]; // coming toward the viewer
+  walkUp: HTMLCanvasElement[]; // going away, seen from behind
   hold: HTMLCanvasElement[]; // hands together in front, for props: 0 normal, 1 blink
   back: HTMLCanvasElement[]; // seen from behind, busy at the wall
   sit: HTMLCanvasElement[];
@@ -56,16 +58,18 @@ export function framesFor(m: Person): CharacterFrames {
 
 /* ------------------------------ humans ------------------------------ */
 /*
- * Chibi proportions in a three-quarter front view: a 12px head on a small body.
- * Walking keeps the front view (the sprite is flipped for left), with legs and
- * arms swinging and a one-pixel bob, as in many top-down life sims.
+ * Chibi proportions: a 12px head on a small body, seen from the front, the side or behind.
+ * Walking swings legs and arms with a one-pixel bob.
  */
 
 const W = 16;
 /** Empty rows above the head, so buns, spikes and the walking bob are never cut off. */
 const HEADROOM = 4;
 
-type Pose = { step: -1 | 0 | 1; bob: number; blink: boolean; mouth: "smile" | "flat" | "sad" | "open"; look: 0 | 1 | 2; hold?: boolean; back?: boolean };
+/** Stride of the four walking frames: one leg ahead, together, the other ahead, together. */
+const STEPS = [1, 0, -1, 0] as const;
+
+type Pose = { step: -1 | 0 | 1; bob: number; blink: boolean; mouth: "smile" | "flat" | "sad" | "open"; look: 0 | 2; hold?: boolean; back?: boolean };
 
 function human(m: Person): CharacterFrames {
   const b = bodyFor(m);
@@ -79,12 +83,9 @@ function human(m: Person): CharacterFrames {
       draw({ step: 0, bob: 0, blink: false, mouth: mood, look: 2 }),
       draw({ step: 0, bob: 1, blink: true, mouth: mood, look: 2 }),
     ],
-    walk: [
-      draw({ step: 1, bob: 0, blink: false, mouth: mood, look: 1 }),
-      draw({ step: 0, bob: -1, blink: false, mouth: mood, look: 1 }),
-      draw({ step: -1, bob: 0, blink: false, mouth: mood, look: 1 }),
-      draw({ step: 0, bob: -1, blink: false, mouth: mood, look: 1 }),
-    ],
+    walk: STEPS.map((step, i) => sprite(W, h, (px) => drawSide(px, m, b, step, i % 2 ? -1 : 0))),
+    walkDown: STEPS.map((step, i) => draw({ step, bob: i % 2 ? -1 : 0, blink: false, mouth: mood, look: 0 })),
+    walkUp: STEPS.map((step, i) => draw({ step, bob: i % 2 ? -1 : 0, blink: false, mouth: mood, look: 0, back: true })),
     hold: [false, true].map((blink) => draw({ step: 0, bob: 0, blink, mouth: mood, look: 0, hold: true })),
     back: [draw({ step: 0, bob: 0, blink: false, mouth: mood, look: 0, back: true })],
     sit: [false, true].map((blink) => {
@@ -215,13 +216,14 @@ function drawPerson(px: Paint, m: Person, b: Body, pose: Pose): void {
     }
   }
 
+  if (pose.back && baby) return;
   if (pose.back) {
     // The back of the head: hair down to the neck, longer for long hair.
     px(hx, headTop + 3, H, H - 5, hair);
     px(hx + 1, headTop + H - 2, H - 2, 1, hairShade);
     px(hx + H - 3, headTop + 3, 3, H - 5, hairShade);
     px(hx + 3, headTop + 3, 1, H - 6, hairLight);
-    if (!baby && m.look.hairStyle === "long") px(hx + 1, headTop + H - 2, H - 2, 5, hairShade);
+    if (m.look.hairStyle === "long") px(hx + 1, headTop + H - 2, H - 2, 5, hairShade);
     return;
   }
 
@@ -262,6 +264,108 @@ function drawPerson(px: Paint, m: Person, b: Body, pose: Pose): void {
     px(ex1 - 1, ey - 1, 4, 1, "#5b5b5b");
     px(ex2 - 1, ey - 1, 4, 1, "#5b5b5b");
   }
+}
+
+/** The person in profile, facing right. */
+function drawSide(px: Paint, m: Person, b: Body, step: -1 | 0 | 1, bob: number): void {
+  const { skin, outfit, accent, hairStyle } = m.look;
+  const outfitShade = tone(outfit, 0.22);
+  const outfitFar = tone(outfit, 0.36);
+  const female = m.sex === "female" && m.age >= 6;
+  const pants = female ? tone(outfit, 0.1) : tone(outfit, 0.55);
+  const hair = hairColor(m);
+  const hairShade = tone(hair, 0.25);
+  const hairLight = tone(hair, -0.25);
+  const H = b.head;
+  const top = HEADROOM + bob;
+  const hx = (W - H) / 2;
+  const bodyTop = top + H - 1;
+  const legTop = HEADROOM + H - 1 + b.torso;
+  const baby = m.age < 3;
+
+  // --- legs: the far one first and darker, a stride apart
+  const skirt = female && hairStyle !== "short";
+  if (b.legs > 0) {
+    const leg = (x: number, near: boolean, lift: number) => {
+      px(x, legTop, 3, b.legs - lift, skirt ? (near ? skin : tone(skin, 0.18)) : near ? pants : tone(pants, 0.25));
+      px(x, legTop + b.legs - lift, 4, 2, near ? "#3a2f2a" : "#2a211d");
+      if (near) px(x, legTop + b.legs - lift, 1, 1, "#5a4a42");
+    };
+    leg(6 - step * 3, false, step === 1 ? 1 : 0);
+    leg(6 + step * 3, true, step === -1 ? 1 : 0);
+  }
+
+  // --- long hair falls behind the back, and trails a little
+  if (!baby && hairStyle === "long") px(hx - (step ? 1 : 0), top + 4, 4, H + 1, hairShade);
+
+  // --- body, narrower than from the front
+  const tx = baby ? 5 : 4;
+  const far = (x: number) => {
+    px(x, bodyTop + 1, 2, b.torso - 2, outfitFar);
+    px(x, bodyTop + b.torso - 1, 2, 1, tone(skin, 0.18));
+  };
+  if (!baby) far(7 + step * 3);
+  px(tx, bodyTop, 8, b.torso + (baby ? 2 : 0), outfit);
+  px(tx, bodyTop, 8, 1, tone(outfit, -0.18));
+  px(tx, bodyTop + 1, 2, b.torso - 1, outfitShade);
+  if (skirt && b.legs > 0) {
+    px(3, legTop - 1, 10, 2, outfitShade);
+    px(3, legTop - 1, 10, 1, outfit);
+  }
+  if (!baby) {
+    px(tx + 6, bodyTop + 1, 2, 1, accent);
+    // near arm, opposite the near leg
+    const ax = 7 - step * 3;
+    px(ax, bodyTop + 1, 2, b.torso - 2, outfitShade);
+    px(ax - Math.sign(step), bodyTop + b.torso - 1, 2, 1, skin);
+  }
+
+  // --- head
+  px(hx + 1, top, H - 2, H, skin);
+  px(hx, top + 1, H, H - 2, skin);
+  px(hx + H, top + Math.floor(H / 2) + 2, 1, 1, skin); // nose
+  px(hx + 3, top + H - 1, H - 5, 1, tone(skin, 0.13));
+
+  // --- hair covers the back half and the top
+  if (baby) {
+    px(hx + 3, top - 1, 4, 2, hair);
+    px(hx + 4, top - 2, 1, 1, hair);
+  } else {
+    const nape = hairStyle === "long" || hairStyle === "bob" ? H - 1 : H - 4;
+    px(hx, top, H - 1, 3, hair);
+    px(hx + 1, top - 1, H - 3, 1, hair);
+    px(hx, top + 3, 5, nape - 3, hair);
+    px(hx, top + 2, 2, nape - 2, hairShade);
+    px(hx + 4, top, 4, 1, hairLight);
+    px(hx + H - 3, top + 3, 2, 1, hair); // fringe
+    if (hairStyle === "spiky")
+      for (let i = 0; i < 3; i++) {
+        px(hx + i * 3, top - 2, 3, 1, hair);
+        px(hx + i * 3, top - 3, 1, 1, hair);
+      }
+    if (hairStyle === "bun") {
+      px(hx - 1, top - 3, 5, 4, hair);
+      px(hx, top - 3, 2, 1, hairLight);
+    }
+    if (hairStyle !== "long" && hairStyle !== "bob") {
+      px(hx + 5, top + 5, 2, 2, tone(skin, 0.13)); // ear
+    }
+  }
+
+  // --- face
+  const ey = top + Math.floor(H / 2) + 1;
+  const ex = hx + H - 4;
+  px(ex, ey, 2, 2, INK);
+  px(ex, ey, 1, 1, "#ffffff");
+  px(ex - 1, ey + 2, 2, 1, "#f19a8c");
+  const lip = "#9a3a2c";
+  const mood = moodOf(m);
+  px(ex + 1, ey + 3, 2, 1, lip);
+  if (mood === "smile") px(ex, ey + 2, 1, 1, lip);
+  if (mood === "sad") px(ex, ey + 4, 1, 1, lip);
+  if (m.feelings.sorrow >= 60) px(ex, ey + 2, 1, 2, "#7fb2f0");
+  if (m.sickDays > 0) px(ex, ey + 2, 4, 3, "#f4f4f4");
+  if (m.age >= 65) px(ex - 4, ey - 1, 7, 1, "#5b5b5b");
 }
 
 /** Lying on a pillow under a quilt in the person's own colour. */
@@ -316,6 +420,8 @@ function robot(): CharacterFrames {
     front: [draw("on", 0, false), draw("off", 0, false)],
     talk: [draw("on", 0, true), draw("on", 0, false), draw("off", 0, false)],
     walk: [draw("on", 0, false), draw("on", 1, false), draw("on", 0, false), draw("on", 1, false)],
+    walkDown: [draw("on", 0, false), draw("on", 1, false)],
+    walkUp: [draw("back", 0, false), draw("back", 1, false)],
     hold: [draw("on", 0, false), draw("off", 0, false)],
     back: [draw("back", 0, false)],
     sit: [draw("on", 0, false), draw("off", 0, false)],
@@ -379,10 +485,13 @@ function pet(m: Person, cat: boolean): CharacterFrames {
       px(1, 8, 9, 1, dark);
     });
   const idle = [draw(0, false), draw(0, true)];
+  const walk = [draw(1, false), draw(0, false, 1), draw(-1, false), draw(0, false, 1)];
   return {
     front: idle,
     talk: [draw(0, false, 1), draw(0, false), draw(0, true)],
-    walk: [draw(1, false), draw(0, false, 1), draw(-1, false), draw(0, false, 1)],
+    walk,
+    walkDown: walk,
+    walkUp: walk,
     hold: idle,
     back: idle,
     sit: idle,
