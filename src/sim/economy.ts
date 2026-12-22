@@ -132,6 +132,12 @@ function crowded(world: World): boolean {
   return sleepers > beds * 2;
 }
 
+/** The room a renovation or a study would add, or undefined when the home already has it. */
+function roomToAdd(home: Home, id: "renovate" | "study"): RoomId | undefined {
+  const wanted: RoomId[] = id === "study" ? ["study"] : ["kids", "study"];
+  return wanted.find((r) => !home.rooms.includes(r));
+}
+
 function pickYearlyChoice(world: World, rng: Rng): Choice | undefined {
   const who = decider(world);
   if (!who) return undefined;
@@ -155,7 +161,7 @@ function pickYearlyChoice(world: World, rng: Rng): Choice | undefined {
   if (crowded(world) && savings > 300) {
     return make("家が手狭になってきた", [
       { id: "move", label: "広い家に引っ越す" },
-      { id: "renovate", label: "リフォームして部屋を増やす" },
+      ...(roomToAdd(home, "renovate") ? [{ id: "renovate", label: "リフォームして部屋を増やす" }] : []),
       { id: "stay", label: "このまま暮らす" },
     ]);
   }
@@ -170,7 +176,7 @@ function pickYearlyChoice(world: World, rng: Rng): Choice | undefined {
     const area = pick(rng, (Object.keys(AREA_INFO) as AreaKind[]).filter((a) => a !== home.area));
     return make(`${area}への引っ越しを考える`, [
       { id: `area:${area}`, label: `${area}に引っ越す` },
-      { id: "study", label: "家に書斎をつくる" },
+      ...(roomToAdd(home, "study") ? [{ id: "study", label: "家に書斎をつくる" }] : []),
       { id: "save", label: "貯金しておく" },
     ]);
   }
@@ -215,10 +221,15 @@ export function applyChoice(world: World, rng: Rng, optionId: string): string | 
     world.home = makeHome(kind, home.area, at);
     text = `${world.familyName}家は${home.area}の${kind}に引っ越しました。`;
   } else if (id === "renovate" || id === "study") {
-    const add: RoomId = home.rooms.includes("kids") ? "study" : "kids";
-    world.money.savings -= 200;
-    world.home = { ...home, rooms: [...new Set([...home.rooms, add])], since: at };
-    text = `家をリフォームして${add === "study" ? "書斎" : "子ども部屋"}ができました。`;
+    const add = roomToAdd(home, id);
+    if (add) {
+      world.money.savings -= 200;
+      world.home = { ...home, rooms: [...home.rooms, add], since: at };
+      text = `家をリフォームして${add === "study" ? "書斎" : "子ども部屋"}ができました。`;
+    } else {
+      // A saved world can still hold an option its home has no room for.
+      text = id === "study" ? "書斎はもうあるので、リフォームは見送りました。" : "これ以上部屋を増やせないので、リフォームは見送りました。";
+    }
   } else if (id.startsWith("job:") && who) {
     const [, title, income] = id.split(":");
     who.job = { title, income: Number(income) };

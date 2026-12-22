@@ -1,4 +1,4 @@
-import { GOD_EVENTS, godReplyFallback, readOrder, whenFrom, type GodPlan } from "./god";
+import { asksNotTo, GOD_EVENTS, godReplyFallback, readOrder, whenFrom, type GodPlan } from "./god";
 import { isPet } from "./family";
 import { pick, type Rng } from "./random";
 import { ROOM_LABEL, type Choice, type Member, type World } from "./types";
@@ -281,7 +281,7 @@ const GOD_SYSTEM =
  */
 export async function talkToGod(generate: Generate | undefined, world: World, text: string): Promise<{ plan: GodPlan; reply: string }> {
   let plan = readOrder(world, text);
-  if (plan.kind === "unknown" && generate) {
+  if (plan.kind === "unknown" && generate && !asksNotTo(text)) {
     try {
       const labels = GOD_EVENTS.map((e) => e.label).join(" / ");
       const answer = await generate("願いに合うできごとを、選択肢から1つだけ選び、その言葉だけを答えます。合うものが無ければ「なし」と答えます。", `願い: ${text}\n選択肢: ${labels}`);
@@ -293,7 +293,8 @@ export async function talkToGod(generate: Generate | undefined, world: World, te
     }
   }
   const fallback = godReplyFallback(world, plan);
-  if (!generate) return { plan, reply: fallback };
+  // A refusal gets the set reply: the model might answer as if it granted the event.
+  if (!generate || plan.kind === "refrain") return { plan, reply: fallback };
   try {
     const intent = plan.kind === "unknown" ? "願いの意味が分からなかったので、例を挙げて聞き返す" : `願いを聞き入れた（${fallback}）`;
     const line = cleanLine(await generate(GOD_SYSTEM, `願い: ${text}\n${world.familyName}家の様子: 家族${world.members.length}人、貯金${world.money.savings}万円。\nあなたの答え: ${intent}`), 60);

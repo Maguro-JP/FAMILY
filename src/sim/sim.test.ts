@@ -222,7 +222,7 @@ describe("advance (catching up)", () => {
     const { world: after } = advance(world, createRng(1), MAX_CATCH_UP_MINUTES * 10);
     expect(after.minutes - world.minutes).toBe(MAX_CATCH_UP_MINUTES);
     expect(performance.now() - start).toBeLessThan(60_000);
-  });
+  }, 60_000); // the bound above is 60 s; the default 5 s per-test limit would cut in first on a busy machine
 });
 
 import { onHour } from "./events";

@@ -1,12 +1,15 @@
 """Local HTTP servers.
 
-Main server (127.0.0.1 only, used by the window on this PC):
+Main server (127.0.0.1 only, used by the window on this PC; requests whose Host or
+Origin names another site get 403):
   GET  /llm/health    -> {"status": "loading|ready|unavailable", "model": str|null}
   POST /llm/generate  {"system": str, "user": str} -> {"text": str}
   POST /api/world     latest world JSON from the window (kept in memory)
   GET  /api/world     latest world JSON (204 until the window has sent one)
   GET  /api/save      the saved world from disk (204 if none)
   POST /api/save      manual save of the posted world (also kept as a named backup)
+  GET  /api/previous  the family replaced last, from disk (204 if none)
+  POST /api/previous  keeps the posted world as that family
   GET  /api/news      {"titles": [...]} real headlines for the evening TV (may be empty)
   POST /api/lan/start opens the watch server on the home network -> {"url": str}
   POST /api/lan/stop  closes it
@@ -28,6 +31,7 @@ from urllib.parse import parse_qs, urlsplit
 MAX_INPUT_CHARS = 4000
 MAX_WORLD_BYTES = 2 * 1024 * 1024
 LAN_PORT = 8770
+LOCAL_NAMES = {"127.0.0.1", "localhost", "::1"}
 DIST = Path(__file__).resolve().parent.parent / "dist"
 
 
@@ -147,11 +151,33 @@ class BaseHandler(BaseHTTPRequestHandler):
         pass
 
 
+def _is_local(url):
+    try:
+        return urlsplit(url).hostname in LOCAL_NAMES
+    except ValueError:  # e.g. an unclosed "["
+        return False
+
+
 def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=None):
     snapshot = snapshot or Snapshot()
 
     class Handler(BaseHandler):
+        def _refuse_other_sites(self):
+            """Answers 403 and returns True unless the request came from this PC's own page.
+
+            Host stops a site whose name was re-pointed to 127.0.0.1; Origin stops a page
+            of another site sending here directly. Ports are not compared, because
+            `npm run dev` serves the page from its own port. No Origin (page load, curl) is fine.
+            """
+            origin = self.headers.get("Origin")
+            if _is_local("//" + self.headers.get("Host", "")) and (origin is None or _is_local(origin)):
+                return False
+            self._json(403, {"error": "forbidden"})
+            return True
+
         def do_GET(self):
+            if self._refuse_other_sites():
+                return
             path = urlsplit(self.path).path
             if path == "/llm/health":
                 status = getattr(writer, "status", "ready")
@@ -165,6 +191,13 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=No
                     self.end_headers()
                 else:
                     self._send(200, data, "application/json; charset=utf-8")
+            elif path == "/api/previous":
+                data = store.load_previous() if store else None
+                if data is None:
+                    self.send_response(204)
+                    self.end_headers()
+                else:
+                    self._send(200, data, "application/json; charset=utf-8")
             elif path == "/api/backups":
                 self._json(200, {"backups": store.list_backups() if store else [], "folder": str(store.dir) if store else None})
             elif path == "/api/news":
@@ -173,6 +206,8 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=No
                 self._static(path)
 
         def do_POST(self):
+            if self._refuse_other_sites():
+                return
             path = urlsplit(self.path).path
             if path == "/llm/generate":
                 self._generate()
@@ -190,6 +225,13 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=No
                     data = self._body(MAX_WORLD_BYTES)
                     snapshot.set(data)
                     self._json(200, {"saved": store.save(data, manual=True)})
+                except (ValueError, json.JSONDecodeError):
+                    self._json(400, {"error": "invalid world"})
+                except OSError as error:
+                    self._json(500, {"error": str(error)})
+            elif path == "/api/previous" and store is not None:
+                try:
+                    self._json(200, {"saved": store.save_previous(self._body(MAX_WORLD_BYTES))})
                 except (ValueError, json.JSONDecodeError):
                     self._json(400, {"error": "invalid world"})
                 except OSError as error:

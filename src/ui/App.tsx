@@ -12,7 +12,7 @@ import { ACTIONS, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, push
 import { Portrait } from "./pixel/Portrait";
 import { momentIcon } from "./pixel/moments";
 import { countMoments, digestByYear } from "../sim/digest";
-import { archiveWorld, downloadWorld, loadPreviousWorld, loadWorld, saveWorld } from "./storage";
+import { archiveWorld, downloadWorld, loadPreviousWorld, loadWorld, saveWorld, swapWithPrevious } from "./storage";
 
 const WEATHER_ICON: Record<World["weather"], string> = { 晴れ: "☀", くもり: "☁", 雨: "☂", 雪: "❄", 台風: "🌀", 猛暑: "🔥" };
 
@@ -225,17 +225,21 @@ function Host({ initial }: { initial: World }) {
 
   const startNewFamily = async () => {
     if (!confirm("いまの家族は「ひとつ前の家族」として保存され、ファイルにもバックアップを残してから新しい家族が生まれます。よろしいですか？")) return;
-    archiveWorld(world);
+    await archiveWorld(world);
     await saveNow(); // a named backup of the current family before it is replaced
     setWorld(generateWorld(randomSeed()));
   };
 
-  const restorePrevious = () => {
-    const previous = loadPreviousWorld();
+  const restorePrevious = async () => {
+    const previous = await loadPreviousWorld();
     if (!previous) return alert("ひとつ前の家族はまだいません。");
     if (!confirm(`${previous.familyName}家に戻します。いまの家族とは入れ替わります（いまの家族が「ひとつ前」になります）。`)) return;
-    archiveWorld(world);
+    const onDisk = await swapWithPrevious(worldRef.current, previous);
     setWorld(previous);
+    if (!onDisk) {
+      setNotice("入れ替えた家族をファイルに残せませんでした。ブラウザ側には保存済みです");
+      setTimeout(() => setNotice(null), 5000);
+    }
   };
 
   const toggleLan = async () => {

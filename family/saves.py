@@ -1,6 +1,7 @@
 """Saving the family to disk.
 
   saves/current.json          latest state (every minute, on manual save, and on exit)
+  saves/previous.json         the family replaced last ("ひとつ前の家族")
   saves/backups/auto-*.json   one per real hour, newest 24 kept
   saves/backups/manual-*.json one per manual save, never removed automatically
 
@@ -68,6 +69,24 @@ class SaveStore:
                 self._last_backup = self.clock()
                 self._prune()
         return str(self.current)
+
+    @property
+    def previous(self):
+        return self.dir / "previous.json"
+
+    def load_previous(self):
+        try:
+            data = self.previous.read_bytes()
+            json.loads(data)
+            return data
+        except (OSError, ValueError):
+            return None
+
+    def save_previous(self, data):
+        json.loads(data)  # refuse broken data before touching the file
+        with self._lock:
+            _write_atomic(self.previous, data)
+        return str(self.previous)
 
     def list_backups(self):
         if not self.backups.is_dir():

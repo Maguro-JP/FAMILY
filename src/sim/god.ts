@@ -82,14 +82,17 @@ export function applyGodEvent(next: World, rng: Rng, id: string, targetId?: stri
   const everyone = (change: Parameters<typeof feel>[1]) => next.members.forEach((m) => feel(m, change));
   switch (id) {
     case "lottery": {
-      const lucky = target ?? pick(rng, humansOf(next));
-      next.money.savings += 300;
-      if (lucky) {
-        feel(lucky, { joy: 40 });
-        remember(lucky, "宝くじが当たった", next.minutes);
+      const people = humansOf(next);
+      if (people.length === 0) {
+        say(next, "宝くじに当たる人がいないので、何も起こりませんでした。");
+        break;
       }
+      const lucky = target ?? pick(rng, people);
+      next.money.savings += 300;
+      feel(lucky, { joy: 40 });
+      remember(lucky, "宝くじが当たった", next.minutes);
       everyone({ joy: 15 });
-      say(next, `${lucky?.name ?? "家族"}の宝くじが当たりました！300万円です。`, lucky?.id);
+      say(next, `${lucky.name}の宝くじが当たりました！300万円です。`, lucky.id);
       break;
     }
     case "bonus":
@@ -120,15 +123,18 @@ export function applyGodEvent(next: World, rng: Rng, id: string, targetId?: stri
       say(next, "大きな地震がありました。家族は無事ですが、修理代がかかりました。");
       break;
     case "cold": {
-      const m = target ?? pick(rng, humansOf(next).filter((x) => x.sickDays === 0));
-      if (m) {
-        m.sickDays = 2;
-        m.action = "rest";
-        m.room = "bedroom";
-        m.remaining = 240;
-        feel(m, { worry: 15, joy: -15 });
-        say(next, `風邪がはやり、${m.name}が寝込みました。`, m.id);
+      const healthy = humansOf(next).filter((x) => x.sickDays === 0);
+      if (!target && healthy.length === 0) {
+        say(next, "風邪をひく元気な人がいないので、何も起こりませんでした。");
+        break;
       }
+      const m = target ?? pick(rng, healthy);
+      m.sickDays = 2;
+      m.action = "rest";
+      m.room = "bedroom";
+      m.remaining = 240;
+      feel(m, { worry: 15, joy: -15 });
+      say(next, `風邪がはやり、${m.name}が寝込みました。`, m.id);
       break;
     }
     case "visitor": {
@@ -211,7 +217,33 @@ const POLICY_WORDS: Record<GodPolicy, string[]> = {
 export type GodPlan =
   | { kind: "event"; eventId: string; memberId?: string; dueAt: number }
   | { kind: "policy"; policy: GodPolicy }
+  | { kind: "refrain"; eventIds: string[] }
   | { kind: "unknown" };
+
+/** "Do not ...": 〜しないで, 〜はやめて, 〜を止めて, 〜は困る. Not 〜してくれないで(しょうか), which asks for it. */
+const REFUSAL =
+  /(?<!てくれ|てもらえ|ていただけ|遠慮し|心配し|気にし)ないで|ないよう|ませんよう|なくて(いい|よい|大丈夫)|ない(ほう|方)が|たくない|[ほ欲]しくない|さずに|[すむるくうつ]な(?=$|[。、！!よ\s])|やめ|止め|とめて|[はがもと]困[るり]|いらない|要らない|不要|勘弁|だめ|ダメ|禁止|いけない|避け|防い/;
+/** "Please do": what an event needs next to it to be wanted when the same message also refuses something. */
+const REQUEST = /(?<![くい来])て(?!困|い[るた])|ほしい|欲しい|お願い|頼む|がいい|[をに]$/;
+/** The request is complete here; what follows is about something else. */
+const REQUEST_END = /(?<![く来])(て|ください|ほしい|欲しい|お願い|お願いします|頼む)[、。！!？?\s]/;
+
+/** True when the message asks for something not to happen. */
+export function asksNotTo(text: string): boolean {
+  return REFUSAL.test(text);
+}
+
+/** Every event word in the message, with the words that follow it up to the next event word. */
+function eventMentions(text: string): { id: string; rest: string }[] {
+  const found = Object.entries(EVENT_WORDS)
+    .flatMap(([id, words]) => words.flatMap((w) => [...text.matchAll(new RegExp(w, "g"))].map((m) => ({ id, start: m.index, end: m.index + w.length }))))
+    .sort((a, b) => a.start - b.start);
+  return found.map(({ id, end }) => {
+    const rest = text.slice(end, found.find((f) => f.start >= end)?.start);
+    const stop = rest.match(REQUEST_END);
+    return { id, rest: stop ? rest.slice(0, stop.index! + stop[0].length) : rest };
+  });
+}
 
 /** When the watcher wants it: now, tonight, tomorrow, next season, next year, or N days later. */
 export function whenFrom(text: string, now: number): number {
@@ -230,7 +262,14 @@ export function readOrder(world: World, text: string): GodPlan {
     // A wish about the god's way of acting, not about one event.
     if (POLICY_WORDS[policy].some((w) => text.includes(w)) && !Object.values(EVENT_WORDS).flat().some((w) => text.includes(w))) return { kind: "policy", policy };
   }
-  const eventId = Object.keys(EVENT_WORDS).find((id) => EVENT_WORDS[id].some((w) => text.includes(w)));
+  const mentions = eventMentions(text);
+  const refused = new Set(mentions.filter((m) => asksNotTo(m.rest)).map((m) => m.id));
+  const eventId = Object.keys(EVENT_WORDS).find((id) => !refused.has(id) && mentions.some((m) => m.id === id && (refused.size === 0 || REQUEST.test(m.rest))));
+  if (!eventId && refused.size > 0) {
+    // 「台風と地震は起こさないで」 refuses both, though only the last one touches the refusal.
+    const listed = mentions.filter((m) => refused.has(m.id) || /^(と|や|も|、|・|とか)+$/.test(m.rest));
+    return { kind: "refrain", eventIds: [...new Set(listed.map((m) => m.id))] };
+  }
   if (!eventId) return { kind: "unknown" };
   const member = [...world.members].sort((a, b) => b.name.length - a.name.length).find((m) => text.includes(m.name));
   return { kind: "event", eventId, memberId: member?.id, dueAt: whenFrom(text, world.minutes) };
@@ -267,6 +306,7 @@ export function runDueOrders(world: World, rng: Rng): void {
 export function godReplyFallback(world: World, plan: GodPlan): string {
   if (plan.kind === "unknown") return "ふむ…その願いはよく分からぬ。宝くじ、台風、来客など、起こしてほしいことを言うがよい。";
   if (plan.kind === "policy") return `よかろう。これからは「${POLICY_LABEL[plan.policy]}」この家を見守ろう。`;
+  if (plan.kind === "refrain") return `承知した。${GOD_EVENTS.filter((e) => plan.eventIds.includes(e.id)).map((e) => `「${e.label}」`).join("")}は起こさずにおこう。`;
   const label = GOD_EVENTS.find((e) => e.id === plan.eventId)?.label ?? "それ";
   const who = world.members.find((m) => m.id === plan.memberId)?.name;
   const when = plan.dueAt - world.minutes <= 60 ? "いますぐ" : plan.dueAt - world.minutes < 1440 ? "今夜" : "時が来たら";
