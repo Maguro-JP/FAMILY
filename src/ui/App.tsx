@@ -12,6 +12,7 @@ import { ACTIONS, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, push
 import { Portrait } from "./pixel/Portrait";
 import { momentIcon } from "./pixel/moments";
 import { countMoments, digestByYear } from "../sim/digest";
+import { clockStep } from "./clock";
 import { archiveWorld, downloadWorld, loadPreviousWorld, loadSavedWorld, loadWorld, saveWorld, swapWithPrevious } from "./storage";
 
 const WEATHER_ICON: Record<World["weather"], string> = { 晴れ: "☀", くもり: "☁", 雨: "☂", 雪: "❄", 台風: "🌀", 猛暑: "🔥" };
@@ -67,9 +68,10 @@ function Host({ initial }: { initial: World }) {
   const worldRef = useRef(world);
   worldRef.current = world;
   const busy = useRef(false);
-  const catchUp = useCatchUp(world, setWorld, rng);
+  const catchUp = useCatchUp(worldRef, setWorld, rng);
   // The digest covers the house, so the clock waits until it is read: nothing happens unseen behind it.
   const holding = catchUp.running || catchUp.digest !== null;
+  const startCatchUp = catchUp.start;
 
   useEffect(() => {
     const check = () => checkLocalModel().then(setModel);
@@ -181,13 +183,27 @@ function Host({ initial }: { initial: World }) {
 
   useEffect(() => {
     if (paused || holding) return;
+    let last = Date.now();
+    let rest = 0;
     const id = setInterval(() => {
-      const result = tick(worldRef.current, rng, 1);
-      setWorld(result.world);
-      handleEvents(result.events);
+      const now = Date.now();
+      const step = clockStep(now - last, SPEEDS[speed].ms, rest);
+      last = now;
+      rest = step.rest;
+      if (step.away > 0) return startCatchUp(step.away);
+      if (step.minutes === 0) return;
+      let next = worldRef.current;
+      const events: WorldEvent[] = [];
+      for (let i = 0; i < step.minutes; i++) {
+        const result = tick(next, rng, 1);
+        next = result.world;
+        events.push(...result.events);
+      }
+      setWorld(next);
+      handleEvents(events);
     }, SPEEDS[speed].ms);
     return () => clearInterval(id);
-  }, [paused, speed, rng, handleEvents, holding]);
+  }, [paused, speed, rng, handleEvents, holding, startCatchUp]);
 
   // Saving:
   // - every 2 s the latest state goes to the local server's memory (phones watch it;
@@ -330,27 +346,34 @@ interface CatchUpState {
   progress: number;
   awayMinutes: number;
   digest: LogEntry[] | null;
+  /** Lives through this many minutes at once, then shows the digest. */
+  start: (minutes: number) => void;
   close: () => void;
 }
 
 /**
- * When the app was closed for a while, the world moves on by the same amount
+ * When the app was closed or the PC slept for a while, the world moves on by the same amount
  * (1 real second = 1 minute), fast-forwarded in small chunks so the window stays responsive.
  */
-function useCatchUp(initial: World, setWorld: React.Dispatch<React.SetStateAction<World>>, rng: ReturnType<typeof createRng>): CatchUpState {
-  const [awayMinutes] = useState(() => {
-    if (!initial.savedAt) return 0;
-    const seconds = Math.floor((Date.now() - initial.savedAt) / 1000); // 1 real second = 1 minute
-    return seconds >= 120 ? Math.min(seconds, MAX_CATCH_UP_MINUTES) : 0;
+function useCatchUp(worldRef: React.RefObject<World>, setWorld: React.Dispatch<React.SetStateAction<World>>, rng: ReturnType<typeof createRng>): CatchUpState {
+  const [awayMinutes, setAwayMinutes] = useState(() => {
+    const now = Date.now();
+    return Math.min(clockStep(now - (worldRef.current.savedAt ?? now), 1000).away, MAX_CATCH_UP_MINUTES);
   });
   const [running, setRunning] = useState(awayMinutes > 0);
   const [progress, setProgress] = useState(0);
   const [digest, setDigest] = useState<LogEntry[] | null>(null);
 
+  const start = useCallback((minutes: number) => {
+    setAwayMinutes(Math.min(minutes, MAX_CATCH_UP_MINUTES));
+    setProgress(0);
+    setRunning(true);
+  }, []);
+
   useEffect(() => {
-    if (awayMinutes === 0) return;
+    if (!running) return;
     let cancelled = false;
-    let current = initial;
+    let current = worldRef.current;
     let done = 0;
     const collected: LogEntry[] = [];
     const chunk = 1440; // one simulated day per slice
@@ -376,11 +399,9 @@ function useCatchUp(initial: World, setWorld: React.Dispatch<React.SetStateActio
     return () => {
       cancelled = true;
     };
-    // Runs once on start-up only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [running, awayMinutes, worldRef, setWorld, rng]);
 
-  return { running, progress, awayMinutes, digest, close: () => setDigest(null) };
+  return { running, progress, awayMinutes, digest, start, close: () => setDigest(null) };
 }
 
 function describeAway(minutes: number): string {
