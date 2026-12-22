@@ -8,6 +8,7 @@ from pathlib import Path
 
 from family.server import start_server
 from family.words import EchoWriter, LazyWriter
+from tests.worlds import saved_world
 
 
 def get(url):
@@ -69,7 +70,7 @@ class ServerTest(unittest.TestCase):
     def test_world_snapshot_and_lan_watch(self):
         base = self.serve(EchoWriter())
         self.assertEqual(urllib.request.urlopen(base + "/api/world", timeout=5).status, 204)
-        post(base + "/api/world", {"version": 2, "familyName": "テスト"})
+        post(base + "/api/world", json.loads(saved_world("テスト")))
         self.assertEqual(json.loads(get(base + "/api/world")[1])["familyName"], "テスト")
 
         url = post(base + "/api/lan/start", {})["url"]
@@ -103,7 +104,7 @@ class ManualSaveTest(ServerTest):
     def test_manual_save_round_trip(self):
         base = self.serve(EchoWriter())
         self.assertEqual(urllib.request.urlopen(base + "/api/save", timeout=5).status, 204)
-        saved = post(base + "/api/save", {"version": 3, "familyName": "保存"})["saved"]
+        saved = post(base + "/api/save", json.loads(saved_world("保存")))["saved"]
         self.assertTrue(saved.endswith("current.json"))
         self.assertEqual(json.loads(get(base + "/api/save")[1])["familyName"], "保存")
         self.assertTrue(any(n.startswith("manual-") for n in json.loads(get(base + "/api/backups")[1])["backups"]))

@@ -12,7 +12,7 @@ import { ACTIONS, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, push
 import { Portrait } from "./pixel/Portrait";
 import { momentIcon } from "./pixel/moments";
 import { countMoments, digestByYear } from "../sim/digest";
-import { archiveWorld, downloadWorld, loadPreviousWorld, loadWorld, saveWorld, swapWithPrevious } from "./storage";
+import { archiveWorld, downloadWorld, loadPreviousWorld, loadSavedWorld, loadWorld, saveWorld, swapWithPrevious } from "./storage";
 
 const WEATHER_ICON: Record<World["weather"], string> = { 晴れ: "☀", くもり: "☁", 雨: "☂", 雪: "❄", 台風: "🌀", 猛暑: "🔥" };
 
@@ -39,16 +39,15 @@ export default function App() {
  */
 function Loader() {
   const [initial, setInitial] = useState<World | null>(null);
+  const [unreadable, setUnreadable] = useState<unknown>(null);
   useEffect(() => {
     const local = loadWorld();
-    fetch("/api/save")
-      .then(async (r) => (r.status === 200 ? migrateWorld(await r.json()) : null))
-      .catch(() => null)
-      .then((disk) => {
-        const newest = [disk, local].filter((w): w is World => !!w).sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))[0];
-        setInitial(newest ?? generateWorld(randomSeed()));
-      });
+    loadSavedWorld().then((disk) => {
+      const newest = [disk, local].filter((w): w is World => !!w).sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))[0];
+      setInitial(newest ?? generateWorld(randomSeed()));
+    }, setUnreadable);
   }, []);
+  if (unreadable) throw unreadable; // the rescue screen offers the backups instead of replacing the family
   if (!initial) return <p className="viewer-wait">家族を呼んでいます…</p>;
   return <Host initial={initial} />;
 }

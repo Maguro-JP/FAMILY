@@ -14,9 +14,10 @@ from family.news import NewsFeed
 from family.saves import SaveStore
 from family.server import start_server
 from family.words import EchoWriter
+from tests.worlds import saved_world
 
-WORLD = json.dumps({"version": 3, "familyName": "home"}).encode()
-OTHER = json.dumps({"version": 3, "familyName": "other"}).encode()
+WORLD = saved_world("home")
+OTHER = saved_world("other")
 
 
 class RequestOriginTest(unittest.TestCase):

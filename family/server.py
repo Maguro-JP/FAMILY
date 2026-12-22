@@ -10,6 +10,9 @@ Origin names another site get 403):
   POST /api/save      manual save of the posted world (also kept as a named backup)
   GET  /api/previous  the family replaced last, from disk (204 if none)
   POST /api/previous  keeps the posted world as that family
+  GET  /api/backups   {"backups": [names, newest first], "folder": str|null}
+  POST /api/restore   {"name": str} puts that backup back as the current world
+                      (a posted or saved world without a family in it gets 400)
   GET  /api/news      {"titles": [...]} real headlines for the evening TV (may be empty)
   POST /api/lan/start opens the watch server on the home network -> {"url": str}
   POST /api/lan/stop  closes it
@@ -27,6 +30,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+from .saves import require_family
 
 MAX_INPUT_CHARS = 4000
 MAX_WORLD_BYTES = 2 * 1024 * 1024
@@ -214,7 +219,7 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=No
             elif path == "/api/world":
                 try:
                     data = self._body(MAX_WORLD_BYTES)
-                    json.loads(data)
+                    require_family(data)
                 except (ValueError, json.JSONDecodeError):
                     self._json(400, {"error": "invalid world"})
                     return
@@ -223,6 +228,7 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=No
             elif path == "/api/save" and store is not None:
                 try:
                     data = self._body(MAX_WORLD_BYTES)
+                    require_family(data)
                     snapshot.set(data)
                     self._json(200, {"saved": store.save(data, manual=True)})
                 except (ValueError, json.JSONDecodeError):
@@ -234,6 +240,15 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=No
                     self._json(200, {"saved": store.save_previous(self._body(MAX_WORLD_BYTES))})
                 except (ValueError, json.JSONDecodeError):
                     self._json(400, {"error": "invalid world"})
+                except OSError as error:
+                    self._json(500, {"error": str(error)})
+            elif path == "/api/restore" and store is not None:
+                try:
+                    request = json.loads(self._body(MAX_INPUT_CHARS))
+                    snapshot.set(store.restore(request["name"]))
+                    self._json(200, {"ok": True})
+                except (ValueError, TypeError, KeyError):
+                    self._json(400, {"error": "no such backup"})
                 except OSError as error:
                     self._json(500, {"error": str(error)})
             elif path == "/api/lan/start" and lan is not None:
