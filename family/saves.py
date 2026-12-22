@@ -1,0 +1,95 @@
+"""Saving the family to disk.
+
+  saves/current.json          latest state (every minute, on manual save, and on exit)
+  saves/backups/auto-*.json   one per real hour, newest 24 kept
+  saves/backups/manual-*.json one per manual save, never removed automatically
+
+Writes go to a temporary file first and are then renamed, so a crash while
+writing never leaves a broken current.json. The folder is FAMILY_HOME, or a
+per-user data folder by default.
+"""
+import json
+import os
+import sys
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+
+AUTO_BACKUP_SECONDS = 60 * 60
+AUTO_BACKUPS_KEPT = 24
+
+
+def default_home():
+    if os.environ.get("FAMILY_HOME"):
+        return Path(os.environ["FAMILY_HOME"])
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "AIFamily"
+    return Path.home() / ".local" / "share" / "ai-family"
+
+
+def _write_atomic(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+class SaveStore:
+    def __init__(self, home=None, clock=time.time):
+        self.dir = Path(home or default_home()) / "saves"
+        self.backups = self.dir / "backups"
+        self.clock = clock
+        self._lock = threading.Lock()
+        self._last_backup = self._newest_auto_backup_time()
+
+    @property
+    def current(self):
+        return self.dir / "current.json"
+
+    def load(self):
+        try:
+            data = self.current.read_bytes()
+            json.loads(data)
+            return data
+        except (OSError, ValueError):
+            return self._load_newest_backup()
+
+    def save(self, data, manual=False):
+        """Writes current.json; adds an hourly backup, and a named one for manual saves."""
+        json.loads(data)  # refuse broken data before touching the file
+        with self._lock:
+            _write_atomic(self.current, data)
+            stamp = datetime.fromtimestamp(self.clock()).strftime("%Y%m%d-%H%M%S")
+            if manual:
+                _write_atomic(self.backups / f"manual-{stamp}.json", data)
+            if self.clock() - self._last_backup >= AUTO_BACKUP_SECONDS:
+                _write_atomic(self.backups / f"auto-{stamp}.json", data)
+                self._last_backup = self.clock()
+                self._prune()
+        return str(self.current)
+
+    def list_backups(self):
+        if not self.backups.is_dir():
+            return []
+        files = sorted(self.backups.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+        return [p.name for p in files]
+
+    def _prune(self):
+        autos = sorted(self.backups.glob("auto-*.json"))
+        for old in autos[:-AUTO_BACKUPS_KEPT]:
+            old.unlink(missing_ok=True)
+
+    def _newest_auto_backup_time(self):
+        autos = sorted(self.backups.glob("auto-*.json")) if self.backups.is_dir() else []
+        return autos[-1].stat().st_mtime if autos else 0.0
+
+    def _load_newest_backup(self):
+        for name in self.list_backups():
+            try:
+                data = (self.backups / name).read_bytes()
+                json.loads(data)
+                return data
+            except (OSError, ValueError):
+                continue
+        return None
