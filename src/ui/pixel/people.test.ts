@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { HAIR_BACK, HAIR_FRONT, HAIR_SIDE } from "./people";
+import cast from "./cast/cast.json";
 
-describe("hair maps", () => {
-  it("has every style from every side, each row as wide as the head and its margins", () => {
-    for (const map of [HAIR_FRONT, HAIR_SIDE, HAIR_BACK]) {
-      expect(Object.keys(map).sort()).toEqual(["baby", "bob", "bun", "long", "short", "spiky"]);
-      for (const rows of Object.values(map)) for (const row of rows) expect(row).toMatch(/^[HLhs.]{14}$/);
+const files = new Set(Object.keys(import.meta.glob("./cast/*.png")));
+
+describe("illustrated cast", () => {
+  it("ships the picture and the repaint mask of everyone listed", () => {
+    for (const name of Object.keys(cast)) {
+      expect(files.has(`./cast/${name}.png`), `${name}.png`).toBe(true);
+      expect(files.has(`./cast/${name}.mask.png`), `${name}.mask.png`).toBe(true);
     }
+  });
+
+  it("has someone for every stage of life and sex, so nobody falls back to the drawn shapes", () => {
+    const have = new Set(Object.values(cast).map((c) => `${c.stage}/${c.sex}`));
+    for (const stage of ["child", "teen", "adult", "senior"]) for (const sex of ["male", "female"]) expect(have.has(`${stage}/${sex}`), `${stage}/${sex}`).toBe(true);
+    expect(Object.values(cast).some((c) => c.stage === "baby")).toBe(true);
+  });
+
+  it("covers every hair style a family member can have, for adults", () => {
+    const styles = (sex: string) => new Set(Object.values(cast).filter((c) => c.stage === "adult" && c.sex === sex).map((c) => c.style));
+    for (const style of ["short", "spiky"]) expect(styles("male").has(style), style).toBe(true);
+    for (const style of ["long", "bob", "bun"]) expect(styles("female").has(style), style).toBe(true);
   });
 });

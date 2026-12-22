@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "cast": "python3 tools/cast_prep.py",
     "typecheck": "tsc -b",
     "test:py": "python3 -m unittest discover -s tests -t .",
     "app": "npm run build && python3 -m family.app"

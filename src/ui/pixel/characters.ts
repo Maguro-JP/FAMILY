@@ -7,7 +7,7 @@
 import { moodValue } from "../../sim/mind";
 import type { Member } from "../../sim/types";
 import { INK, sprite, tone } from "./art";
-import { humanFrames } from "./people";
+import { castLoaded, humanFrames } from "./people";
 
 export interface CharacterFrames {
   front: HTMLCanvasElement[]; // idle: 0 normal, 1 blink
@@ -40,7 +40,7 @@ const cache = new Map<string, CharacterFrames>();
 export function framesFor(m: Person): CharacterFrames {
   const kind = m.role === "ロボット" ? "robot" : m.role === "犬" ? "dog" : m.role === "猫" ? "cat" : "human";
   const ageBand = m.age < 3 ? 0 : m.age < 8 ? 1 : m.age < 14 ? 2 : m.age < 18 ? 3 : m.age < 60 ? 4 : m.age < 70 ? 5 : 6;
-  const key = [kind, m.look.skin, m.look.hair, m.look.hairStyle, m.look.outfit, m.look.accent, ageBand, moodOf(m), m.sickDays > 0, m.feelings.sorrow >= 60, m.sex].join("|");
+  const key = [castLoaded(), kind, m.look.skin, m.look.hair, m.look.hairStyle, m.look.outfit, m.look.accent, ageBand, moodOf(m), m.sickDays > 0, m.feelings.sorrow >= 60, m.sex].join("|");
   const hit = cache.get(key);
   if (hit) return hit;
   const frames = kind === "human" ? human(m) : kind === "robot" ? robot() : pet(m, kind === "cat");

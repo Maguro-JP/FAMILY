@@ -5,7 +5,7 @@
 import type { Spectacle } from "../../sim/spectacle";
 import type { AreaKind, HomeKind, Member, World } from "../../sim/types";
 import type { dayPhase } from "../layout";
-import { sprite, type Paint } from "./art";
+import { heightOf, sprite, widthOf, type Paint } from "./art";
 import { framesFor } from "./characters";
 import { tree } from "./furniture";
 import { paintRoom, paintTown } from "./scenery";
@@ -31,7 +31,7 @@ const painter = (ctx: Ctx): Paint => (x, y, w, h, c) => {
   ctx.fillStyle = c;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 };
-const blit = (ctx: Ctx, img: HTMLCanvasElement, cx: number, base: number) => ctx.drawImage(img, Math.round(cx - img.width / 2), Math.round(base - img.height));
+const blit = (ctx: Ctx, img: HTMLCanvasElement, cx: number, base: number) => ctx.drawImage(img, Math.round(cx - widthOf(img) / 2), Math.round(base - heightOf(img)), widthOf(img), heightOf(img));
 const lazy = (make: () => HTMLCanvasElement) => {
   let c: HTMLCanvasElement | undefined;
   return () => (c ??= make());

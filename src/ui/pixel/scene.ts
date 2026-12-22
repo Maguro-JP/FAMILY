@@ -9,8 +9,9 @@ import { seasonOf } from "../../sim/lifecycle";
 import type { Member, World } from "../../sim/types";
 import { placeOf } from "../../sim/world";
 import { areasFor, dayPhase, layout, ROAD_BAND, TOWN_BAND } from "../layout";
-import { INK, sprite } from "./art";
+import { heightOf, INK, sprite } from "./art";
 import { framesFor, type CharacterFrames } from "./characters";
+import { loadCast } from "./people";
 import { DOOR_AT, doorTextures, ENTRANCE_AT, ENTRANCE_ROOM, entranceTextures, HOME_ROOMS, type Door } from "./doors";
 import { MOOD_EVERY, moodCloud, moodMark, moodSize, type Mood } from "./moods";
 import { furnitureIn, seatFor, stoveFrame, tvFrame, type PoseKind, type Seat } from "./furniture";
@@ -150,6 +151,7 @@ export class FamilyScene {
 
   async start(): Promise<void> {
     await this.app.init({ resizeTo: this.host, antialias: false, background: "#1f1a17", autoDensity: true, resolution: window.devicePixelRatio || 1 });
+    await loadCast(); // the illustrated people, before anyone is drawn
     this.host.appendChild(this.app.canvas);
     this.root.addChild(this.skyLayer, this.birds, this.town, this.townGlow, this.background, this.doorLayer, this.people, this.fx, this.weather.view, this.light);
     this.app.stage.addChild(this.root, this.ui);
@@ -680,7 +682,7 @@ export class FamilyScene {
       a.umbrella.visible = ["雨", "雪"].includes(this.world.weather) && isTown(a.here) && a.member.action !== "play" && !pet;
       if (a.umbrella.visible) {
         a.umbrella.scale.x = a.facing;
-        a.umbrella.y = a.sprite.y - a.frames.walk[0].height + 13;
+        a.umbrella.y = a.sprite.y - heightOf(a.frames.walk[0]) + 13;
       }
       if (carrying) {
         const wave = Math.sin(a.clock * 7);
