@@ -73,8 +73,8 @@ export function layout(world: World): Map<string, { x: number; y: number; area: 
     const gap = Math.min(0.8 / Math.max(1, people.length - 1), Math.max(0.16, PERSON_WIDTH / box.w));
     const spots = people.map((m, i) => {
       const slot = (i - (people.length - 1) / 2) * gap;
-      // Wandering actions drift every few minutes, so the family keeps moving around.
-      const drift = WANDERS.includes(m.action) ? (hash(`${m.id}:${Math.floor(world.minutes / 4)}`) - 0.5) * 0.5 : 0;
+      // Wandering actions drift every few minutes, so the family keeps moving around. A talk stays where it began.
+      const drift = WANDERS.includes(m.action) ? (hash(m.action === "talk" ? [m.id, m.partnerId].sort().join() : `${m.id}:${Math.floor(world.minutes / 4)}`) - 0.5) * 0.5 : 0;
       // A group is centred on its spot, moved inward when it would not fit.
       const half = (gap * (people.length - 1)) / 2;
       const base = Math.min(0.9 - half, Math.max(0.1 + half, (SPOT[m.action] ?? 0.5) + (people.length > 1 && gap * people.length > 0.6 ? 0 : drift)));

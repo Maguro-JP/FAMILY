@@ -9,7 +9,7 @@ import { INK, sprite, tone, type Paint } from "./art";
 
 export interface CharacterFrames {
   front: HTMLCanvasElement[]; // idle: 0 normal, 1 blink
-  talk: HTMLCanvasElement[];
+  talk: HTMLCanvasElement[]; // turned right to face someone: 0 speaking, 1 listening, 2 nodding
   walk: HTMLCanvasElement[]; // facing right; flip for left
   hold: HTMLCanvasElement[]; // hands together in front, for props: 0 normal, 1 blink
   back: HTMLCanvasElement[]; // seen from behind, busy at the wall
@@ -62,7 +62,7 @@ const W = 16;
 /** Empty rows above the head, so buns, spikes and the walking bob are never cut off. */
 const HEADROOM = 4;
 
-type Pose = { step: -1 | 0 | 1; bob: number; blink: boolean; mouth: "smile" | "flat" | "sad" | "open"; look: 0 | 1; hold?: boolean; back?: boolean };
+type Pose = { step: -1 | 0 | 1; bob: number; blink: boolean; mouth: "smile" | "flat" | "sad" | "open"; look: 0 | 1 | 2; hold?: boolean; back?: boolean };
 
 function human(m: Member): CharacterFrames {
   const b = bodyFor(m);
@@ -71,7 +71,11 @@ function human(m: Member): CharacterFrames {
   const draw = (pose: Pose) => sprite(W, h, (px) => drawPerson(px, m, b, pose));
   return {
     front: [draw({ step: 0, bob: 0, blink: false, mouth: mood, look: 0 }), draw({ step: 0, bob: 0, blink: true, mouth: mood, look: 0 })],
-    talk: [draw({ step: 0, bob: 0, blink: false, mouth: "open", look: 0 }), draw({ step: 0, bob: 0, blink: false, mouth: mood, look: 0 })],
+    talk: [
+      draw({ step: 0, bob: 0, blink: false, mouth: "open", look: 2 }),
+      draw({ step: 0, bob: 0, blink: false, mouth: mood, look: 2 }),
+      draw({ step: 0, bob: 1, blink: true, mouth: mood, look: 2 }),
+    ],
     walk: [
       draw({ step: 1, bob: 0, blink: false, mouth: mood, look: 1 }),
       draw({ step: 0, bob: -1, blink: false, mouth: mood, look: 1 }),
@@ -232,7 +236,7 @@ function drawPerson(px: Paint, m: Member, b: Body, pose: Pose): void {
     px(ex2, ey, 1, 1, "#ffffff");
   }
   px(ex1 - 1, ey + 2, 2, 1, "#f19a8c");
-  px(ex2 + 1, ey + 2, 2, 1, "#f19a8c");
+  px(ex2 + 1, ey + 2, pose.look === 2 ? 1 : 2, 1, "#f19a8c");
   const mx = hx + H / 2 - 1 + pose.look;
   const my = ey + 3;
   const lip = "#9a3a2c";
@@ -307,7 +311,7 @@ function robot(): CharacterFrames {
     });
   return {
     front: [draw("on", 0, false), draw("off", 0, false)],
-    talk: [draw("on", 0, true), draw("on", 0, false)],
+    talk: [draw("on", 0, true), draw("on", 0, false), draw("off", 0, false)],
     walk: [draw("on", 0, false), draw("on", 1, false), draw("on", 0, false), draw("on", 1, false)],
     hold: [draw("on", 0, false), draw("off", 0, false)],
     back: [draw("back", 0, false)],
@@ -374,7 +378,7 @@ function pet(m: Member, cat: boolean): CharacterFrames {
   const idle = [draw(0, false), draw(0, true)];
   return {
     front: idle,
-    talk: [draw(0, false, 1), draw(0, false)],
+    talk: [draw(0, false, 1), draw(0, false), draw(0, true)],
     walk: [draw(1, false), draw(0, false, 1), draw(-1, false), draw(0, false, 1)],
     hold: idle,
     back: idle,

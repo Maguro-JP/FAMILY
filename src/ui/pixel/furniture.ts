@@ -188,13 +188,55 @@ export const stoveFrame = (state: "off" | 0 | 1) =>
     px(3, 11, 16, 8, "#9aa3ad");
     px(4, 12, 14, 6, state === "off" ? "#2c3440" : "#8a3a1e");
   });
-const rug = (w: number, color: string) =>
-  sprite(w, 11, (px) => {
-    px(0, 0, w, 11, color);
-    px(2, 2, w - 4, 7, tone(color, -0.35));
-    px(3, 3, w - 6, 5, color);
-    for (let i = 6; i < w - 6; i += 6) px(i, 5, 3, 1, tone(color, -0.55));
-    for (let y = 0; y < 11; y += 2) {
+/** Sink with a tap, a drying rack and a cupboard below. */
+const sink = () =>
+  sprite(24, 18, (px) => {
+    px(10, 0, 1, 4, "#8f9aa4");
+    px(10, 0, 4, 1, "#c1cad1");
+    px(2, 1, 1, 3, "#7fc3e8");
+    px(4, 0, 1, 4, "#ffffff");
+    px(6, 1, 1, 3, "#f2c14e");
+    px(0, 4, 24, 2, "#d5dbe0");
+    px(8, 4, 10, 1, "#8f9aa4");
+    px(0, 6, 24, 12, "#e9d9b8");
+    px(0, 6, 24, 1, "#c9b48a");
+    px(11, 7, 1, 10, "#c9b48a");
+    px(9, 10, 1, 3, woodDark);
+    px(13, 10, 1, 3, woodDark);
+    px(0, 16, 24, 2, "#b59f74");
+  });
+/** Low cabinet with a telephone and a vase. */
+const cabinet = () =>
+  sprite(16, 17, (px) => {
+    px(2, 2, 5, 3, "#3b4048");
+    px(1, 1, 7, 1, "#3b4048");
+    px(11, 1, 3, 4, "#4a90c2");
+    px(11, -1, 1, 2, "#4c9a2a");
+    px(13, -1, 1, 2, "#e8452c");
+    px(0, 5, 16, 11, wood);
+    px(0, 5, 16, 1, woodLight);
+    px(1, 7, 14, 3, woodLight);
+    px(1, 11, 14, 3, woodLight);
+    px(7, 8, 2, 1, "#f2c14e");
+    px(7, 12, 2, 1, "#f2c14e");
+    px(1, 16, 2, 1, woodDark);
+    px(13, 16, 2, 1, woodDark);
+  });
+const basket = () =>
+  sprite(11, 11, (px) => {
+    px(1, 1, 4, 3, "#ffffff");
+    px(5, 0, 4, 4, "#7fb8e0");
+    px(0, 3, 11, 2, "#e3c48a");
+    px(1, 5, 9, 6, "#cda868");
+    for (let x = 2; x < 10; x += 2) px(x, 5, 1, 6, "#b48c4c");
+  });
+const rug = (w: number, color: string, h = 11) =>
+  sprite(w, h, (px) => {
+    px(0, 0, w, h, color);
+    px(2, 2, w - 4, h - 4, tone(color, -0.35));
+    px(3, 3, w - 6, h - 6, color);
+    for (let i = 6; i < w - 6; i += 6) px(i, h - 6, 3, 1, tone(color, -0.55));
+    for (let y = 0; y < h; y += 2) {
       px(-1, y, 1, 1, tone(color, -0.35));
       px(w, y, 1, 1, tone(color, -0.35));
     }
@@ -327,6 +369,7 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
         at(rug(Math.round(r.w * 0.3), "#b86a5a"), 0.6, 33, { flat: true }),
         at(nightstand(), 0.35, 5),
         at(wardrobe(), 0.9, 5),
+        at(basket(), 0.6, 5),
         ...BEDS.map((f) => at(bed("#e8452c"), f, 22)),
       ];
     case "kids":
@@ -348,7 +391,10 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
       ];
     case "living":
       return [
-        at(rug(Math.round(r.w * 0.34), "#e0b070"), 0.62, 34, { flat: true }),
+        // Sofa, table and rug make one place to sit.
+        at(rug(62, "#8fae9a", 21), SOFA, 33, { flat: true }),
+        at(cabinet(), 0.56, 5),
+        ...(r.w > 220 ? [at(shelf(), 0.34, 5)] : []),
         at(floorLamp(), 0.03, 8),
         at(sofa(), SOFA, 13),
         at(tvFrame("off"), 0.72, 6, { id: "tv" }),
@@ -359,6 +405,7 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
       return [
         at(stoveFrame("off"), 0.12, 5, { id: "stove" }),
         at(fridge(), 0.93, 5),
+        at(sink(), 0.62, 4),
         at(chair(), 0.5 - 13 / r.w, 19),
         at(chair(), 0.5, 19),
         at(chair(), 0.5 + 13 / r.w, 19),

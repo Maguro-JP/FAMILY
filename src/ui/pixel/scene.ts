@@ -13,7 +13,7 @@ import { INK, sprite } from "./art";
 import { framesFor, type CharacterFrames } from "./characters";
 import { DOOR_AT, doorTextures, ENTRANCE_AT, ENTRANCE_ROOM, entranceTextures, HOME_ROOMS, type Door } from "./doors";
 import { furnitureIn, seatFor, stoveFrame, tvFrame, type PoseKind, type Seat } from "./furniture";
-import { paintLighting } from "./lighting";
+import { lampsIn, paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
 import { GLASS, GLASS_SHINE, LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
@@ -21,6 +21,11 @@ import { mix, overcast, skyColors } from "./sky";
 import { aroundFurniture, standAt, type Block, type Floor } from "./floor";
 import { tex } from "./textures";
 
+/** Pixels between two people talking. */
+const TALK_GAP = 19;
+const LETTERS_PER_SECOND = 7;
+/** Room for the longest room name and its head count, in screen pixels. */
+const ROOM_NAME_W = 92;
 const FADE_SPEED = 5; // alpha per second
 const NIGHT_TINT = 0x5f6aa0;
 const WALK_SPEED = 46; // view pixels per second
@@ -48,6 +53,8 @@ interface Actor {
   member: Member;
   clock: number;
   blinkAt: number;
+  /** On its own clock: when it finishes saying what is in the bubble. */
+  speakUntil: number;
   prop: Sprite;
   /** Pose and depth once the walk is over; null means standing on the floor. */
   seat: Seat | null;
@@ -127,6 +134,7 @@ export class FamilyScene {
     this.arrow.visible = false;
     this.people.addChild(this.arrow);
     this.arrow.zIndex = 10000;
+    this.app.ticker.maxFPS = 30; // left open all day; walking is drawn at 8 frames a second
     this.app.ticker.add((t) => this.step(t.deltaMS / 1000));
     this.ready = true;
     this.resized.observe(this.host);
@@ -182,7 +190,10 @@ export class FamilyScene {
     paintBackdrop(tctx, this.skyBottom, world.home.area, season, snow);
     const rooms = blank();
     const ctx = rooms.getContext("2d")!;
+    // Painted anew for every home and sky, so the old pictures go as well.
+    const old = new Set([...this.furniture.map((f) => f.texture), ...this.animated.flatMap((a) => [a.frames.off, ...a.frames.on])]);
     for (const f of this.furniture) f.destroy();
+    for (const t of old) t.destroy(true);
     this.furniture = [];
     this.animated = [];
     this.floors.clear();
@@ -201,6 +212,13 @@ export class FamilyScene {
         s.anchor.set(0.5, 1);
         s.position.set(f.x, f.base + 1);
         s.zIndex = f.flat ? 0 : f.base;
+        if (!f.flat) {
+          // Its shadow lies on the floor, a little to the right, with clipped ends.
+          ctx.fillStyle = "rgba(60,35,20,0.28)";
+          const left = Math.round(f.x - f.img.width / 2);
+          ctx.fillRect(left + 2, f.base, f.img.width, 2);
+          ctx.fillRect(left + 3, f.base + 2, f.img.width - 2, 1);
+        }
         this.people.addChild(s);
         this.furniture.push(s);
         // Things against the wall end above the floor people use; the rest stand in the way.
@@ -292,13 +310,13 @@ export class FamilyScene {
   private paintLight(world: World): void {
     const phase = dayPhase(world.minutes);
     const areas = areasFor(world);
-    const litRooms = world.home.rooms.filter((r) => world.members.some((m) => m.room === r && m.action !== "sleep"));
-    const key = `${phase}|${litRooms.join(",")}|${this.bgKey}|${world.weather}`;
+    const busy = (room: string) => [...new Set(world.members.filter((m) => m.room === room && m.role !== "犬" && m.role !== "猫").map((m) => m.action))].sort();
+    const key = `${phase}|${world.home.rooms.map(busy).join("/")}|${this.bgKey}|${world.weather}`;
     if (key === this.lightKey) return;
     this.lightKey = key;
     const rooms = Object.entries(areas)
       .filter(([id]) => !isTown(id))
-      .map(([id, a]) => ({ id, rect: toPx(a!), lit: litRooms.includes(id as never) }));
+      .map(([id, a]) => ({ id, rect: toPx(a!), lamps: lampsIn(id, toPx(a!), busy(id)) }));
     replace(
       this.light,
       paintLighting({ phase, overcast: overcast(world.weather), rooms, road: toPx({ x: 0, ...ROAD_BAND, w: 100 }), lampXs: LAMP_XS }),
@@ -399,6 +417,7 @@ export class FamilyScene {
     // Furniture comes first: sofa, bed, table. Everyone else then stands where there is room.
     const seats = new Map<string, Seat>();
     const taken = new Map<string, { x: number; y: number }[]>();
+    const stands = new Map<string, { x: number; y: number; area: string }>();
     for (const m of world.members) {
       const spot = spots.get(m.id);
       const box = spot && areas[spot.area as keyof typeof areas];
@@ -420,8 +439,15 @@ export class FamilyScene {
       const floor = this.floors.get(spot.area);
       if (!seat && floor) {
         const others = taken.get(spot.area) ?? [];
+        // Two people talking stand side by side, close enough to see who speaks with whom.
+        const partner = m.action === "talk" ? stands.get(m.partnerId ?? "") : undefined;
+        if (partner?.area === spot.area) {
+          const right = partner.x < floor.area.x + floor.area.w / 2;
+          target = { x: partner.x + (right ? TALK_GAP : -TALK_GAP), y: partner.y };
+        }
         target = standAt(target, others, floor);
         taken.set(spot.area, [...others, target]);
+        stands.set(m.id, { ...target, area: spot.area });
       }
       let actor = this.actors.get(m.id);
       if (!actor) {
@@ -439,6 +465,7 @@ export class FamilyScene {
       actor.here ||= spot.area;
       actor.label.text = m.name;
       const says = m.says && m.action === "talk" ? m.says : "";
+      if (says !== actor.bubbleText.text) actor.speakUntil = actor.clock + says.length / LETTERS_PER_SECOND;
       actor.bubbleText.text = says;
       actor.bubble.visible = !!says;
       if (says) {
@@ -482,7 +509,7 @@ export class FamilyScene {
     const zz = new Text({ text: "Zz", style: { fontFamily: "monospace", fontSize: 13, fill: 0xdfe4ff, stroke: { color: 0x1f1a17, width: 2 }, fontWeight: "bold" } });
     zz.visible = false;
     this.ui.addChild(label, zz, bubble);
-    return { id: m.id, body, prop, seat: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3 };
+    return { id: m.id, body, prop, seat: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
   }
 
   /* -------------------------- per-frame -------------------------- */
@@ -509,6 +536,7 @@ export class FamilyScene {
       d.openFor = Math.max(0, d.openFor - dt);
       d.sprite.texture = d.openFor > 0 ? d.open : d.closed;
     }
+    const bubbles: Rect[] = [];
     for (const a of this.actors.values()) {
       a.clock += dt;
       let moving = false;
@@ -556,17 +584,25 @@ export class FamilyScene {
       const pet = m.role === "犬" || m.role === "猫";
       if (a.clock > a.blinkAt) a.blinkAt = a.clock + 2.5 + Math.random() * 3;
       const blink = a.blinkAt - a.clock < 0.12 ? 1 : 0;
+      const partner = settled && m.action === "talk" && m.partnerId ? this.actors.get(m.partnerId) : undefined;
+      const facing = partner?.area === a.area ? partner : undefined;
+      if (facing) a.facing = facing.x < a.x ? -1 : 1;
       let frame: HTMLCanvasElement;
       if (moving) frame = a.frames.walk[Math.floor(a.clock * 8) % 4];
       else if (asleep) frame = a.frames.sleep[Math.floor(a.clock * 0.8) % 2];
       else if (pose === "sit") frame = a.frames.sit[blink];
-      else if (m.action === "talk" && m.says) frame = a.frames.talk[Math.floor(a.clock * 6) % 2];
+      else if (facing) {
+        // The mouth moves while the words last; the one listening nods now and then.
+        const speaking = a.clock < a.speakUntil;
+        const nodding = !speaking && !!facing.member.says && facing.clock < facing.speakUntil && a.clock % 1.7 < 0.25;
+        frame = a.frames.talk[speaking ? Math.floor(a.clock * 6) % 2 : nodding ? 2 : 1];
+      }
       else if (settled && m.action === "cook" && !pet) frame = a.frames.back[0];
       else if (carrying && carrying.dx === 0) frame = a.frames.hold[blink];
       else frame = a.frames.front[blink];
       a.sprite.texture = tex(frame);
       // Pets keep facing the way they last walked; people turn back to the viewer.
-      a.sprite.scale.x = moving || pet ? a.facing : 1;
+      a.sprite.scale.x = moving || pet || facing ? a.facing : 1;
       a.sprite.tint = this.night && isTown(a.area) && a.y <= this.roadY ? 0x9aa2cc : 0xffffff;
       // A slow breath while standing still keeps everyone alive.
       const breathe = settled && pose === "stand" && !pet && Math.sin(a.clock * 2.2) > 0.75 ? 1 : 0;
@@ -604,16 +640,33 @@ export class FamilyScene {
       const bg = (a.label as Text & { bg?: Graphics }).bg!;
       bg.visible = a.label.visible;
       if (bg.visible) {
+        // Drawn only when it changes; every frame just moves it.
         const w = a.label.width + 8;
-        bg.clear().roundRect(a.x * S - w / 2, ly - 1, w, a.label.height + 2, 4).fill({ color: a.id === this.selectedId ? 0xf08a24 : 0xffffff, alpha: 0.9 });
+        const h = a.label.height + 2;
+        const look = `${w}|${h}|${a.id === this.selectedId}`;
+        if (bg.label !== look) {
+          bg.label = look;
+          bg.clear().roundRect(-w / 2, 0, w, h, 4).fill({ color: a.id === this.selectedId ? 0xf08a24 : 0xffffff, alpha: 0.9 });
+        }
+        bg.position.set(a.x * S, ly - 1);
       }
       a.zz.visible = asleep && shown;
       a.bubble.alpha = a.alpha;
       if (asleep) a.zz.position.set((a.x + 4) * S, (top - 6 + Math.sin(a.clock * 2) * 2) * S);
       a.bubble.scale.set(Math.min(1, Math.max(0.6, S / 4)));
       // Clamp the bubble horizontally so it never runs off the canvas.
-      const bx = Math.min(Math.max(0, a.x * S - a.bubble.width / 2), VIEW_W * S - a.bubble.width);
-      a.bubble.position.set(bx, (top - 4) * S - a.bubble.height);
+      // At home it also keeps clear of the room's name in the corner, which lies over the canvas.
+      const home = this.floors.get(a.area);
+      const from = home ? (home.area.x - 9) * S + ROOM_NAME_W : 0;
+      const wanted = a.x * S - a.bubble.width / 2;
+      const bx = Math.min(Math.max(wanted < from && a.x * S > from - ROOM_NAME_W ? from : 0, wanted), VIEW_W * S - a.bubble.width);
+      let by = (top - 4) * S - a.bubble.height;
+      // Two talks at once: the later bubble goes above the earlier one.
+      if (a.bubble.visible) {
+        for (const o of bubbles) if (bx < o.x + o.w && bx + a.bubble.width > o.x && by < o.y + o.h && by + a.bubble.height > o.y) by = o.y - a.bubble.height - 2;
+        bubbles.push({ x: bx, y: by, w: a.bubble.width, h: a.bubble.height });
+      }
+      a.bubble.position.set(bx, by);
       if (a.id === this.selectedId) {
         this.arrow.visible = true;
         this.arrow.position.set(Math.round(a.x - 2), Math.round(top - 6 + Math.sin(a.clock * 5)));
