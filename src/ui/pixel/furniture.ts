@@ -2,8 +2,8 @@
  * Furniture sprites, where they stand in each room, and the spots where people use them.
  * Furniture is separate from the painted room so people can pass in front of and behind it.
  */
-import type { ActionId, HomeKind, RoomId, World } from "../../sim/types";
-import { sprite, tone } from "./art";
+import type { ActionId, Comfort, HomeKind, RoomId, World } from "../../sim/types";
+import { sprite, tone, type Paint } from "./art";
 import { HOME_STYLE, type Wood } from "./homeStyle";
 import { wallHeight, type Rect } from "./scenery";
 
@@ -166,21 +166,39 @@ const lowTable = ({ woodDark, woodLight }: Wood) =>
     px(6, 0, 3, 2, "#ffffff");
     px(14, 1, 6, 1, "#7fc3e8");
   });
-const diningTable = ({ woodDark, woodLight }: Wood) =>
-  sprite(40, 13, (px) => {
+const diningTable = ({ woodDark, woodLight }: Wood, comfort: Comfort) => {
+  const up = comfort === "ゆとり" ? 6 : 0; // room for the flowers
+  return sprite(40, 13 + up, (paint) => {
+    const px: Paint = (x, y, w, h, c) => paint(x, y + up, w, h, c);
     px(0, 2, 40, 4, woodLight);
     px(0, 6, 40, 1, woodDark);
     px(12, 2, 16, 5, "#f4f0ea");
     px(12, 6, 16, 1, "#e8452c");
     px(2, 7, 2, 6, woodDark);
     px(36, 7, 2, 6, woodDark);
+    if (comfort === "節約") {
+      // rice balls on one plate
+      px(16, 2, 8, 2, "#ffffff");
+      for (const x of [17, 20]) px(x, 1, 2, 2, "#1f1a17");
+      return;
+    }
     px(18, 0, 4, 3, "#4a90c2");
     px(19, -1, 2, 2, "#f08a24");
+    if (comfort === "ゆとり") {
+      // a bunch of flowers and a cake
+      px(16, -5, 3, 3, "#e8452c");
+      px(19, -6, 3, 3, "#f7a8b8");
+      px(22, -4, 2, 3, "#f2c14e");
+      px(18, -2, 4, 2, "#4c9a2a");
+      px(27, -1, 7, 3, "#fff3dc");
+      px(27, -1, 7, 1, "#e8452c");
+    }
     for (const x of [4, 13, 25, 33]) {
       px(x, 3, 4, 1, "#ffffff");
       px(x + 1, 2, 2, 1, "#f2c14e");
     }
   });
+};
 const chair = ({ wood, woodDark, woodLight }: Wood) =>
   sprite(8, 14, (px) => {
     px(0, 0, 8, 7, woodDark);
@@ -249,6 +267,23 @@ const cabinet = ({ wood, woodDark, woodLight }: Wood) =>
     px(7, 12, 2, 1, "#f2c14e");
     px(1, 16, 2, 1, woodDark);
     px(13, 16, 2, 1, woodDark);
+  });
+/** A tank of bright fish on the cabinet, for families with money to spare. */
+const fishTank = ({ wood, woodDark, woodLight }: Wood) =>
+  sprite(20, 21, (px) => {
+    px(0, 0, 20, 11, "#5fb8d8");
+    px(0, 0, 20, 1, "#3b4048");
+    px(1, 1, 18, 1, "#c8ecf7");
+    px(0, 9, 20, 2, "#d9c08a");
+    for (const [x, h] of [[3, 5], [5, 3], [16, 4]]) px(x, 9 - h, 1, h, "#3f8a24");
+    for (const [x, y, c] of [[8, 3, "#f08a24"], [12, 5, "#e8452c"], [6, 6, "#f2c14e"]] as const) {
+      px(x, y, 3, 2, c);
+      px(x + 3, y, 1, 1, c);
+    }
+    px(0, 11, 20, 10, wood);
+    px(0, 11, 20, 1, woodLight);
+    px(9, 13, 1, 6, woodDark);
+    px(0, 20, 20, 1, woodDark);
   });
 const basket = () =>
   sprite(11, 11, (px) => {
@@ -385,7 +420,7 @@ export interface Furniture {
   flat?: boolean; // rugs: always under people
 }
 
-export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: string, weather: World["weather"], kind: HomeKind = "一戸建て"): Furniture[] {
+export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: string, weather: World["weather"], kind: HomeKind = "一戸建て", comfort: Comfort = "ふつう"): Furniture[] {
   const style = HOME_STYLE[kind];
   const w = style.wood;
   const snow = weather === "雪";
@@ -397,61 +432,63 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
     ...more,
   });
   const sleepOn = (cover: string) => (style.floorLiving ? futon(cover) : bed(cover, w));
+  // Rugs are the first thing a family goes without.
+  const pieces = (list: Furniture[]) => (comfort === "節約" ? list.filter((f) => !f.flat) : list);
   switch (room) {
     case "bedroom":
-      return [
+      return pieces([
         at(rug(Math.round(r.w * 0.3), style.rug.bedroom), 0.6, 33, { flat: true }),
         at(nightstand(w), 0.35, 5),
         at(wardrobe(w), 0.9, 5),
         at(basket(), 0.6, 5),
         ...BEDS.map((f) => at(sleepOn(style.bedCover), f, 22)),
-      ];
+      ]);
     case "kids":
-      return [
+      return pieces([
         at(rug(Math.round(r.w * 0.28), "#f08a24"), 0.66, 34, { flat: true }),
         at(desk(false, w), 0.38, 5),
         at(shelf(w), 0.9, 5),
         ...BEDS.map((f) => at(sleepOn("#4a90c2"), f, 22)),
         at(teddy(), 0.93, 20),
         at(toys(), 0.74, 33),
-      ];
+      ]);
     case "study":
-      return [
+      return pieces([
         at(rug(Math.round(r.w * 0.36), "#5a7a9a"), 0.5, 33, { flat: true }),
         at(desk(true, w), 0.2, 6),
         at(shelf(w), 0.91, 5),
         at(plant(), 0.4, 4),
         at(armchair(w), 0.5, 22),
-      ];
+      ]);
     case "living":
-      return [
+      return pieces([
         // Sofa, table and rug make one place to sit.
         at(rug(62, style.rug.living, 21), SOFA, 33, { flat: true }),
-        at(cabinet(w), 0.56, 5),
+        comfort === "ゆとり" ? at(fishTank(w), 0.545, 5) : at(cabinet(w), 0.56, 5),
         ...(r.w > 220 ? [at(shelf(w), 0.34, 5)] : []),
         at(style.floorLiving ? paperLamp() : floorLamp(), 0.03, 8),
         at(style.floorLiving ? floorChairs(style.sofa) : sofa(w, style.sofa), SOFA, 13),
         at(tvFrame("off", w), 0.72, 6, { id: "tv" }),
         at(plant(), 0.97, 6),
         at(lowTable(w), SOFA, 26),
-      ];
+      ]);
     case "kitchen":
-      return [
+      return pieces([
         at(stoveFrame("off"), 0.12, 5, { id: "stove" }),
         at(fridge(), 0.93, 5),
         at(sink(w), 0.62, 4),
         at(chair(w), 0.5 - 13 / r.w, 19),
         at(chair(w), 0.5, 19),
         at(chair(w), 0.5 + 13 / r.w, 19),
-        at(diningTable(w), 0.5, 28),
-      ];
+        at(diningTable(w, comfort), 0.5, 28),
+      ]);
     case "garden":
-      return [
+      return pieces([
         at(tree(false, season, snow), 0.2, 6, { id: "windy" }),
         at(laundry(!["雨", "雪", "台風"].includes(weather)), 0.52, 8, { id: "windy" }),
         at(tree(true, season, snow), 0.87, 10, { id: "windy" }),
         at(flowerBed(season), 0.3, 32),
-      ];
+      ]);
   }
 }
 
