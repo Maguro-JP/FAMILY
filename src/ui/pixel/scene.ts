@@ -16,7 +16,8 @@ import { furnitureIn, seatFor, stoveFrame, tvFrame, type PoseKind, type Seat } f
 import { lampsIn, paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
-import { GLASS, GLASS_SHINE, LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
+import { GLASS, GLASS_SHINE } from "./buildings";
+import { LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
 import { mix, overcast, skyColors, townLight } from "./sky";
 import { TownLife, UMBRELLAS, umbrellaOf } from "./townlife";
 import { WeatherLayer } from "./weather";

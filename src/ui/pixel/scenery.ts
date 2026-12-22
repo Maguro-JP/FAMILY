@@ -5,6 +5,7 @@
  */
 import type { AreaKind, PlaceId, RoomId } from "../../sim/types";
 import { dither, sprite, tone, type Paint } from "./art";
+import { buildingFor, GLASS } from "./buildings";
 import { tree } from "./furniture";
 import { skyColors, underSky } from "./sky";
 import type { World } from "../../sim/types";
@@ -41,140 +42,8 @@ const WALL: Partial<Record<RoomId, [string, string]>> = {
 };
 
 
-/* ------------------------------ town buildings ------------------------------ */
+/* ------------------------------ small things in town ------------------------------ */
 
-/** Window glass. The scene looks for these exact colours to light windows at night. */
-export const GLASS = "#9fd0ee";
-export const GLASS_SHINE = "#d9efff";
-const win = (px: Paint, x: number, y: number, w = 4, h = 4) => {
-  px(x, y, w, h, GLASS);
-  px(x, y, w, 1, GLASS_SHINE);
-};
-/** Snow lying on a flat roof edge. */
-const cap = (px: Paint, x: number, y: number, w: number, snow: boolean) => snow && px(x, y, w, 2, "#ffffff");
-
-const school = (snow: boolean) =>
-  sprite(56, 42, (px) => {
-    px(28, 0, 1, 7, "#8a949c");
-    px(29, 0, 6, 4, "#e8452c");
-    px(0, 17, 56, 25, "#f1e6cf");
-    px(0, 17, 56, 2, "#c9a878");
-    px(0, 28, 56, 1, "#dccbaa");
-    px(53, 19, 3, 23, "#dccbaa");
-    px(20, 7, 16, 35, "#f7eedb");
-    px(20, 7, 16, 2, "#c0563f");
-    px(24, 11, 8, 8, "#ffffff");
-    px(24, 11, 8, 1, "#8a949c");
-    px(27, 12, 1, 4, "#1f1a17");
-    px(28, 15, 3, 1, "#1f1a17");
-    for (const x of [3, 9, 14, 38, 43, 48]) {
-      win(px, x, 21, 4, 5);
-      win(px, x, 31, 4, 5);
-    }
-    px(23, 30, 10, 12, "#7a5230");
-    win(px, 24, 31, 4, 7);
-    win(px, 29, 31, 3, 7);
-    px(21, 28, 14, 2, "#c0563f");
-    cap(px, 0, 16, 20, snow);
-    cap(px, 36, 16, 20, snow);
-    cap(px, 20, 6, 16, snow);
-  });
-const office = (snow: boolean) =>
-  sprite(50, 56, (px) => {
-    px(0, 24, 16, 32, "#c9a184");
-    px(0, 24, 16, 2, "#a87f62");
-    for (let y = 29; y < 50; y += 7) for (const x of [2, 7, 12]) win(px, x, y, 3, 4);
-    px(14, 4, 22, 52, "#8297ae");
-    px(33, 4, 3, 52, "#6a7f96");
-    px(14, 4, 22, 2, "#a9bccf");
-    px(22, 0, 1, 4, "#5b6670");
-    px(21, 0, 3, 1, "#e8452c");
-    for (let y = 9; y < 46; y += 6) for (const x of [17, 22, 27]) win(px, x, y, 4, 4);
-    px(36, 18, 14, 38, "#a9b8c6");
-    px(47, 18, 3, 38, "#8fa0b0");
-    px(36, 18, 14, 2, "#c6d2dc");
-    for (let y = 23; y < 50; y += 6) win(px, 38, y, 8, 3);
-    px(19, 48, 11, 8, "#3b4048");
-    win(px, 20, 49, 4, 7);
-    win(px, 25, 49, 4, 7);
-    cap(px, 14, 3, 22, snow);
-    cap(px, 36, 17, 14, snow);
-    cap(px, 0, 23, 13, snow);
-  });
-const shop = (snow: boolean) =>
-  sprite(58, 34, (px) => {
-    // grocer
-    px(0, 4, 32, 30, "#f6efe2");
-    px(3, 1, 26, 6, "#c43a24");
-    px(7, 3, 4, 2, "#ffffff");
-    px(13, 3, 4, 2, "#ffffff");
-    px(19, 3, 4, 2, "#ffffff");
-    for (let x = 0; x < 32; x += 4) px(x, 11, 4, x % 8 === 0 ? 5 : 4, x % 8 === 0 ? "#e8452c" : "#ffffff");
-    px(0, 10, 32, 1, "#8f2616");
-    win(px, 2, 17, 14, 10);
-    px(2, 27, 14, 5, "#b07a45");
-    ["#e8452c", "#f2c14e", "#4c9a2a", "#f08a24"].forEach((c, i) => px(3 + i * 3, 25, 3, 3, c));
-    px(19, 17, 10, 17, "#7a5230");
-    win(px, 20, 18, 8, 12);
-    // baker next door
-    px(33, 9, 25, 25, "#f2d9a8");
-    px(33, 7, 25, 3, "#8a5a2b");
-    for (let x = 33; x < 58; x += 5) px(x, 14, 5, 4, (x - 33) % 10 === 0 ? "#f08a24" : "#fff3dc");
-    win(px, 35, 20, 12, 8);
-    px(37, 25, 3, 2, "#c98544");
-    px(42, 25, 3, 2, "#c98544");
-    px(50, 19, 7, 15, "#8a5a2b");
-    cap(px, 3, 0, 26, snow);
-    cap(px, 33, 6, 25, snow);
-  });
-const house = (snow: boolean) =>
-  sprite(46, 36, (px) => {
-    px(33, 1, 4, 9, "#a2442f");
-    for (let i = 0; i < 14; i++) {
-      px(i * 1.4, 15 - i, 42 - i * 2.8, 1, i % 3 === 0 ? "#a2442f" : "#c0563f");
-      if (snow && i > 6) px(i * 1.4, 15 - i, 42 - i * 2.8, 1, "#ffffff");
-    }
-    px(0, 15, 42, 2, "#8f3a27");
-    px(3, 17, 36, 19, "#fbf4e6");
-    px(36, 17, 3, 19, "#e2d6bd");
-    win(px, 7, 21, 8, 7);
-    win(px, 27, 21, 8, 7);
-    px(10, 21, 1, 7, "#ffffff");
-    px(30, 21, 1, 7, "#ffffff");
-    px(6, 28, 10, 2, "#8a5a2b");
-    px(26, 28, 10, 2, "#8a5a2b");
-    ["#e8452c", "#f2c14e", "#e8452c"].forEach((c, i) => {
-      px(7 + i * 3, 27, 2, 1, c);
-      px(27 + i * 3, 27, 2, 1, c);
-    });
-    px(18, 21, 7, 15, "#3d6fa8");
-    px(23, 28, 1, 2, "#f2c14e");
-    px(41, 29, 5, 7, "#4c9a2a");
-    px(41, 29, 3, 2, "#78c460");
-  });
-const station = (snow: boolean) =>
-  sprite(60, 34, (px) => {
-    px(0, 4, 60, 3, "#4f6f8a");
-    px(0, 3, 60, 1, "#7d9ab2");
-    px(8, 7, 2, 25, "#8a949c");
-    px(50, 7, 2, 25, "#8a949c");
-    px(20, 8, 20, 6, "#ffffff");
-    px(20, 12, 20, 1, "#e8452c");
-    px(26, 9, 8, 2, "#3b4048");
-    px(0, 15, 58, 14, "#eef1f3");
-    px(56, 17, 4, 12, "#eef1f3");
-    px(0, 24, 60, 2, "#e8452c");
-    px(0, 27, 60, 2, "#c1cad1");
-    for (const x of [3, 21, 39]) win(px, x, 17, 7, 5);
-    for (const x of [13, 31]) {
-      px(x, 16, 6, 12, "#c1cad1");
-      win(px, x + 1, 17, 4, 5);
-    }
-    win(px, 50, 17, 8, 5);
-    for (const x of [5, 14, 40, 49]) px(x, 29, 5, 3, "#24262a");
-    px(0, 32, 60, 2, "#8a8378");
-    cap(px, 0, 2, 60, snow);
-  });
 const snowman = () =>
   sprite(9, 14, (px) => {
     px(2, 0, 5, 2, "#e8452c");
@@ -377,8 +246,6 @@ export function paintRoom(ctx: CanvasRenderingContext2D, room: Exclude<RoomId, "
   px(r.x, r.y + r.h - 1, r.w, 1, "#1f1a17");
 }
 
-const BUILDINGS: Record<Exclude<PlaceId, "park">, (snow: boolean) => HTMLCanvasElement> = { school, office, shop, cafe: house, away: station };
-
 export function paintTown(ctx: CanvasRenderingContext2D, place: PlaceId, r: Rect, area: AreaKind, season: string, weather: World["weather"]): void {
   const snow = weather === "雪";
   const px = painter(ctx);
@@ -408,11 +275,13 @@ export function paintTown(ctx: CanvasRenderingContext2D, place: PlaceId, r: Rect
     }
   } else if (place === "park") {
     dither(px, r.x, ground - 3, r.w, 13, g1, g2, 0.28);
+    const river = area === "下町" || area === "山あいの村";
+    if (river) paintRiver(px, r, ground, g1, g2, weather, area === "山あいの村");
     const big = tree(true, season, snow);
     const small = tree(false, season, snow);
     blit(ctx, big, r.x + 1, ground - big.height + 2);
     blit(ctx, small, r.x + r.w - small.width - 2, ground - small.height + 1);
-    blit(ctx, slide(), r.x + 24, ground - 16);
+    if (!river) blit(ctx, slide(), r.x + 24, ground - 16);
     blit(ctx, bench(), r.x + 44, ground - 5);
     if (snow) {
       px(r.x + 44, ground - 6, 18, 1, "#ffffff");
@@ -421,13 +290,27 @@ export function paintTown(ctx: CanvasRenderingContext2D, place: PlaceId, r: Rect
   } else {
     dither(px, r.x, ground, r.w, 10, snow ? "#e9eef2" : "#cdc4b4", snow ? "#cfd9e2" : "#bdb4a3", 0.2);
     px(r.x, ground, r.w, 1, snow ? "#ffffff" : "#a59c8b");
-    const b = BUILDINGS[place](snow);
+    const b = buildingFor(place, area)(snow);
     blit(ctx, b, r.x + r.w / 2 - b.width / 2, ground - b.height + 3);
     if (place === "shop" && weather === "猛暑") blit(ctx, iceFlag(), r.x + 1, ground - 14);
   }
   // kerb and paving joints
   px(r.x, r.y + r.h - 2, r.w, 2, "#8f887a");
   if (place !== "park") for (let x = r.x + 6; x < r.x + r.w; x += 12) px(x, ground + 4, 1, 4, "rgba(90,80,68,0.35)");
+}
+
+/** Water between two banks: a wide slow river in the old town, a stream among stones in the village. */
+function paintRiver(px: Paint, r: Rect, ground: number, g1: string, g2: string, weather: World["weather"], stream: boolean): void {
+  const full = weather === "雨" || weather === "台風"; // rain makes it high and brown
+  const top = ground - (stream ? 9 : 13);
+  dither(px, r.x, top - 4, r.w, 4, g1, g2, 0.28);
+  px(r.x, top, r.w, ground - 3 - top, full ? "#8a8468" : "#5fa8d6");
+  px(r.x, top, r.w, 1, full ? "#6f6a52" : "#4a8db8");
+  for (let i = 0; i < 9; i++) px(r.x + ((i * 23) % (r.w - 7)), top + 2 + ((i * 3) % Math.max(1, ground - 6 - top)), 5, 1, full ? "#b3ad92" : "#d6ecf7");
+  if (stream) for (const [x, y, w] of [[6, 3, 6], [27, 2, 5], [36, 5, 7], [55, 3, 5]] as const) {
+    px(r.x + x, top + y - 1, w - 2, 1, "#c3c6c4");
+    px(r.x + x - 1, top + y, w, 2, "#9a9f9e");
+  }
 }
 
 export function paintLamps(ctx: CanvasRenderingContext2D, groundY: number): void {
