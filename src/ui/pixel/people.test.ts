@@ -22,4 +22,10 @@ describe("illustrated cast", () => {
     for (const style of ["short", "spiky"]) expect(styles("male").has(style), style).toBe(true);
     for (const style of ["long", "bob", "bun"]) expect(styles("female").has(style), style).toBe(true);
   });
+
+  it("has the robot, and both pets awake and asleep, with fur that can be repainted", () => {
+    const stages = new Map(Object.values(cast).map((c) => [c.stage, c]));
+    expect(stages.has("robot")).toBe(true);
+    for (const stage of ["dog", "dog-asleep", "cat", "cat-asleep"]) expect(stages.get(stage)?.hair, stage).toBeTruthy();
+  });
 });

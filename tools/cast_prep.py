@@ -15,6 +15,8 @@ CAST = {
  'grandfather': ('senior','male','short',0), 'grandfather-samue': ('senior','male','short',0), 'grandmother': ('senior','female','bun',0), 'grandmother-vest': ('senior','female','bob',0),
  'baby': ('baby','male','short',1),
 }
+# name: (stage, where the fur is, as parts of width and height). The red mask is the fur, the green one the collar.
+ANIMALS = {'dog': ('dog', (0.42, 0.6)), 'cat': ('cat', (0.42, 0.62)), 'dog-asleep': ('dog-asleep', (0.35, 0.3)), 'cat-asleep': ('cat-asleep', (0.25, 0.4)), 'robot': ('robot', None)}
 def cut(name):
     raw = Image.open(f'{RAW}/{name}.png').convert('RGBA')
     im = Image.new('RGBA', raw.size, 'white'); im.alpha_composite(raw); im = im.convert('RGB')
@@ -27,7 +29,7 @@ def cut(name):
     alpha = ImageChops.invert(bg).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
     rgba = im.convert('RGBA'); rgba.putalpha(alpha)
     rgba = rgba.crop(alpha.point(lambda v: 255 if v > 24 else 0).getbbox())
-    H = 250 if name == 'baby' else 380
+    H = 250 if name == 'baby' or name in ANIMALS else 380
     return rgba.resize((round(rgba.width * H / rgba.height), H), Image.LANCZOS)
 def grow(px, alpha, seeds, tol):
     h, w = alpha.shape
@@ -81,4 +83,24 @@ for name, (stage, sex, style, tint) in CAST.items():
     im.save(f'{OUT}/{name}.png', optimize=True)
     info[name] = {'stage': stage, 'sex': sex, 'style': style, 'hair': [int(v) for v in href] if hair.any() else None, 'cloth': [int(v) for v in cref] if cloth.any() else None}
     print(name, im.size, 'hair', int(hair.sum()), 'cloth', int(cloth.sum()))
+for name, (stage, spot) in ANIMALS.items():
+    im = cut(name); a = np.array(im).astype(float); px, alpha = a[..., :3], a[..., 3]
+    h, w = alpha.shape
+    fur = np.zeros((h, w), bool); collar = np.zeros((h, w), bool); fref = cref = np.array([0, 0, 0])
+    if spot:
+        fur, fref = grow(px, alpha, [(int(h * spot[1]) + y, int(w * spot[0]) + x) for y in range(-6, 7) for x in range(-6, 7)], 46)
+        # every patch of the same colour is fur too: ears and legs are cut off from the body by the line art
+        d = px - fref; light = d.mean(axis=2)
+        fur |= (np.abs(d - light[..., None]).sum(axis=2) < 40) & (np.abs(light) < 70) & (alpha > 120)
+        fur = opened(fur & (light < 26))  # the pale muzzle, belly and paws keep their own colour
+        r, g, b = px[..., 0], px[..., 1], px[..., 2]
+        if name == 'dog': collar = (b > r + 40) & (alpha > 120)
+        if name == 'cat': collar = (r > g + 90) & (r > b + 90) & (alpha > 120)
+        collar = opened(collar, 1); fur &= ~collar
+        if collar.any(): cref = np.median(px[collar], axis=0)
+    mask = np.zeros((h, w, 3), np.uint8); mask[..., 0] = fur * 255; mask[..., 1] = collar * 255
+    Image.fromarray(mask).filter(ImageFilter.GaussianBlur(0.6)).save(f'{OUT}/{name}.mask.png', optimize=True)
+    im.save(f'{OUT}/{name}.png', optimize=True)
+    info[name] = {'stage': stage, 'sex': 'male', 'style': '', 'hair': [int(v) for v in fref] if fur.any() else None, 'cloth': [int(v) for v in cref] if collar.any() else None}
+    print(name, im.size, 'fur', int(fur.sum()), 'collar', int(collar.sum()))
 json.dump(info, open(f'{OUT}/cast.json', 'w'), indent=1)

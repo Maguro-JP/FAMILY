@@ -289,5 +289,64 @@
    229,
    247
   ]
+ },
+ "dog": {
+  "stage": "dog",
+  "sex": "male",
+  "style": "",
+  "hair": [
+   218,
+   163,
+   108
+  ],
+  "cloth": [
+   86,
+   126,
+   190
+  ]
+ },
+ "cat": {
+  "stage": "cat",
+  "sex": "male",
+  "style": "",
+  "hair": [
+   205,
+   158,
+   113
+  ],
+  "cloth": [
+   208,
+   59,
+   58
+  ]
+ },
+ "dog-asleep": {
+  "stage": "dog-asleep",
+  "sex": "male",
+  "style": "",
+  "hair": [
+   210,
+   156,
+   110
+  ],
+  "cloth": null
+ },
+ "cat-asleep": {
+  "stage": "cat-asleep",
+  "sex": "male",
+  "style": "",
+  "hair": [
+   200,
+   153,
+   114
+  ],
+  "cloth": null
+ },
+ "robot": {
+  "stage": "robot",
+  "sex": "male",
+  "style": "",
+  "hair": null,
+  "cloth": null
  }
 }
