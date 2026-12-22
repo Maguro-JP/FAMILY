@@ -8,6 +8,8 @@ Origin names another site get 403):
   GET  /api/world     latest world JSON (204 until the window has sent one)
   GET  /api/save      the saved world from disk (204 if none)
   POST /api/save      manual save of the posted world (also kept as a named backup)
+  GET  /api/previous  the family replaced last, from disk (204 if none)
+  POST /api/previous  keeps the posted world as that family
   GET  /api/news      {"titles": [...]} real headlines for the evening TV (may be empty)
   POST /api/lan/start opens the watch server on the home network -> {"url": str}
   POST /api/lan/stop  closes it
@@ -189,6 +191,13 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=No
                     self.end_headers()
                 else:
                     self._send(200, data, "application/json; charset=utf-8")
+            elif path == "/api/previous":
+                data = store.load_previous() if store else None
+                if data is None:
+                    self.send_response(204)
+                    self.end_headers()
+                else:
+                    self._send(200, data, "application/json; charset=utf-8")
             elif path == "/api/backups":
                 self._json(200, {"backups": store.list_backups() if store else [], "folder": str(store.dir) if store else None})
             elif path == "/api/news":
@@ -216,6 +225,13 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=No
                     data = self._body(MAX_WORLD_BYTES)
                     snapshot.set(data)
                     self._json(200, {"saved": store.save(data, manual=True)})
+                except (ValueError, json.JSONDecodeError):
+                    self._json(400, {"error": "invalid world"})
+                except OSError as error:
+                    self._json(500, {"error": str(error)})
+            elif path == "/api/previous" and store is not None:
+                try:
+                    self._json(200, {"saved": store.save_previous(self._body(MAX_WORLD_BYTES))})
                 except (ValueError, json.JSONDecodeError):
                     self._json(400, {"error": "invalid world"})
                 except OSError as error:
