@@ -125,12 +125,14 @@ button { font: inherit; cursor: pointer; }
 .spectacle-card small { color: #888; }
 
 .spectacle-death { background: rgba(0, 0, 0, 0.8); }
-.spectacle-death .spectacle-title { color: #111; }
+.spectacle-death .spectacle-title { color: #2b3350; }
+.spectacle-death .spectacle-card { border-color: #2b3350; box-shadow: 8px 8px 0 #6b7280; }
+.spectacle-card .spectacle-note { color: #555; font-size: 14px; }
 
 .spectacle-quake .spectacle-card { animation: spec-shake 0.4s 4; }
 
 /* Gone only at the very end, so nothing invisible covers the buttons. The duration comes from SpectacleLayer. */
-@keyframes spec-fade { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes spec-fade { 0%, 97% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes spec-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes spec-bob { 50% { transform: translateY(-6px); } }
 @keyframes spec-shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
@@ -240,6 +242,7 @@ canvas.portrait { display: block; border: 2px solid var(--ink); }
 .spectacle-stage { display: block; width: 100%; aspect-ratio: 176 / 84; border-bottom: 3px solid var(--ink); }
 .spectacle-title { margin: 12px 0 4px; }
 .spectacle-card p { margin: 4px 20px 8px; }
+.digest-story { margin: 0 0 12px; padding: 10px 14px; background: #fff4e8; border-left: 6px solid var(--orange); font-size: 15px; line-height: 1.8; }
 .digest-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .digest-counts span { display: flex; align-items: center; gap: 5px; background: #fff; border: 2px solid var(--ink); padding: 2px 8px; font-size: 13px; }
 .digest-counts b { color: var(--red); }

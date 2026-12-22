@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countMoments, digestByYear } from "./digest";
+import { countMoments, digestByYear, digestStory } from "./digest";
 import { generateWorld } from "./family";
 import { createRng } from "./random";
 import type { LogEntry } from "./types";
@@ -20,6 +20,25 @@ describe("留守のまとめ", () => {
     expect(years[0]).toMatchObject({ lessons: 1, big: [{ kind: "wedding" }] });
     expect(years[0].small).toHaveLength(1);
     expect(countMoments(years)).toEqual([["wedding", 1], ["death", 1]]);
+  });
+
+  it("家族に起きたことを、記録にある名前だけで文にする", () => {
+    const years = digestByYear([
+      at(100, "陸と裕子が結婚しました。裕子が家族に加わりました。"),
+      at(200, "裕子と陸に女の子が生まれました。名前は凛です。"),
+      at(300, "中村家は下町のアパートに引っ越しました。"),
+      at(400, "陸が昇進しました。年収は620万円に。"),
+      at(5800, "ポチ（犬）が14歳で天国へ旅立ちました。"),
+      at(5900, "清が80歳で亡くなりました。"),
+      at(6000, "中村家は海辺の町の一戸建てに引っ越しました。"),
+    ]);
+    expect(digestStory(years)).toEqual([
+      "裕子が家族に加わり、凛が生まれました。",
+      "ポチと清とは、お別れをしました。",
+      "陸には、仕事の転機がありました。",
+      "いまは海辺の町の一戸建てで暮らしています。",
+    ]);
+    expect(digestStory([])).toEqual([]);
   });
 
   it("実際に進めた世界の出来事を取りこぼさない", () => {
