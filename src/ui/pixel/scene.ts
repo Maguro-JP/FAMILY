@@ -34,6 +34,11 @@ const ROOM_NAME_W = 92;
 const CLOUD_H = 15;
 const FADE_SPEED = 5; // alpha per second
 const WALK_SPEED = 46; // view pixels per second
+/** Going through a door: a few slow steps into the doorway while fading, and the same coming out. */
+const DOOR_DEPTH = 5;
+const DOOR_SPEED = 12; // view pixels per second
+const DOOR_FADE = 2.4; // alpha per second
+const DOOR_NEAR = 14; // the door opens when someone is this close
 interface Actor {
   id: string;
   body: Container;
@@ -591,7 +596,11 @@ export class FamilyScene {
       let moving = false;
       const next = a.path[0];
       if (a.fadingOut) {
-        a.alpha -= dt * FADE_SPEED;
+        // Into a room door they walk away from us; out of the front gate, toward the home below.
+        a.y += (next?.door ? -1 : 1) * DOOR_SPEED * dt;
+        a.heading = next?.door ? "walkUp" : "walkDown";
+        moving = true;
+        a.alpha -= dt * DOOR_FADE;
         if (a.alpha <= 0) {
           a.alpha = 0;
           a.fadingOut = false;
@@ -603,11 +612,17 @@ export class FamilyScene {
         this.openDoor(next.door);
         if (next.place) a.here = next.place;
         a.path.shift();
+        if (next.door) {
+          // They come out of the doorway, not out of thin air.
+          a.y -= DOOR_DEPTH;
+          a.path.unshift({ x: next.x, y: next.y, out: true });
+        }
       } else if (next) {
         const dx = next.x - a.x;
         const dy = next.y - a.y;
         const dist = Math.hypot(dx, dy);
-        const stepLen = WALK_SPEED * dt * (a.path.length > 1 ? 1.6 : 1);
+        const stepLen = next.out ? DOOR_SPEED * dt : WALK_SPEED * dt * (a.path.length > 1 ? 1.6 : 1);
+        if (next.enter && dist < DOOR_NEAR) this.openDoor(next.door);
         if (dist <= stepLen) {
           a.x = next.x;
           a.y = next.y;
