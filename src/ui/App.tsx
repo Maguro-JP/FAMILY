@@ -146,7 +146,7 @@ function Host({ initial }: { initial: World }) {
                 const next = structuredClone(w);
                 const m = next.members.find((x) => x.id === member.id);
                 if (!m || !m.intent) return w;
-                m.intent = { ...m.intent, action: choice.action, label: choice.label };
+                m.intent = { day: m.intent.day, action: choice.action, label: choice.label };
                 pushLog(next, { at: next.minutes, memberId: m.id, text: `${m.name}は今日「${choice.label}」をしようと決めました。`, kind: "thought" });
                 return next;
               });

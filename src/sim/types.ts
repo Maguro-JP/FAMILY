@@ -93,6 +93,8 @@ export interface Intent {
   day: number;
   action: ActionId;
   label: string;
+  /** Set once the action has begun; the wish then stops pulling. */
+  done?: boolean;
 }
 
 /** Personality traits range from 0 to 1. */
@@ -160,6 +162,8 @@ export interface Member {
   /** Day number on which work / school was last attended. */
   job?: Job;
   attended?: { work?: number; school?: number; shop?: number; friends?: number };
+  /** How often the member has cleaned on that day. */
+  cleaned?: { day: number; times: number };
   /** Latest short line shown in a speech bubble. */
   says?: string;
 }
