@@ -37,13 +37,76 @@ interface Actor {
   zz: Text;
   x: number;
   y: number;
-  path: { x: number; y: number }[];
+  path: Waypoint[];
+  /** 0..1; people fade out through a door and fade back in on the other side. */
+  alpha: number;
+  fadingOut: boolean;
   facing: 1 | -1;
   area: string;
   frames: CharacterFrames;
   member: Member;
   clock: number;
   blinkAt: number;
+}
+
+/**
+ * A point on a walk. `enter`: fade out here (through `door` if given).
+ * `jump`: appear here at once (out of `door` if given) instead of walking.
+ */
+interface Waypoint {
+  x: number;
+  y: number;
+  enter?: boolean;
+  jump?: boolean;
+  door?: string;
+}
+
+interface Door {
+  sprite: Sprite;
+  closed: Texture;
+  open: Texture;
+  /** Where people stand when they use it. */
+  foot: { x: number; y: number };
+  openFor: number;
+}
+
+const HOME_ROOMS = ["bedroom", "kids", "study", "living", "kitchen", "garden"];
+/** Where the door sits along each room's back wall (fraction of the width), chosen to miss the furniture. */
+const DOOR_AT: Record<string, number> = { bedroom: 0.69, kids: 0.68, study: 0.68, living: 0.43, kitchen: 0.25, garden: 0.05 };
+const FADE_SPEED = 5; // alpha per second
+
+function doorTextures(gate: boolean): { closed: Texture; open: Texture } {
+  if (gate) {
+    const draw = (open: boolean) => sprite(10, 12, (px) => {
+      px(0, 0, 1, 12, "#e0d8c6");
+      px(9, 0, 1, 12, "#e0d8c6");
+      if (open) {
+        px(1, 2, 2, 9, "#f4efe4");
+      } else {
+        for (let x = 1; x < 9; x += 2) px(x, 2, 1, 10, "#f4efe4");
+        px(1, 4, 8, 1, "#f4efe4");
+        px(1, 9, 8, 1, "#f4efe4");
+      }
+    }, false);
+    return { closed: tex(draw(false)), open: tex(draw(true)) };
+  }
+  const draw = (open: boolean) => sprite(10, 17, (px) => {
+    px(0, 0, 10, 17, "#7a5236"); // frame
+    if (open) {
+      px(1, 1, 8, 16, "#2a2230"); // dark hallway behind
+      px(1, 12, 8, 5, "#3a3040");
+      px(1, 1, 2, 16, "#b9875a"); // door swung inward
+      px(1, 1, 1, 16, "#d4a372");
+    } else {
+      px(1, 1, 8, 16, "#b9875a");
+      px(2, 2, 6, 6, "#c99566");
+      px(2, 10, 6, 6, "#c99566");
+      px(2, 2, 6, 1, "#d4a372");
+      px(2, 10, 6, 1, "#d4a372");
+      px(7, 9, 1, 1, "#f2c14e"); // knob
+    }
+  });
+  return { closed: tex(draw(false)), open: tex(draw(true)) };
 }
 
 function hash(text: string): number {
@@ -77,13 +140,15 @@ export class FamilyScene {
   private stars: Sprite[] = [];
   private arrow = new Sprite();
   private roadY = 0;
+  private doorLayer = new Container();
+  private doors = new Map<string, Door>();
 
   constructor(private host: HTMLElement, private onSelect: (id: string) => void) {}
 
   async start(): Promise<void> {
     await this.app.init({ resizeTo: this.host, antialias: false, background: "#1f1a17", autoDensity: true, resolution: window.devicePixelRatio || 1 });
     this.host.appendChild(this.app.canvas);
-    this.root.addChild(this.skyLayer, this.background, this.people, this.fx, this.light);
+    this.root.addChild(this.skyLayer, this.background, this.doorLayer, this.people, this.fx, this.light);
     this.app.stage.addChild(this.root, this.ui);
     this.people.sortableChildren = true;
     this.buildSky();
@@ -154,6 +219,7 @@ export class FamilyScene {
     ctx.fillStyle = "#1f1a17";
     ctx.fillRect(0, road.y, VIEW_W, 1);
     ctx.fillRect(0, road.y + road.h - 1, VIEW_W, 1);
+    this.placeDoors(areas);
     const old = this.background.texture;
     this.background.texture = Texture.from(canvas);
     this.background.texture.source.scaleMode = "nearest";
@@ -279,6 +345,65 @@ export class FamilyScene {
     }
   }
 
+  /** One door per home room, on its back wall (a gate for the garden). */
+  private placeDoors(areas: ReturnType<typeof areasFor>): void {
+    for (const d of this.doors.values()) d.sprite.destroy();
+    this.doors.clear();
+    for (const id of HOME_ROOMS) {
+      const a = areas[id as keyof typeof areas];
+      if (!a) continue;
+      const r = toPx(a);
+      const wh = wallHeight(r);
+      const gate = id === "garden";
+      const { closed, open } = doorTextures(gate);
+      const x = Math.round(r.x + Math.max(3, r.w * DOOR_AT[id]));
+      const s = new Sprite(closed);
+      s.anchor.set(0.5, 1);
+      s.position.set(x, r.y + wh - (gate ? 2 : 1));
+      this.doorLayer.addChild(s);
+      this.doors.set(id, { sprite: s, closed, open, foot: { x, y: r.y + wh + 3 }, openFor: 0 });
+    }
+  }
+
+  private openDoor(id: string | undefined): void {
+    const d = id ? this.doors.get(id) : undefined;
+    if (d) d.openFor = 0.7;
+  }
+
+  /**
+   * The walk from one place to another. Inside the home people go out through their room's
+   * door and come in through the other room's door; going out they leave by the door and
+   * walk along the road.
+   */
+  private routeTo(actor: Actor, from: string, to: string, target: { x: number; y: number }): Waypoint[] {
+    const fromDoor = this.doors.get(from);
+    const toDoor = this.doors.get(to);
+    const fromTown = from.length > 0 && isTown(from);
+    const toTown = isTown(to);
+    if (!from || from === to) return [target];
+    if (fromDoor && toDoor) {
+      return [{ ...fromDoor.foot, enter: true, door: from }, { ...toDoor.foot, jump: true, door: to }, target];
+    }
+    if (fromDoor && toTown) {
+      return [
+        { ...fromDoor.foot, enter: true, door: from },
+        { x: fromDoor.foot.x, y: this.roadY, jump: true },
+        { x: target.x, y: this.roadY },
+        target,
+      ];
+    }
+    if (fromTown && toDoor) {
+      return [
+        { x: actor.x, y: this.roadY },
+        { x: toDoor.foot.x, y: this.roadY, enter: true },
+        { ...toDoor.foot, jump: true, door: to },
+        target,
+      ];
+    }
+    if (fromTown !== toTown) return [{ x: actor.x, y: this.roadY }, { x: target.x, y: this.roadY }, target];
+    return [target];
+  }
+
   /* -------------------------- characters -------------------------- */
 
   private targetOf(m: Member, spot: { x: number; area: string }, areas: ReturnType<typeof areasFor>): { x: number; y: number } {
@@ -319,9 +444,9 @@ export class FamilyScene {
       actor.frames = framesFor(m);
       const last = actor.path.length ? actor.path[actor.path.length - 1] : { x: actor.x, y: actor.y };
       if (Math.abs(last.x - target.x) > 0.5 || Math.abs(last.y - target.y) > 0.5) {
-        const leavesHome = (actor.area.length > 0 && isTown(actor.area)) !== isTown(spot.area);
-        // Going out or coming home: walk down to the road, along it, then up to the destination.
-        actor.path = leavesHome ? [{ x: actor.x, y: this.roadY }, { x: target.x, y: this.roadY }, target] : [target];
+        // Already fading through a door: finish that, then go straight to the new spot.
+        actor.path = actor.fadingOut ? [{ ...actor.path[0], jump: true }, target] : this.routeTo(actor, actor.area, spot.area, target);
+        actor.fadingOut = false;
       }
       actor.area = spot.area;
       actor.label.text = m.name;
@@ -366,7 +491,7 @@ export class FamilyScene {
     const zz = new Text({ text: "Zz", style: { fontFamily: "monospace", fontSize: 13, fill: 0xdfe4ff, stroke: { color: 0x1f1a17, width: 2 }, fontWeight: "bold" } });
     zz.visible = false;
     this.ui.addChild(label, zz, bubble);
-    return { id: m.id, body, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, x: at.x, y: at.y, path: [], facing: 1, area: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3 };
+    return { id: m.id, body, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, area: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3 };
   }
 
   /* -------------------------- per-frame -------------------------- */
@@ -387,11 +512,27 @@ export class FamilyScene {
       }
       if (d.s.x > d.region.x + d.region.w) d.s.x = d.region.x;
     }
+    for (const d of this.doors.values()) {
+      d.openFor = Math.max(0, d.openFor - dt);
+      d.sprite.texture = d.openFor > 0 ? d.open : d.closed;
+    }
     for (const a of this.actors.values()) {
       a.clock += dt;
       let moving = false;
       const next = a.path[0];
-      if (next) {
+      if (a.fadingOut) {
+        a.alpha -= dt * FADE_SPEED;
+        if (a.alpha <= 0) {
+          a.alpha = 0;
+          a.fadingOut = false;
+          a.path.shift();
+        }
+      } else if (next?.jump) {
+        a.x = next.x;
+        a.y = next.y;
+        this.openDoor(next.door);
+        a.path.shift();
+      } else if (next) {
         const dx = next.x - a.x;
         const dy = next.y - a.y;
         const dist = Math.hypot(dx, dy);
@@ -399,7 +540,10 @@ export class FamilyScene {
         if (dist <= stepLen) {
           a.x = next.x;
           a.y = next.y;
-          a.path.shift();
+          if (next.enter) {
+            this.openDoor(next.door);
+            a.fadingOut = true;
+          } else a.path.shift();
         } else {
           a.x += (dx / dist) * stepLen;
           a.y += (dy / dist) * stepLen;
@@ -424,21 +568,24 @@ export class FamilyScene {
       a.body.position.set(Math.round(a.x), Math.round(a.y) + busy);
       a.body.zIndex = a.y;
       a.shadow.visible = !asleep;
-      a.sprite.alpha = 1;
+      if (!a.fadingOut && a.alpha < 1) a.alpha = Math.min(1, a.alpha + dt * FADE_SPEED);
+      a.body.alpha = a.alpha;
+      const shown = a.alpha > 0.5;
       const top = a.y - a.sprite.height;
       // Keep the name inside the canvas: near the bottom edge it goes above the head instead.
       const below = (a.y + 1) * S;
       const ly = below + a.label.height + 2 > VIEW_H * S ? (a.y - a.sprite.height - 2) * S - a.label.height : below;
       a.label.position.set(a.x * S, ly);
       a.label.scale.set(Math.min(1, Math.max(0.6, S / 4)));
-      a.label.visible = !asleep || a.id === this.selectedId;
+      a.label.visible = shown && (!asleep || a.id === this.selectedId);
       const bg = (a.label as Text & { bg?: Graphics }).bg!;
       bg.visible = a.label.visible;
       if (bg.visible) {
         const w = a.label.width + 8;
         bg.clear().roundRect(a.x * S - w / 2, ly - 1, w, a.label.height + 2, 4).fill({ color: a.id === this.selectedId ? 0xf08a24 : 0xffffff, alpha: 0.9 });
       }
-      a.zz.visible = asleep;
+      a.zz.visible = asleep && shown;
+      a.bubble.alpha = a.alpha;
       if (asleep) a.zz.position.set((a.x + 4) * S, (top - 6 + Math.sin(a.clock * 2) * 2) * S);
       a.bubble.scale.set(Math.min(1, Math.max(0.6, S / 4)));
       // Clamp the bubble horizontally so it never runs off the canvas.
