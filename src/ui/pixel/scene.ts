@@ -17,7 +17,8 @@ import { lampsIn, paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
 import { GLASS, GLASS_SHINE, LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
-import { mix, overcast, skyColors } from "./sky";
+import { mix, overcast, skyColors, townLight } from "./sky";
+import { WeatherLayer } from "./weather";
 import { aroundFurniture, standAt, type Block, type Floor } from "./floor";
 import { tex } from "./textures";
 
@@ -27,7 +28,6 @@ const LETTERS_PER_SECOND = 7;
 /** Room for the longest room name and its head count, in screen pixels. */
 const ROOM_NAME_W = 92;
 const FADE_SPEED = 5; // alpha per second
-const NIGHT_TINT = 0x5f6aa0;
 const WALK_SPEED = 46; // view pixels per second
 interface Actor {
   id: string;
@@ -106,8 +106,8 @@ export class FamilyScene {
   private bgKey = "";
   private skyKey = "";
   private lightKey = "";
-  private drops: { s: Sprite; vx: number; vy: number; region: Rect }[] = [];
-  private dropKey = "";
+  private weather = new WeatherLayer();
+  private windy: Sprite[] = [];
   private clouds: Sprite[] = [];
   private sun = new Sprite();
   private moon = new Sprite();
@@ -122,7 +122,7 @@ export class FamilyScene {
   async start(): Promise<void> {
     await this.app.init({ resizeTo: this.host, antialias: false, background: "#1f1a17", autoDensity: true, resolution: window.devicePixelRatio || 1 });
     this.host.appendChild(this.app.canvas);
-    this.root.addChild(this.skyLayer, this.town, this.townGlow, this.background, this.doorLayer, this.people, this.fx, this.light);
+    this.root.addChild(this.skyLayer, this.town, this.townGlow, this.background, this.doorLayer, this.people, this.fx, this.weather.view, this.light);
     this.app.stage.addChild(this.root, this.ui);
     this.people.sortableChildren = true;
     this.buildSky();
@@ -153,8 +153,11 @@ export class FamilyScene {
     this.fit();
     this.paintBackground(world);
     this.night = dayPhase(world.minutes) === "night";
-    this.town.tint = this.night ? NIGHT_TINT : 0xffffff;
-    this.townGlow.visible = this.night;
+    const phase = dayPhase(world.minutes);
+    this.town.tint = townLight(phase, world.weather);
+    // Windows light up one after another: some at dusk, all at night.
+    this.townGlow.visible = this.night || phase === "dusk" || world.weather === "台風";
+    this.townGlow.alpha = this.night ? 1 : 0.7;
     this.paintSky(world);
     this.paintLight(world);
     this.syncWeather(world);
@@ -187,7 +190,7 @@ export class FamilyScene {
     // The town: its sky stays transparent so the real sky shows through.
     const town = blank();
     const tctx = town.getContext("2d", { willReadFrequently: true })!;
-    paintBackdrop(tctx, this.skyBottom, world.home.area, season, snow);
+    paintBackdrop(tctx, this.skyBottom, world.home.area, season, world.weather);
     const rooms = blank();
     const ctx = rooms.getContext("2d")!;
     // Painted anew for every home and sky, so the old pictures go as well.
@@ -196,18 +199,19 @@ export class FamilyScene {
     for (const t of old) t.destroy(true);
     this.furniture = [];
     this.animated = [];
+    this.windy = [];
     this.floors.clear();
     for (const [id, a] of Object.entries(areas)) {
       const r = toPx(a!);
       if (isTown(id)) {
-        paintTown(tctx, id as never, r, world.home.area, season, snow);
+        paintTown(tctx, id as never, r, world.home.area, season, world.weather);
         continue;
       }
       paintRoom(ctx, id as never, r, season, snow, world.home.area, outside);
       const top = r.y + wallHeight(r);
       const blocks: Block[] = [];
       this.floors.set(id, { area: { x: r.x + 9, y: top + 11, w: r.w - 18, h: r.y + r.h - 5 - (top + 11) }, blocks });
-      for (const f of furnitureIn(id as never, r, season, snow)) {
+      for (const f of furnitureIn(id as never, r, season, world.weather)) {
         const s = new Sprite(tex(f.img));
         s.anchor.set(0.5, 1);
         s.position.set(f.x, f.base + 1);
@@ -226,18 +230,36 @@ export class FamilyScene {
           const half = f.img.width / 2 + 4;
           blocks.push({ left: f.x - half, right: f.x + half, top: f.base - Math.min(9, f.img.height * 0.6), bottom: f.base + 2 });
         }
+        if (f.id === "windy") this.windy.push(s);
         if (f.id === "tv") this.animated.push({ sprite: s, use: "tv", frames: { off: tex(f.img), on: [tex(tvFrame(0)), tex(tvFrame(1))] } });
         if (f.id === "stove") this.animated.push({ sprite: s, use: "cook", frames: { off: tex(f.img), on: [tex(stoveFrame(0)), tex(stoveFrame(1))] } });
       }
     }
     paintLamps(tctx, road.y);
 
-    ctx.fillStyle = "#45464b";
+    ctx.fillStyle = snow ? "#c3ccd4" : "#45464b";
     ctx.fillRect(0, road.y, VIEW_W, road.h);
-    ctx.fillStyle = "#38393e";
+    ctx.fillStyle = snow ? "#dfe7ed" : "#38393e";
     for (let i = 0; i < 60; i++) ctx.fillRect((i * 71) % VIEW_W, road.y + 1 + ((i * 3) % (road.h - 2)), 2, 1);
-    ctx.fillStyle = snow ? "#e9eef2" : "#f4efe4";
-    for (let x = 4; x < VIEW_W; x += 16) ctx.fillRect(x, Math.round(this.roadY), 8, 1);
+    if (snow) {
+      // Two wheel tracks through the snow.
+      ctx.fillStyle = "#7d858c";
+      for (const dy of [-2, 3]) ctx.fillRect(0, Math.round(this.roadY) + dy, VIEW_W, 2);
+    } else {
+      ctx.fillStyle = "#f4efe4";
+      for (let x = 4; x < VIEW_W; x += 16) ctx.fillRect(x, Math.round(this.roadY), 8, 1);
+    }
+    if (["雨", "台風"].includes(world.weather)) {
+      // Puddles that hold the colour of the sky.
+      const [, , , low] = skyColors(outside.phase, world.weather);
+      for (let i = 0; i < 9; i++) {
+        const [x, y, w] = [(i * 91 + 20) % (VIEW_W - 24), road.y + 2 + ((i * 3) % (road.h - 5)), 9 + ((i * 5) % 9)];
+        ctx.fillStyle = mix(low, "#45464b", 0.3);
+        ctx.fillRect(x, y, w, 2);
+        ctx.fillStyle = mix(low, "#ffffff", 0.25);
+        ctx.fillRect(x + 2, y, w - 5, 1);
+      }
+    }
     ctx.fillStyle = INK;
     ctx.fillRect(0, road.y + road.h - 1, VIEW_W, 1);
     this.placeDoors(areas);
@@ -287,9 +309,11 @@ export class FamilyScene {
     this.sun.visible = phase !== "night" && !overcast(world.weather);
     // A low arc: near the horizon in the morning and evening, high at noon.
     this.sun.position.set(sunX, Math.round(44 - Math.sin((sunX / VIEW_W) * Math.PI) * 38));
-    this.moon.visible = phase === "night";
+    const clear = phase === "night" && !overcast(world.weather);
+    this.moon.visible = clear;
     this.moon.position.set(VIEW_W * 0.7, 9);
-    for (const s of this.stars) s.visible = phase === "night";
+    for (const s of this.stars) s.visible = clear;
+    this.sun.scale.set(world.weather === "猛暑" ? 1.6 : 1);
     const key = `${phase}|${world.weather}|${hour}`;
     if (key === this.skyKey) return;
     this.skyKey = key;
@@ -304,7 +328,8 @@ export class FamilyScene {
       const k = Math.min(colors.length - 2, Math.floor(t));
       g.rect(0, Math.round(band * i), VIEW_W, Math.ceil(band) + 1).fill(mix(colors[k], colors[k + 1], t - k));
     }
-    for (const c of this.clouds) c.tint = ["雨", "台風"].includes(world.weather) ? 0x9aa3ad : phase === "night" ? 0x50587a : 0xffffff;
+    const cloud = { dawn: "#ffe3d6", day: "#ffffff", dusk: "#f0a08a", night: "#50587a" }[phase];
+    for (const c of this.clouds) c.tint = world.weather === "台風" ? "#4e5865" : world.weather === "雨" && phase !== "night" ? "#9aa3ad" : cloud;
   }
 
   private paintLight(world: World): void {
@@ -324,31 +349,9 @@ export class FamilyScene {
   }
 
   private syncWeather(world: World): void {
-    const kind = world.weather === "雪" ? "snow" : ["雨", "台風"].includes(world.weather) ? "rain" : "none";
-    const key = `${kind}|${world.weather}|${this.bgKey}`;
-    if (key === this.dropKey) return;
-    this.dropKey = key;
-    for (const d of this.drops) d.s.destroy();
-    this.drops = [];
-    if (kind === "none") return;
-    const areas = areasFor(world);
     const street = toPx({ x: 0, y: TOWN_BAND.y, w: 100, h: TOWN_BAND.h + ROAD_BAND.h });
-    const regions: Rect[] = [{ x: 0, y: 0, w: VIEW_W, h: street.y + street.h }];
-    if (areas.garden) regions.push(toPx(areas.garden));
-    const t = tex(
-      kind === "snow"
-        ? sprite(2, 2, (px) => px(0, 0, 2, 2, "#ffffff"), false)
-        : sprite(1, 4, (px) => px(0, 0, 1, 4, "#a9c8e6"), false),
-    );
-    const storm = world.weather === "台風";
-    for (let i = 0; i < (storm ? 160 : 110); i++) {
-      const region = regions[i % 5 === 4 ? regions.length - 1 : 0];
-      const s = new Sprite(t);
-      s.position.set(region.x + Math.random() * region.w, region.y + Math.random() * region.h);
-      s.alpha = kind === "snow" ? 0.95 : 0.7;
-      this.fx.addChild(s);
-      this.drops.push({ s, region, vx: kind === "snow" ? 4 : storm ? 40 : 8, vy: kind === "snow" ? 14 : 150 });
-    }
+    const garden = areasFor(world).garden;
+    this.weather.sync(world.weather, { x: 0, y: 0, w: VIEW_W, h: street.y + street.h }, toPx({ x: 0, ...ROAD_BAND, w: 100 }), garden ? toPx(garden) : null);
   }
 
   /** One door per home room, on its back wall (a gate for the garden). */
@@ -523,15 +526,10 @@ export class FamilyScene {
       c.x += dt * (["台風"].includes(this.world.weather) ? 30 : 3);
       if (c.x > VIEW_W) c.x = -24;
     }
-    for (const d of this.drops) {
-      d.s.x += d.vx * dt;
-      d.s.y += d.vy * dt;
-      if (d.s.y > d.region.y + d.region.h) {
-        d.s.y = d.region.y;
-        d.s.x = d.region.x + Math.random() * d.region.w;
-      }
-      if (d.s.x > d.region.x + d.region.w) d.s.x = d.region.x;
-    }
+    this.weather.step(dt);
+    // Trees and the washing line lean with the wind, in steps.
+    const wind = this.world.weather === "台風" ? 0.16 : 0;
+    this.windy.forEach((s, i) => (s.skew.x = wind ? -wind + Math.round(Math.sin(this.clock * 7 + i * 2)) * 0.07 : 0));
     for (const d of this.doors.values()) {
       d.openFor = Math.max(0, d.openFor - dt);
       d.sprite.texture = d.openFor > 0 ? d.open : d.closed;

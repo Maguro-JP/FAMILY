@@ -2,7 +2,7 @@
  * Furniture sprites, where they stand in each room, and the spots where people use them.
  * Furniture is separate from the painted room so people can pass in front of and behind it.
  */
-import type { ActionId, RoomId } from "../../sim/types";
+import type { ActionId, RoomId, World } from "../../sim/types";
 import { sprite, tone } from "./art";
 import { wallHeight, type Rect } from "./scenery";
 
@@ -281,11 +281,13 @@ const armchair = () =>
     px(1, 15, 2, 2, woodDark);
     px(17, 15, 2, 2, woodDark);
   });
-const laundry = () =>
+/** The washing line; the washing is taken in when it rains or snows. */
+const laundry = (dry: boolean) =>
   sprite(34, 20, (px) => {
     px(0, 0, 1, 20, "#8a949c");
     px(33, 0, 1, 20, "#8a949c");
     px(0, 1, 34, 1, "#8a949c");
+    if (!dry) return;
     px(4, 2, 7, 8, "#ffffff");
     px(4, 9, 7, 1, "#d3dbe2");
     px(14, 2, 6, 6, "#e8452c");
@@ -348,14 +350,15 @@ const flowerBed = (season: string) =>
 
 export interface Furniture {
   /** Set for furniture the scene animates. */
-  id?: "tv" | "stove";
+  id?: "tv" | "stove" | "windy";
   img: HTMLCanvasElement;
   x: number; // centre
   base: number; // floor contact; also the depth
   flat?: boolean; // rugs: always under people
 }
 
-export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: string, snow: boolean): Furniture[] {
+export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: string, weather: World["weather"]): Furniture[] {
+  const snow = weather === "雪";
   const floor = r.y + wallHeight(r);
   const at = (img: HTMLCanvasElement, frac: number, depth: number, more: Partial<Furniture> = {}): Furniture => ({
     img,
@@ -413,9 +416,9 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
       ];
     case "garden":
       return [
-        at(tree(false, season, snow), 0.2, 6),
-        at(laundry(), 0.52, 8),
-        at(tree(true, season, snow), 0.87, 10),
+        at(tree(false, season, snow), 0.2, 6, { id: "windy" }),
+        at(laundry(!["雨", "雪", "台風"].includes(weather)), 0.52, 8, { id: "windy" }),
+        at(tree(true, season, snow), 0.87, 10, { id: "windy" }),
         at(flowerBed(season), 0.3, 32),
       ];
   }
