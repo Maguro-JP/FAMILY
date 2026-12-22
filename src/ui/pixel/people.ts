@@ -434,7 +434,8 @@ function sideBody(g: Ctx, c: Colors, b: Build, pose: Pose, bodyTop: number, legT
  * repainted in that person's colours, so the pictures multiply into as many people as the world needs.
  * `name.mask.png` marks the hair in red and the clothes in green; cast.json holds their colours as drawn.
  */
-type Stage = "baby" | "child" | "teen" | "adult" | "senior";
+type Stage = "baby" | "child" | "teen" | "adult" | "senior" | Companion;
+type Companion = "dog" | "cat" | "dog-asleep" | "cat-asleep" | "robot";
 interface CastInfo {
   stage: Stage;
   sex: "male" | "female";
@@ -616,6 +617,34 @@ export function sleepingPicture(m: Person, hair: string, len: number, breath: 0 
       g.fill();
     }
   });
+}
+
+/** Hair dyes that no animal grows, and the coat to use instead. */
+const COATS: Record<string, string> = { "#8e3b46": "#b06a3c", "#2f4858": "#7b828a" };
+
+/** The robot, a dog or a cat from the illustrations, facing right; fur and collar in this one's colours. Null until they are loaded. */
+export function companionFrames(kind: "robot" | "dog" | "cat", fur: string, collar: string): CharacterFrames | null {
+  const find = (stage: Companion) => bases.find((b) => b.info.stage === stage);
+  const [base, curled] = [find(kind), kind === "robot" ? undefined : find(`${kind}-asleep`)];
+  if (!base || (kind !== "robot" && !curled)) return null;
+  const coat = COATS[fur] ?? fur;
+  const img = repainted(base, coat, collar);
+  const tall = kind === "robot" ? 25 : 16;
+  const at = (bob: number, tilt: number) => pictured(img, tall, bob, tilt);
+  const still = at(0, 0);
+  const walk = [at(0, 0.05), at(-1, 0), at(0, -0.05), at(-1, 0)];
+  const asleep = curled ? repainted(curled, coat, collar) : img;
+  return {
+    front: [still, still],
+    talk: [at(-0.6, 0), still, at(0.6, 0)],
+    walk,
+    walkDown: walk,
+    walkUp: walk,
+    hold: [still, still],
+    back: [still],
+    sit: [still, still],
+    sleep: curled ? [pictured(asleep, 10, 0, 0), pictured(asleep, 10.4, 0, 0)] : [still, still],
+  };
 }
 
 /** Every pose of one person except sleeping. `hair` is the colour after greying. */
