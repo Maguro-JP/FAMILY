@@ -84,4 +84,3 @@ export function layout(world: World): Map<string, { x: number; y: number; area: 
   }
   return out;
 }
-
