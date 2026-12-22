@@ -1,3 +1,4 @@
+import { diaryEntry, fallbackDiary } from "./diary";
 import { onHour, type DecisionRequest, type PlanRequest, type ThoughtRequest } from "./events";
 import { roomIn, settleSeason } from "./economy";
 import { isBaby, isChild, isElder, isHuman, isPet, isWorker } from "./family";
@@ -86,7 +87,7 @@ export function tick(world: World, rng: Rng, step = 5): { world: World; events: 
 export const MAX_CATCH_UP_MINUTES = 14 * 24 * 60 * 60;
 
 /**
- * Fast-forwards `minutes` without the language model (talk and diary events are dropped).
+ * Fast-forwards `minutes` without the language model (thoughts and diaries take ready-made words; talk is dropped).
  * Returns the important happenings (births, marriages, deaths, new years) for a digest.
  * Steps are 10 minutes so two weeks away finish in a few seconds.
  */
@@ -98,8 +99,13 @@ export function advance(world: World, rng: Rng, minutes: number, step = 10): { w
     const last = next.log[next.log.length - 1];
     const events: WorldEvent[] = [];
     tickInPlace(next, rng, Math.min(step, total - done), events);
-    // Without the model, thoughts take their ready-made words.
-    for (const e of events) if (e.type === "thought") applyThought(next, e.memberId, e.fallback);
+    for (const e of events) {
+      if (e.type === "thought") applyThought(next, e.memberId, e.fallback);
+      if (e.type === "diary") {
+        const writer = next.members.find((m) => m.id === e.memberId);
+        if (writer) pushLog(next, diaryEntry(next, writer, fallbackDiary(next, writer)));
+      }
+    }
     const from = last ? next.log.lastIndexOf(last) + 1 : 0;
     for (const entry of next.log.slice(from)) {
       const important = entry.kind === "system" || (entry.kind === "event" && !entry.text.startsWith("今日の天気") && !entry.text.includes("学校で「"));

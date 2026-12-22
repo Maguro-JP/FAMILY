@@ -12,6 +12,7 @@ import { ACTIONS, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, push
 import { Portrait } from "./pixel/Portrait";
 import { momentIcon } from "./pixel/moments";
 import { countMoments, digestByYear } from "../sim/digest";
+import { diaryEntry } from "../sim/diary";
 import { clockStep } from "./clock";
 import { LINKED, linkWarning, nextLink } from "./link";
 import { archiveWorld, downloadWorld, loadPreviousWorld, loadSavedWorld, loadWorld, saveWorld, swapWithPrevious } from "./storage";
@@ -188,7 +189,7 @@ function Host({ initial }: { initial: World }) {
           const writer = current.members.find((m) => m.id === event.memberId);
           if (!writer) continue;
           writeDiary(generate, current, writer).then((text) =>
-            setWorld((w) => withLog(w, { at: w.minutes, memberId: writer.id, text: `【${writer.name}の日記】${text}`, kind: "diary" })),
+            setWorld((w) => withLog(w, diaryEntry(w, writer, text))),
           );
         }
       }

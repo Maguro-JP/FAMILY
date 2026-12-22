@@ -1,4 +1,5 @@
 import { asksNotTo, GOD_EVENTS, godReplyFallback, readOrder, whenFrom, type GodPlan } from "./god";
+import { fallbackDiary } from "./diary";
 import { isPet } from "./family";
 import { pick, type Rng } from "./random";
 import { ROOM_LABEL, type Choice, type Member, type World } from "./types";
@@ -158,13 +159,6 @@ export function fallbackLine(rng: Rng, speaker: Member, listener: Member, world?
   else if (listener.age < 3 && listener.role !== "ロボット") pool = TO_BABY;
   else pool = world ? lineCandidates(rng, world, speaker, listener) : byTime(12);
   return pick(rng, pool).replaceAll("{to}", to);
-}
-
-export function fallbackDiary(world: World, writer: Member): string {
-  const dayStart = Math.floor(world.minutes / 1440) * 1440;
-  const event = world.log.filter((e) => e.at >= dayStart && e.kind === "event" && !e.text.startsWith("今日の天気")).pop();
-  const feeling = writer.feelings.sorrow >= 50 ? "少し寂しい一日だった。" : writer.feelings.joy >= 60 ? "いい一日だった。" : "おだやかな一日だった。";
-  return `今日は${world.weather}。${event ? event.text : `${world.familyName}家はいつもどおりだった。`}${feeling}`;
 }
 
 /** Small models sometimes loop ("お母さん、お母さん。") or answer almost nothing. */
