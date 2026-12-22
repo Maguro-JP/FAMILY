@@ -2,7 +2,7 @@
 import { Container, Sprite, type Texture } from "pixi.js";
 import type { Look, World } from "../../sim/types";
 import { dayPhase } from "../layout";
-import { sprite } from "./art";
+import { heightOf, sprite } from "./art";
 import { framesFor, type CharacterFrames, type Person } from "./characters";
 import { VIEW_W } from "./scenery";
 import { overcast, townLight } from "./sky";
@@ -150,7 +150,7 @@ export class TownLife {
       const s = new Sprite(tex(umbrellaOf(Math.floor(Math.random() * UMBRELLAS.length))));
       s.anchor.set(0.5, 1);
       s.scale.x = right ? 1 : -1;
-      s.position.set(0, -frames.walk[0].height + 13);
+      s.position.set(0, -heightOf(frames.walk[0]) + 13);
       body.addChild(s);
     }
     this.street.addChild(body);

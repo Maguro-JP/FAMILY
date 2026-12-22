@@ -1,18 +1,19 @@
 /**
- * People, placed pixel by pixel: one head with five hair styles seen from the front, the side and behind,
- * on a small body that grows with age. The outline takes the colour of what it surrounds.
+ * People, drawn as smooth shapes at several times the resolution of the rooms: a round head with
+ * five hair styles seen from the front, the side and behind, on a small body that grows with age.
+ * Arms and legs are separate limbs that swing from the shoulder and the hip.
  */
-import { addOutline, tone, type Paint } from "./art";
+import { fineCanvas, tone } from "./art";
 import type { CharacterFrames, Person } from "./characters";
 
 const W = 16;
 /** Empty rows above the head, so buns, spikes and the walking bob are never cut off. */
 const HEADROOM = 4;
 const HEAD_H = 12;
-const HEAD_X = 2;
 /** Stride of the four walking frames: one leg ahead, together, the other ahead, together. */
 const STEPS = [1, 0, -1, 0] as const;
 
+type Ctx = CanvasRenderingContext2D;
 type Mood = "smile" | "flat" | "sad";
 type View = "front" | "side" | "back";
 type Hair = Person["look"]["hairStyle"] | "baby";
@@ -45,180 +46,12 @@ function buildFor(m: Person): Build {
   return { torso: 6, legs: 4, arm, stoop: 1, baby: false };
 }
 
-/* ------------------------------ pixel maps ------------------------------ */
-
-/** The head without hair, 12 wide. The last row is the neck. */
-const HEAD = [
-  "...######...",
-  "..########..",
-  ".##########.",
-  "############",
-  "############",
-  "############",
-  "############",
-  "############",
-  ".##########.",
-  ".##########.",
-  "..########..",
-  "....####....",
-];
-
-/*
- * Hair, 14 wide: one column on each side of the head, starting three rows above it.
- * H hair, L its shine, h its shade, s skin in shade (an ear), . nothing.
- */
-const NONE = ["..............", ".............."];
-const CROWN = ["....HHHHHH....", "...HHLLHHHH...", "..HHLLHHHHHH.."];
-const SPIKES = ["....H...H.....", "...HH.HHH.HH..", "..HHHHHHHHHH.."];
-const KNOT = [".....HHHH.....", "....HHLLHH....", "....HHHHHH...."];
-const TUFT = [...NONE, "......HH......", ".....HHHH.....", "....H.HH.H...."];
-
-export const HAIR_FRONT: Record<Hair, string[]> = {
-  short: [...NONE, "....HHHHHH....", "...HLLHHHHH...", "..HLLHHHHHHH..", ".HHLHHHHHHHHh.", ".HHHHHHHHHHHh.", ".HHHHHhHHHHHh.", ".HHh......hHh.", ".Hh........hh.", ".h..........h."],
-  spiky: [...SPIKES, "..HHLHHLHHHHh.", ".HHLHHLHHHHHh.", ".HHHHHHHHHHHh.", ".HHHHHHHHHHHh.", ".HH.HHH.HHH.h.", ".Hh..H...H..h.", ".h..........h."],
-  long: [
-    ...NONE,
-    "....HHHHHH....",
-    "...HHHLLHHH...",
-    "..HHHLLLHHHH..",
-    ".HHHHHHHHHHHh.",
-    "HHHHHHHHHHHHhh",
-    "HHHHHh..hHHHhh",
-    "HHHh......hHhh",
-    "HHh........hhh",
-    "HHh........hhh",
-    "HH..........hh",
-    "HH..........hh",
-    "HH..........hh",
-    "Hh..........hh",
-    "Hh..........hh",
-    "hh..........hh",
-  ],
-  bob: [
-    ...NONE,
-    "....HHHHHH....",
-    "...HHLLLHHH...",
-    "..HHLLHHHHHH..",
-    ".HHHHHHHHHHHh.",
-    "HHHHHHHHHHHHhh",
-    "HHHHHHHHHHHHhh",
-    "HHH........hhh",
-    "HH..........hh",
-    "HH..........hh",
-    "HH..........hh",
-    "HH..........hh",
-    "Hh..........hh",
-    ".h..........h.",
-  ],
-  bun: [...KNOT, "...HHHLLHHH...", "..HHHLHHHHHH..", ".HHHHHHHHHHHh.", ".HHHHHHHHHHHh.", ".HHHh....hHHh.", ".Hh........hh.", ".h..........h."],
-  baby: TUFT,
-};
-
-const BACK_OF_HEAD = [
-  "...HHHHHHHH...",
-  "..HHLLHHHHHH..",
-  ".HHLLHHHHHHHh.",
-  ".HHLHHHHHHHHh.",
-  ".HHHHHHHHHHHh.",
-  ".HHHHHHHHHHHh.",
-  ".HHHHHHHHHHHh.",
-  ".HHHHHHHHHHhh.",
-  "..hHHHHHHHhh..",
-  "...hHHHHHhh...",
-];
-const BACK_OF_BOB = [
-  "...HHHHHHHH...",
-  "..HHLLHHHHHH..",
-  ".HHLLHHHHHHHh.",
-  "HHHLHHHHHHHHhh",
-  "HHHHHHHHHHHHhh",
-  "HHHHHHHHHHHHhh",
-  "HHHHHHHHHHHHhh",
-  "HHHHHHHHHHHHhh",
-  "HHHHHHHHHHHHhh",
-  "HHHHHHHHHHHHhh",
-];
-const FALL = "HHHHHHHHHHHHhh";
-const ENDS = ["hHHHHHHHHHHhhh", ".hhhhhhhhhhhh."];
-
-export const HAIR_BACK: Record<Hair, string[]> = {
-  short: [...NONE, "....HHHHHH....", ...BACK_OF_HEAD],
-  spiky: [...SPIKES, ...BACK_OF_HEAD],
-  long: [...NONE, "....HHHHHH....", ...BACK_OF_BOB, FALL, FALL, FALL, FALL, ...ENDS],
-  bob: [...NONE, "....HHHHHH....", ...BACK_OF_BOB, ...ENDS],
-  bun: [...KNOT, ...BACK_OF_HEAD],
-  baby: TUFT,
-};
-
-/** Facing right. */
-export const HAIR_SIDE: Record<Hair, string[]> = {
-  short: [...NONE, ...CROWN, ".hHHHHHHHHHHH.", ".hHHHHHHHHHHH.", ".hHHHHHHHHHH..", ".hHHHHHHH.H...", ".hHHHHH.......", ".hHHHHs.......", "..hHHH........", "...hH........."],
-  spiky: [
-    "...H...H.H....",
-    "..HHH.HHHHH...",
-    "..HHHHHHHHHH..",
-    "..HHLHHLHHHHH.",
-    ".hHLHHLHHHHHH.",
-    ".hHHHHHHHHHHH.",
-    ".hHHHHHHHHHHH.",
-    ".hHHHHHHHH.HH.",
-    ".hHHHHHH..H...",
-    ".hHHHHH.......",
-    ".hHHHHs.......",
-    "..hHHH........",
-    "...hH.........",
-  ],
-  long: [
-    ...NONE,
-    ...CROWN,
-    ".hHHHHHHHHHHH.",
-    "hhHHHHHHHHHHH.",
-    "hhHHHHHHHHH...",
-    "hhHHHHHHH.....",
-    "hhHHHHHH......",
-    "hhHHHHH.......",
-    "hhHHHHH.......",
-    "hhHHHH........",
-    "hhHHHH........",
-    "hhHHH.........",
-    "hhHHH.........",
-    "hhHHH.........",
-    ".hHH..........",
-  ],
-  bob: [...NONE, ...CROWN, ".hHHHHHHHHHHH.", "hhHHHHHHHHHHH.", "hhHHHHHHHHHH..", "hhHHHHHHHH.H..", "hhHHHHHH......", "hhHHHHHH......", "hhHHHHH.......", "hhHHHHH.......", ".hHHHH........"],
-  bun: [
-    ".HHH..........",
-    "HHLHH.........",
-    "HHHHHHHHHH....",
-    ".hHHHLLHHHH...",
-    "..HHLLHHHHHH..",
-    ".hHHHHHHHHHHH.",
-    ".hHHHHHHHHHH..",
-    ".hHHHHHHH.....",
-    ".hHHHHHH......",
-    ".hHHHH........",
-    ".hHHHs........",
-    "..hHH.........",
-  ],
-  baby: TUFT,
-};
-
-function stamp(px: Paint, rows: readonly string[], x0: number, y0: number, colors: Record<string, string>): void {
-  rows.forEach((row, r) => {
-    for (let c = 0; c < row.length; c++) {
-      const color = colors[row[c]];
-      if (color) px(x0 + c, y0 + r, 1, 1, color);
-    }
-  });
-}
-
-/* ------------------------------ painting ------------------------------ */
+/* ------------------------------ shapes ------------------------------ */
 
 const EYE = "#2b1d16";
-const RIM = "#8a8480";
 const SHOE = "#4a372d";
-const SOLE = "#2a1f1a";
 const TROUSERS = ["#3b4a6b", "#5a4636", "#4a4a52", "#7a6a4a"];
+const TAU = Math.PI * 2;
 
 function hash(text: string): number {
   let h = 7;
@@ -226,18 +59,36 @@ function hash(text: string): number {
   return h;
 }
 
-/** A canvas one pixel larger on every side than what is painted, for the outline. */
-function canvasOf(h: number, draw: (px: Paint) => void): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = W + 2;
-  canvas.height = h + 2;
-  const ctx = canvas.getContext("2d")!;
-  draw((x, y, w, hh, color) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(Math.round(x) + 1, Math.round(y) + 1, Math.round(w), Math.round(hh));
-  });
-  addOutline(ctx, canvas.width, canvas.height);
-  return canvas;
+/** Fills a path and draws a thin edge in a darker shade of the same colour. */
+function shape(g: Ctx, fill: string, path: () => void, edge = tone(fill, 0.48)): void {
+  g.beginPath();
+  path();
+  g.fillStyle = fill;
+  g.fill();
+  g.strokeStyle = edge;
+  g.lineWidth = 0.42;
+  g.lineJoin = "round";
+  g.stroke();
+}
+const box = (g: Ctx, fill: string, x: number, y: number, w: number, h: number, r: number) => shape(g, fill, () => g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)));
+const oval = (g: Ctx, fill: string, x: number, y: number, rx: number, ry = rx) => shape(g, fill, () => g.ellipse(x, y, rx, ry, 0, 0, TAU));
+function stroke(g: Ctx, color: string, width: number, path: () => void): void {
+  g.beginPath();
+  path();
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.lineCap = "round";
+  g.stroke();
+}
+
+/** An arm or a leg hanging from (x, y); a positive angle swings it toward the left. `end` paints the hand or the shoe. */
+function limb(g: Ctx, fill: string, x: number, y: number, len: number, w: number, angle: number, end: (g: Ctx, len: number) => void): void {
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  box(g, fill, -w / 2, 0, w, len, w / 2);
+  end(g, len);
+  g.restore();
 }
 
 interface Colors {
@@ -280,188 +131,297 @@ function colorsFor(m: Person, hair: string, b: Build): Colors {
 function person(m: Person, hair: string, view: View, pose: Pose, b: Build): HTMLCanvasElement {
   const h = HEADROOM + HEAD_H + b.torso + b.legs + 2;
   const c = colorsFor(m, hair, b);
-  return canvasOf(h, (px) => {
+  return fineCanvas(W + 2, h + 2, (g) => {
+    g.translate(1, 1);
     const top = HEADROOM + pose.bob + b.stoop;
     const bodyTop = HEADROOM + pose.bob + HEAD_H - 1;
     const legTop = HEADROOM + HEAD_H - 1 + b.torso;
-    const x0 = HEAD_X + (view === "side" ? b.stoop : 0);
-    if (view === "side") sideBody(px, c, b, pose, bodyTop, legTop);
-    else frontBody(px, c, b, pose, bodyTop, legTop, view === "back");
-    // The head: skin, then the face, then the hair over both.
-    HEAD.forEach((row, r) => {
-      const first = row.indexOf("#");
-      const last = row.lastIndexOf("#");
-      px(x0 + first, top + r, last - first + 1, 1, r === HEAD_H - 1 ? tone(c.skin, 0.22) : c.skin);
-      if (view === "front" && r >= 3 && r < HEAD_H - 1) px(x0 + last, top + r, 1, 1, c.skinDark);
-    });
-    if (view === "front") face(px, m, pose, x0, top);
-    if (view === "side") profile(px, m, pose, x0, top);
+    const cx = 8 + (view === "side" ? b.stoop : 0);
     const style: Hair = b.baby ? "baby" : m.look.hairStyle;
-    const map = view === "front" ? HAIR_FRONT : view === "side" ? HAIR_SIDE : HAIR_BACK;
-    stamp(px, map[style], x0 - 1, top - 3, { H: c.hair, L: tone(c.hair, -0.32), h: tone(c.hair, 0.3), s: c.skinDark });
+    if (view === "side") sideBody(g, c, b, pose, bodyTop, legTop);
+    else frontBody(g, c, b, pose, bodyTop, legTop, view === "back");
+    if (view === "front") frontHead(g, m, c, pose, style, cx, top);
+    else if (view === "side") sideHead(g, m, c, pose, style, cx, top);
+    else backHead(g, c, style, cx, top);
   });
 }
 
-function face(px: Paint, m: Person, pose: Pose, x0: number, top: number): void {
-  const dx = pose.turn ? 1 : 0;
-  for (const col of [3, 8]) {
-    if (pose.blink) px(x0 + col + dx, top + 7, 1, 1, EYE);
-    else px(x0 + col + dx, top + 6, 1, 2, EYE);
-  }
-  if (m.age >= 65) {
-    // glasses
-    for (const col of [2, 4, 7, 9]) px(x0 + col + dx, top + 6, 1, 2, RIM);
-    px(x0 + 5 + dx, top + 6, 2, 1, RIM);
-  }
-  if (pose.mouth === "smile" && (m.age < 14 || m.sex === "female")) {
-    px(x0 + 2, top + 8, 1, 1, "#ee9d8e");
-    px(x0 + 9, top + 8, 1, 1, "#ee9d8e");
-  }
-  const lip = tone(m.look.skin, 0.38);
-  const mx = x0 + 5 + dx;
-  if (pose.mouth === "open") px(mx, top + 9, 2, 2, "#7a2a22");
-  else {
-    px(mx, top + 9, 2, 1, lip);
-    if (pose.mouth === "smile") {
-      px(mx - 1, top + 8, 1, 1, lip);
-      px(mx + 2, top + 8, 1, 1, lip);
+/* ------------------------------ heads ------------------------------ */
+
+const SPIKES = [-3.6, -1.9, -0.4, -2.6, 2.6, -1.7];
+function spikes(g: Ctx, c: Colors, cx: number, t: number): void {
+  shape(g, c.hair, () => {
+    g.moveTo(cx - 5.6, t + 3);
+    for (let i = 0; i < SPIKES.length; i += 2) {
+      g.lineTo(cx + SPIKES[i], t + SPIKES[i + 1]);
+      g.lineTo(cx + SPIKES[i] + 1.5, t + 1.2);
     }
-    if (pose.mouth === "sad") {
-      px(mx - 1, top + 10, 1, 1, lip);
-      px(mx + 2, top + 10, 1, 1, lip);
-    }
-  }
-  if (m.feelings.sorrow >= 60) {
-    px(x0 + 3 + dx, top + 8, 1, 2, "#7fb2f0");
-    px(x0 + 8 + dx, top + 8, 1, 1, "#7fb2f0");
-  }
-  if (m.sickDays > 0) {
-    px(x0 + 3, top + 8, 6, 3, "#f6f6f4");
-    px(x0 + 3, top + 10, 6, 1, "#d9dcdf");
-    px(x0 + 1, top + 8, 2, 1, "#d9dcdf");
-    px(x0 + 9, top + 8, 2, 1, "#d9dcdf");
-  }
+    g.lineTo(cx + 5.6, t + 3);
+  });
+}
+function shine(g: Ctx, c: Colors, cx: number, t: number): void {
+  stroke(g, tone(c.hair, -0.3), 0.6, () => g.arc(cx - 0.6, t + 4.6, 4.2, Math.PI * 1.2, Math.PI * 1.55));
 }
 
-function profile(px: Paint, m: Person, pose: Pose, x0: number, top: number): void {
-  px(x0 + 12, top + 7, 1, 1, m.look.skin); // nose
-  px(x0 + 9, top + 6, 1, 2, EYE);
-  if (m.age >= 65) for (const col of [6, 7, 8, 10]) px(x0 + col, top + 6, 1, 1, RIM);
-  px(x0 + 9, top + 9, pose.mouth === "smile" ? 2 : 1, 1, tone(m.look.skin, 0.38));
-  if (m.feelings.sorrow >= 60) px(x0 + 9, top + 8, 1, 2, "#7fb2f0");
-  if (m.sickDays > 0) {
-    px(x0 + 7, top + 8, 5, 3, "#f6f6f4");
-    px(x0 + 4, top + 8, 3, 1, "#d9dcdf");
-  }
-}
-
-/** What is worn over the plain colour. The same person always dresses the same way. */
-function clothes(px: Paint, c: Colors, x: number, top: number, w: number, h: number, from: View): void {
-  if (c.kind === 0) for (let y = 2; y < h - 1; y += 2) px(x, top + y, w, 1, c.clothLight);
-  else if (c.kind === 1) {
-    if (from === "front") px(x + w / 2 - 1, top + 1, 2, h - 1, "#f4efe4");
-    if (from === "side") px(x + w - 1, top + 1, 1, h - 1, "#f4efe4");
-  } else if (c.kind === 2) px(x, top + Math.floor(h / 2), w, 1, c.trim);
-  else if (from === "front") px(x + w / 2 - 1, top + 1, 2, 1, c.trim);
-  if (h >= 6 && !c.skirt) px(x, top + h - 1, w, 1, tone(c.cloth, 0.4)); // belt
-}
-
-/** Seen from the front or from behind: the body is the same, only the hands in front differ. */
-function frontBody(px: Paint, c: Colors, b: Build, pose: Pose, bodyTop: number, legTop: number, back: boolean): void {
-  const th = legTop - bodyTop;
-  if (b.baby) {
-    px(4, bodyTop, 8, th + 1, c.cloth);
-    px(11, bodyTop, 1, th + 1, c.clothDark);
-    px(3, bodyTop + 1, 1, 2, c.skin);
-    px(12, bodyTop + 1, 1, 2, c.skin);
-    px(5, bodyTop + th + 1, 2, 1, c.skin);
-    px(9, bodyTop + th + 1, 2, 1, c.skin);
+function frontHead(g: Ctx, m: Person, c: Colors, pose: Pose, style: Hair, cx: number, t: number): void {
+  const [L, R] = [cx - 6.05, cx + 6.05];
+  if (style === "long") box(g, tone(c.hair, 0.16), cx - 6.8, t + 1.5, 13.6, 15, 3.2);
+  if (style === "bob") box(g, tone(c.hair, 0.16), cx - 6.9, t + 1.5, 13.8, 10.8, 3.6);
+  if (style === "bun") oval(g, c.hair, cx, t - 1.1, 2.4, 2.2);
+  if (style === "spiky") spikes(g, c, cx, t);
+  box(g, tone(c.skin, 0.16), cx - 1.4, t + 10.2, 2.8, 2, 0.6); // neck
+  for (const s of [-1, 1]) oval(g, c.skin, cx + s * 5.7, t + 6.9, 0.95, 1.2);
+  oval(g, c.skin, cx, t + 5.9, 5.7, 5.65);
+  face(g, m, pose, cx, t);
+  if (style === "baby") {
+    stroke(g, c.hair, 0.7, () => {
+      g.moveTo(cx - 1.2, t + 0.6);
+      g.quadraticCurveTo(cx - 0.4, t - 1.8, cx + 1.2, t - 0.6);
+    });
     return;
   }
-  // legs: the left one is lifted on step 1, the right one on step -1
-  for (const side of [1, -1] as const) {
-    const x = side === 1 ? 5 : 8;
-    const len = b.legs - (pose.step === side ? 1 : 0);
-    if (c.skirt) px(side === 1 ? 5 : 9, legTop, 2, len, side === 1 ? c.skin : c.skinDark);
-    else {
-      px(x, legTop, 3, len, c.legs);
-      px(x + 2, legTop, 1, len, c.legsDark);
-      const cut = Math.min(2, len - 1);
-      if (c.shorts && len > cut) {
-        px(x, legTop + cut, 3, len - cut, c.skin);
-        px(x + 2, legTop + cut, 1, len - cut, c.skinDark);
-      }
+  shape(g, c.hair, () => {
+    g.moveTo(L, t + 6.4);
+    g.bezierCurveTo(L - 0.4, t - 2.9, R + 0.4, t - 2.9, R, t + 6.4);
+    if (style === "bob") {
+      g.quadraticCurveTo(R - 0.9, t + 4.4, R - 1.4, t + 4.5);
+      g.quadraticCurveTo(cx, t + 4.9, L + 1.4, t + 4.5);
+    } else if (style === "long") {
+      g.quadraticCurveTo(cx + 4.4, t + 5.2, cx + 0.4, t + 2.2);
+      g.quadraticCurveTo(cx - 3.6, t + 5.4, L, t + 6.4);
+    } else if (style === "spiky") {
+      for (const [x, y] of [[4.4, 3.3], [3, 5.1], [1.6, 3.3], [0, 5.3], [-1.6, 3.3], [-3.2, 5.1], [-4.6, 3.4]]) g.lineTo(cx + x, t + y);
+    } else {
+      g.quadraticCurveTo(R - 0.5, t + 3.8, R - 2, t + 3.5);
+      g.quadraticCurveTo(cx + 1.4, t + 4.9, cx - 1.6, t + 3.1);
+      g.quadraticCurveTo(cx - 3.6, t + 4.6, L + 1.2, t + 3.8);
     }
-    px(x, legTop + len, 3, 1, SHOE);
-    px(side === 1 ? x - 1 : x, legTop + len + 1, 4, 1, SOLE);
+    g.quadraticCurveTo(L + 0.3, t + 4.6, L, t + 6.4);
+  });
+  shine(g, c, cx, t);
+}
+
+function face(g: Ctx, m: Person, pose: Pose, cx: number, t: number): void {
+  const x = cx + (pose.turn ? 0.7 : 0);
+  const skin = m.look.skin;
+  const lip = tone(skin, 0.45);
+  if (pose.mouth === "smile" || m.age < 14) {
+    g.fillStyle = "rgba(238, 120, 110, 0.34)";
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(x + s * 3.7, t + 8.6, 1.15, 0.75, 0, 0, TAU);
+      g.fill();
+    }
   }
-  // arms hang at the sides and swing against the legs; holding, the hands meet in front
-  const hold = pose.hold && !back;
-  for (const side of [1, -1] as const) {
-    const x = side === 1 ? 5 - b.arm : 11;
-    const len = hold ? Math.max(2, th - 3) : th - 1 - (pose.step === -side ? 1 : 0);
-    px(x, bodyTop, b.arm, len, c.clothDark);
-    if (!hold) px(x, bodyTop + len, b.arm, 1, c.skin);
+  for (const s of [-1, 1]) {
+    const ex = x + s * 2.5;
+    if (pose.blink) stroke(g, EYE, 0.45, () => g.arc(ex, t + 6.7, 0.85, 0.15 * Math.PI, 0.85 * Math.PI));
+    else {
+      g.fillStyle = EYE;
+      g.beginPath();
+      g.ellipse(ex, t + 7, 0.82, 1.2, 0, 0, TAU);
+      g.fill();
+      g.fillStyle = "#ffffff";
+      g.beginPath();
+      g.arc(ex - 0.26, t + 6.5, 0.32, 0, TAU);
+      g.fill();
+    }
+    if (m.age >= 65) stroke(g, "#6f6863", 0.32, () => g.arc(ex, t + 7, 1.75, 0, TAU));
   }
-  px(5, bodyTop, 6, th, c.cloth);
-  px(10, bodyTop, 1, th, c.clothDark);
-  px(5 - b.arm, bodyTop, 6 + b.arm * 2, 1, c.clothLight);
-  clothes(px, c, 5, bodyTop, 6, th, back ? "back" : "front");
-  if (hold) {
-    const y = bodyTop + Math.max(2, th - 3);
-    px(5 - b.arm, y, 2 + b.arm, 1, c.clothDark);
-    px(9, y, 2 + b.arm, 1, c.clothDark);
-    px(7, y, 2, 1, c.skin);
+  if (m.age >= 65) stroke(g, "#6f6863", 0.32, () => (g.moveTo(x - 0.75, t + 6.8), g.lineTo(x + 0.75, t + 6.8)));
+  if (m.sickDays > 0) {
+    stroke(g, "#d9dcdf", 0.35, () => (g.moveTo(x - 5.4, t + 7.6), g.lineTo(x + 5.4, t + 7.6)));
+    box(g, "#f6f6f4", x - 2.9, t + 7.9, 5.8, 3.1, 1);
+  } else if (pose.mouth === "open") oval(g, "#8a3229", x, t + 9.6, 0.95, 1.05);
+  else if (pose.mouth === "smile") stroke(g, lip, 0.45, () => g.arc(x, t + 8.7, 1.25, 0.18 * Math.PI, 0.82 * Math.PI));
+  else if (pose.mouth === "sad") stroke(g, lip, 0.45, () => g.arc(x, t + 10.5, 1.1, 1.2 * Math.PI, 1.8 * Math.PI));
+  else stroke(g, lip, 0.45, () => (g.moveTo(x - 0.9, t + 9.5), g.lineTo(x + 0.9, t + 9.5)));
+  if (m.feelings.sorrow >= 60) for (const s of [-1, 1]) oval(g, "#8fc0f5", x + s * 2.9, t + 8.9, 0.42, 0.7);
+}
+
+function backHead(g: Ctx, c: Colors, style: Hair, cx: number, t: number): void {
+  box(g, tone(c.skin, 0.16), cx - 1.4, t + 10.2, 2.8, 2, 0.6);
+  for (const s of [-1, 1]) oval(g, c.skin, cx + s * 5.7, t + 6.9, 0.95, 1.2);
+  if (style === "baby") {
+    oval(g, c.skin, cx, t + 5.9, 5.7, 5.65);
+    stroke(g, c.hair, 0.7, () => (g.moveTo(cx - 1.2, t + 0.6), g.quadraticCurveTo(cx + 0.4, t - 1.8, cx + 1.2, t - 0.6)));
+    return;
   }
-  for (let i = 0; i < c.skirt; i++) {
-    const hem = i === c.skirt - 1;
-    px(hem ? 3 : 4, legTop - 1 + i, hem ? 10 : 8, 1, hem ? c.clothDark : c.cloth);
-  }
+  if (style === "bun") oval(g, c.hair, cx, t - 1.1, 2.4, 2.2);
+  if (style === "spiky") spikes(g, c, cx, t);
+  if (style === "long") box(g, c.hair, cx - 6.8, t + 1.5, 13.6, 15, 3.2);
+  else if (style === "bob") box(g, c.hair, cx - 6.9, t + 0.4, 13.8, 11.9, 4.6);
+  shape(g, c.hair, () => g.ellipse(cx, t + 5.5, 6.1, 5.9, 0, 0, TAU), style === "long" || style === "bob" ? c.hair : undefined);
+  shine(g, c, cx, t);
 }
 
 /** In profile, facing right. */
-function sideBody(px: Paint, c: Colors, b: Build, pose: Pose, bodyTop: number, legTop: number): void {
-  const th = legTop - bodyTop;
-  const step = pose.step;
-  if (b.baby) {
-    px(5, bodyTop, 7, th + 1, c.cloth);
-    px(5, bodyTop, 1, th + 1, c.clothDark);
-    px(11, bodyTop + 1, 1, 2, c.skin);
-    px(8, bodyTop + th + 1, 3, 1, c.skin);
+function sideHead(g: Ctx, m: Person, c: Colors, pose: Pose, style: Hair, cx: number, t: number): void {
+  if (style === "long") box(g, tone(c.hair, 0.1), cx - 7, t + 2, 6.4, 14.5, 2.6);
+  if (style === "bob") box(g, tone(c.hair, 0.1), cx - 7.1, t + 2, 7, 10.2, 3);
+  if (style === "bun") oval(g, c.hair, cx - 5, t + 0.4, 2.3, 2.1);
+  if (style === "spiky") spikes(g, c, cx - 0.6, t);
+  box(g, tone(c.skin, 0.16), cx - 1.6, t + 10.2, 2.8, 2, 0.6);
+  oval(g, c.skin, cx + 5.5, t + 7.5, 0.85, 0.75); // nose
+  oval(g, c.skin, cx, t + 5.9, 5.65, 5.65);
+  g.fillStyle = c.skin;
+  g.fillRect(cx + 4.4, t + 6.9, 1.1, 1.2); // joins the nose to the face
+  const lip = tone(c.skin, 0.45);
+  if (pose.blink) stroke(g, EYE, 0.45, () => g.arc(cx + 3.2, t + 6.7, 0.8, 0.15 * Math.PI, 0.85 * Math.PI));
+  else {
+    g.fillStyle = EYE;
+    g.beginPath();
+    g.ellipse(cx + 3.3, t + 7, 0.7, 1.2, 0, 0, TAU);
+    g.fill();
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.arc(cx + 3.15, t + 6.5, 0.3, 0, TAU);
+    g.fill();
+  }
+  if (m.age >= 65) {
+    stroke(g, "#6f6863", 0.32, () => g.arc(cx + 3.3, t + 7, 1.7, 0, TAU));
+    stroke(g, "#6f6863", 0.32, () => (g.moveTo(cx + 1.6, t + 6.8), g.lineTo(cx - 1.4, t + 6.6)));
+  }
+  if (m.sickDays > 0) {
+    stroke(g, "#d9dcdf", 0.35, () => (g.moveTo(cx - 1, t + 7.4), g.lineTo(cx + 2, t + 8.4)));
+    box(g, "#f6f6f4", cx + 1.8, t + 7.9, 4, 3, 1);
+  } else if (pose.mouth === "smile") stroke(g, lip, 0.45, () => g.arc(cx + 3.9, t + 8.9, 1, 0.2 * Math.PI, 0.75 * Math.PI));
+  else stroke(g, lip, 0.45, () => (g.moveTo(cx + 3.3, t + 9.7), g.lineTo(cx + 4.6, t + 9.7)));
+  if (m.feelings.sorrow >= 60) oval(g, "#8fc0f5", cx + 3.4, t + 8.9, 0.42, 0.7);
+  if (style === "baby") {
+    stroke(g, c.hair, 0.7, () => (g.moveTo(cx - 1.2, t + 0.6), g.quadraticCurveTo(cx - 0.4, t - 1.8, cx + 1.2, t - 0.6)));
+    oval(g, c.skin, cx - 1.2, t + 7.2, 0.9, 1.15);
     return;
   }
-  // legs a stride apart, the far one first and darker
-  const leg = (x: number, near: boolean, lift: number) => {
-    const len = b.legs - lift;
-    const cut = Math.min(2, len - 1);
-    const bare = c.skirt > 0 || (c.shorts && len > cut);
-    px(x, legTop, 3, len, near ? c.legs : c.legsDark);
-    if (c.skirt) px(x, legTop, 3, len, near ? c.skin : c.skinDark);
-    else if (bare) px(x, legTop + cut, 3, len - cut, near ? c.skin : c.skinDark);
-    px(x, legTop + len, 4, 2, near ? SHOE : SOLE);
-    if (near) px(x, legTop + len + 1, 4, 1, SOLE);
-  };
-  leg(7 - step * 2, false, step === 1 ? 1 : 0);
-  leg(7 + step * 2, true, step === -1 ? 1 : 0);
-  // the far arm swings behind the body
-  px(8 + step * 2, bodyTop + 1, 2, th - 2, tone(c.cloth, 0.38));
-  px(8 + step * 2, bodyTop + th - 1, 2, 1, tone(c.skin, 0.2));
-  px(6, bodyTop, 5, th, c.cloth);
-  px(6, bodyTop, 1, th, c.clothDark);
-  px(6, bodyTop, 5, 1, c.clothLight);
-  clothes(px, c, 6, bodyTop, 5, th, "side");
-  for (let i = 0; i < c.skirt; i++) {
-    const hem = i === c.skirt - 1;
-    px(hem ? 4 : 5, legTop - 1 + i, hem ? 9 : 7, 1, hem ? c.clothDark : c.cloth);
+  shape(g, c.hair, () => {
+    g.moveTo(cx + 4.7, t + 4);
+    g.quadraticCurveTo(cx + 5.4, t - 0.2, cx, t - 0.55);
+    g.bezierCurveTo(cx - 5.2, t - 0.9, cx - 7, t + 3, cx - 6.2, t + 7.6);
+    g.quadraticCurveTo(cx - 5.8, t + 10.2, cx - 4.1, t + 10.9);
+    g.quadraticCurveTo(cx - 2.6, t + 8.8, cx - 2.3, t + 6.8);
+    g.quadraticCurveTo(cx - 0.4, t + 6.9, cx + 0.4, t + 4.3);
+    g.quadraticCurveTo(cx + 2.6, t + 4.9, cx + 4.7, t + 4);
+  });
+  shine(g, c, cx - 1, t);
+  oval(g, c.skin, cx - 1.2, t + 7.3, 0.9, 1.15); // ear
+}
+
+/* ------------------------------ bodies ------------------------------ */
+
+const hand = (skin: string) => (g: Ctx, len: number) => oval(g, skin, 0, len - 0.2, 0.95);
+
+/** What is worn over the plain colour, kept inside the torso. The same person always dresses the same way. */
+function clothes(g: Ctx, c: Colors, x: number, top: number, w: number, h: number, from: View): void {
+  g.save();
+  g.beginPath();
+  g.roundRect(x, top, w, h, 1.7);
+  g.clip();
+  g.fillStyle = "rgba(0, 0, 0, 0.13)";
+  g.fillRect(from === "side" ? x : x + w - 1.3, top, 1.3, h);
+  if (c.kind === 0) {
+    g.fillStyle = c.clothLight;
+    for (let y = 1.8; y < h - 0.8; y += 1.7) g.fillRect(x, top + y, w, 0.7);
+  } else if (c.kind === 1 && from !== "back") {
+    g.fillStyle = "#f4efe4";
+    if (from === "front") g.fillRect(x + w / 2 - 1, top, 2, h);
+    else g.fillRect(x + w - 1.2, top, 1.2, h);
+  } else if (c.kind === 2) {
+    g.fillStyle = c.trim;
+    g.fillRect(x, top + h * 0.42, w, 1.1);
+  } else if (c.kind === 3 && from === "front") {
+    g.fillStyle = c.trim;
+    for (let y = 2.2; y < h - 0.6; y += 1.6) g.fillRect(x + w / 2 - 0.3, top + y, 0.6, 0.6);
   }
-  const ax = 7 - step * 2;
-  px(ax, bodyTop + 1, 2, th - 2, c.clothDark);
-  px(ax, bodyTop + th - 1, 2, 1, c.skin);
+  if (from === "front") {
+    // the neckline, with a collar on shirts
+    g.fillStyle = c.skin;
+    g.beginPath();
+    g.moveTo(x + w / 2 - 1.5, top);
+    g.lineTo(x + w / 2, top + 1.7);
+    g.lineTo(x + w / 2 + 1.5, top);
+    g.fill();
+    if (c.kind === 3) stroke(g, "#f4efe4", 0.6, () => (g.moveTo(x + w / 2 - 1.9, top + 0.2), g.lineTo(x + w / 2, top + 2), g.lineTo(x + w / 2 + 1.9, top + 0.2)));
+  }
+  g.restore();
+}
+
+function skirt(g: Ctx, c: Colors, cx: number, half: number, legTop: number): void {
+  if (!c.skirt) return;
+  shape(g, c.cloth, () => {
+    g.moveTo(cx - half, legTop - 1.2);
+    g.lineTo(cx + half, legTop - 1.2);
+    g.lineTo(cx + half + 1.1, legTop + c.skirt - 0.4);
+    g.quadraticCurveTo(cx, legTop + c.skirt + 0.5, cx - half - 1.1, legTop + c.skirt - 0.4);
+    g.closePath();
+  });
+}
+
+/** Seen from the front or from behind: the body is the same, only the hands in front differ. */
+function frontBody(g: Ctx, c: Colors, b: Build, pose: Pose, bodyTop: number, legTop: number, back: boolean): void {
+  const th = legTop - bodyTop;
+  if (b.baby) {
+    for (const s of [-1, 1]) {
+      oval(g, c.skin, 8 + s * 4.2, bodyTop + 2, 0.95);
+      oval(g, c.skin, 8 + s * 1.8, bodyTop + th + 1.4, 1.1, 0.8);
+    }
+    box(g, c.cloth, 4.2, bodyTop, 7.6, th + 1.2, 2.6);
+    return;
+  }
+  const half = b.arm === 2 ? 3.7 : b.legs >= 5 ? 3.2 : 3;
+  // the left leg is lifted on step 1, the right one on step -1
+  for (const s of [-1, 1] as const) {
+    const len = b.legs + 1 - (pose.step === -s ? 1 : 0);
+    const bare = c.skirt > 0 || c.shorts;
+    limb(g, bare ? c.skin : c.legs, 8 + s * 1.55, legTop - 0.6, len, c.skirt ? 2 : 2.6, 0, (gg, l) => {
+      if (c.shorts) box(gg, c.legs, -1.4, 0, 2.8, Math.min(2.6, l - 1.4), 0.8);
+      box(gg, SHOE, -1.55, l - 0.9, 3.1, 1.75, 0.85);
+    });
+  }
+  const arm = (s: -1 | 1) => {
+    const hold = pose.hold && !back;
+    const angle = hold ? s * 0.8 : -s * 0.1 + s * pose.step * 0.16;
+    limb(g, c.clothDark, 8 + s * (half + 0.35), bodyTop + 0.7, hold ? th * 0.62 : th - 0.4, 1.9, angle, hand(c.skin));
+  };
+  if (!pose.hold || back) for (const s of [-1, 1] as const) arm(s);
+  box(g, c.cloth, 8 - half, bodyTop, half * 2, th + 0.5, 1.7);
+  clothes(g, c, 8 - half, bodyTop, half * 2, th + 0.5, back ? "back" : "front");
+  skirt(g, c, 8, half, legTop);
+  if (pose.hold && !back) for (const s of [-1, 1] as const) arm(s);
+}
+
+/** In profile, facing right: the far arm and leg first and darker, then the body, then the near ones. */
+function sideBody(g: Ctx, c: Colors, b: Build, pose: Pose, bodyTop: number, legTop: number): void {
+  const th = legTop - bodyTop;
+  if (b.baby) {
+    oval(g, c.skin, 9.4, bodyTop + th + 1.4, 1.3, 0.8);
+    box(g, c.cloth, 4.6, bodyTop, 6.8, th + 1.2, 2.6);
+    oval(g, c.skin, 10.6, bodyTop + 2.2, 0.95);
+    return;
+  }
+  const swing = pose.step * 0.5;
+  const leg = (angle: number, near: boolean) => {
+    const bare = c.skirt > 0 || c.shorts;
+    const fill = bare ? (near ? c.skin : c.skinDark) : near ? c.legs : c.legsDark;
+    limb(g, fill, 7.8, legTop - 0.8, b.legs + 1.2, c.skirt ? 2 : 2.6, angle, (gg, l) => {
+      if (c.shorts) box(gg, near ? c.legs : c.legsDark, -1.4, 0, 2.8, Math.min(2.6, l - 1.4), 0.8);
+      box(gg, near ? SHOE : tone(SHOE, 0.25), -1.4, l - 0.9, 3.7, 1.75, 0.85);
+    });
+  };
+  leg(swing, false);
+  limb(g, tone(c.cloth, 0.38), 8, bodyTop + 0.9, th - 0.5, 1.8, -swing * 0.9, hand(c.skinDark));
+  leg(-swing, true);
+  box(g, c.cloth, 5.3, bodyTop, 5.4, th + 0.5, 2);
+  clothes(g, c, 5.3, bodyTop, 5.4, th + 0.5, "side");
+  skirt(g, c, 8, 2.7, legTop);
+  limb(g, c.clothDark, 7.8, bodyTop + 0.9, th - 0.5, 1.9, swing * 0.9, hand(c.skin));
   if (b.stoop) {
     // a walking stick, set down with each step
-    const cane = step === 0 ? 12 : 13;
-    px(cane, bodyTop + 4, 1, legTop + b.legs + 2 - (bodyTop + 4), "#8a5a2c");
-    px(cane - 1, bodyTop + 4, 2, 1, "#8a5a2c");
+    const x = pose.step === 0 ? 12.4 : 13.2;
+    stroke(g, "#7a4d24", 0.75, () => {
+      g.moveTo(x - 1.2, bodyTop + 3.6);
+      g.lineTo(x, bodyTop + 3.6);
+      g.lineTo(x, legTop + b.legs + 1.7);
+    });
   }
 }
 

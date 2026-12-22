@@ -24,6 +24,26 @@ export function sprite(w: number, h: number, draw: (px: Paint) => void, outline 
   return canvas;
 }
 
+/** How many canvas pixels one scene pixel takes in a canvas made by fineCanvas (1 for plain sprites). */
+const density = new WeakMap<HTMLCanvasElement, number>();
+export const densityOf = (canvas: HTMLCanvasElement): number => density.get(canvas) ?? 1;
+/** Size in scene pixels, whatever the canvas resolution. */
+export const widthOf = (canvas: HTMLCanvasElement): number => canvas.width / densityOf(canvas);
+export const heightOf = (canvas: HTMLCanvasElement): number => canvas.height / densityOf(canvas);
+export const FINE = 6;
+
+/** A canvas of w×h scene pixels drawn with smooth shapes at FINE times the resolution. */
+export function fineCanvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = w * FINE;
+  canvas.height = h * FINE;
+  density.set(canvas, FINE);
+  const g = canvas.getContext("2d")!;
+  g.scale(FINE, FINE);
+  draw(g);
+  return canvas;
+}
+
 /** A dark edge in the colour of whatever it borders: brown around wood, deep red around a red sofa. */
 export function addOutline(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const d = ctx.getImageData(0, 0, w, h).data;
