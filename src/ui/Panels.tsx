@@ -2,7 +2,7 @@ import { useState } from "react";
 import { formatClock, formatTime } from "../sim/world";
 import { isHuman } from "../sim/family";
 import { GOD_EVENTS, POLICY_LABEL } from "../sim/god";
-import { yearlyExpense, yearlyIncome } from "../sim/economy";
+import { comfortOf, yearlyExpense, yearlyIncome } from "../sim/economy";
 import type { LogEntry, World } from "../sim/types";
 
 const FILTERS: { id: string; label: string; kinds: LogEntry["kind"][] }[] = [
@@ -195,6 +195,8 @@ export function MoneyPanel({ world }: { world: World }) {
         <polyline points={points} />
       </svg>
       <dl>
+        <dt>暮らしぶり</dt>
+        <dd>{comfortOf(world)}</dd>
         <dt>住まい</dt>
         <dd>{home.area}の{home.kind}（住居費 年{home.housingCost}万円）</dd>
         <dt>年収の見込み</dt>

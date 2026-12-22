@@ -122,7 +122,8 @@ function tickInPlace(next: World, rng: Rng, step: number, events: WorldEvent[]):
   const emit = (e: ThoughtRequest | PlanRequest | DecisionRequest) => events.push(e);
   // A new day is a new season; every fourth day a new year begins.
   if (dayOf(before) !== dayOf(next.minutes)) {
-    settleSeason(next);
+    const turn = settleSeason(next);
+    if (turn) pushLog(next, { at: next.minutes, text: turn, kind: "event" });
     if ((dayOf(next.minutes) - 1) % YEAR_DAYS === 0) passYear(next, rng, emit);
     else pushLog(next, { at: next.minutes, text: `季節は${seasonOf(next.minutes)}になりました。`, kind: "system" });
   }
@@ -317,6 +318,14 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
     const strollHour = (hour >= 6 && hour < 8) || (hour >= 16 && hour < (season === "夏" ? 20 : 18)) || ((season === "春" || season === "秋") && daytime);
     if (strollHour && !wet && !heat && member.strolled !== today)
       scores.walk = (100 - fun) * 0.4 + (isElder(member) ? 30 : 10) + { 春: 18, 夏: 6, 秋: 16, 冬: -8 }[season];
+  }
+  // Money shows in how the day is spent: free pleasures when it is short, shops and visits when there is plenty.
+  const comfort = world.money.comfort;
+  if (comfort === "節約") {
+    for (const a of ["shop", "friends"] as const) if (scores[a] !== undefined) scores[a] -= 18;
+    for (const a of ["walk", "garden"] as const) if (scores[a] !== undefined) scores[a] += 10;
+  } else if (comfort === "ゆとり") {
+    for (const a of ["shop", "friends"] as const) if (scores[a] !== undefined) scores[a] += 8;
   }
   // Something else for a change: the thing just done pulls less.
   if (!night && ["talk", "hobby", "tv", "garden", "play"].includes(member.action)) scores[member.action] = (scores[member.action] ?? 0) - 14;

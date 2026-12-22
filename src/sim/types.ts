@@ -262,7 +262,12 @@ export interface Money {
   expense: number;
   /** Savings at the start of each year, oldest first (kept short). */
   history: number[];
+  /** How the family lives on what it has. Missing in older saves. */
+  comfort?: Comfort;
 }
+
+/** Making ends meet, getting by, or with money to spare. */
+export type Comfort = "節約" | "ふつう" | "ゆとり";
 
 export interface Job {
   title: string;

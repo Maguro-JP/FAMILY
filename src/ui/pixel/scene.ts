@@ -184,7 +184,7 @@ export class FamilyScene {
     const season = seasonOf(world.minutes);
     const snow = world.weather === "雪";
     const outside = { phase: dayPhase(world.minutes), weather: world.weather };
-    const key = `${world.home.kind}|${world.home.area}|${world.home.rooms.join(",")}|${season}|${outside.phase}|${world.weather}`;
+    const key = `${world.home.kind}|${world.money.comfort}|${world.home.area}|${world.home.rooms.join(",")}|${season}|${outside.phase}|${world.weather}`;
     if (key === this.bgKey) return;
     this.bgKey = key;
     const areas = areasFor(world);
@@ -217,7 +217,7 @@ export class FamilyScene {
       const top = r.y + wallHeight(r);
       const blocks: Block[] = [];
       this.floors.set(id, { area: { x: r.x + 9, y: top + 11, w: r.w - 18, h: r.y + r.h - 5 - (top + 11) }, blocks });
-      for (const f of furnitureIn(id as never, r, season, world.weather, world.home.kind)) {
+      for (const f of furnitureIn(id as never, r, season, world.weather, world.home.kind, world.money.comfort)) {
         const s = new Sprite(tex(f.img));
         s.anchor.set(0.5, 1);
         s.position.set(f.x, f.base + 1);
