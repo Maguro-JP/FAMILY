@@ -71,16 +71,20 @@ export function layout(world: World): Map<string, { x: number; y: number; area: 
     const box = areas[area]!;
     // Far enough apart that nobody covers a neighbour, but never wider than the place itself.
     const gap = Math.min(0.8 / Math.max(1, people.length - 1), Math.max(0.16, PERSON_WIDTH / box.w));
-    people.forEach((m, i) => {
+    const spots = people.map((m, i) => {
       const slot = (i - (people.length - 1) / 2) * gap;
       // Wandering actions drift every few minutes, so the family keeps moving around.
       const drift = WANDERS.includes(m.action) ? (hash(`${m.id}:${Math.floor(world.minutes / 4)}`) - 0.5) * 0.5 : 0;
       // A group is centred on its spot, moved inward when it would not fit.
       const half = (gap * (people.length - 1)) / 2;
       const base = Math.min(0.9 - half, Math.max(0.1 + half, (SPOT[m.action] ?? 0.5) + (people.length > 1 && gap * people.length > 0.6 ? 0 : drift)));
-      const frac = Math.min(0.9, Math.max(0.1, base + slot));
-      out.set(m.id, { x: box.x + box.w * frac, y: box.y + box.h * 0.94, area });
+      return { id: m.id, frac: Math.min(0.9, Math.max(0.1, base + slot)) };
     });
+    // Each one's own spot and drift can bring neighbours together again, so part them last.
+    spots.sort((a, b) => a.frac - b.frac);
+    for (let i = 1; i < spots.length; i++) spots[i].frac = Math.max(spots[i].frac, spots[i - 1].frac + gap);
+    for (let i = spots.length - 1, limit = 0.9; i >= 0; i--, limit -= gap) spots[i].frac = Math.min(spots[i].frac, limit);
+    for (const s of spots) out.set(s.id, { x: box.x + box.w * s.frac, y: box.y + box.h * 0.94, area });
   }
   return out;
 }
