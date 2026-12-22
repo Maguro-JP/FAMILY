@@ -1,0 +1,84 @@
+"""Cuts the white background from the generated illustrations and marks hair and main clothes for recolouring."""
+import json, os, sys
+from collections import deque
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageChops
+# usage: npm run cast -- <folder of the generated PNGs> [output folder]
+RAW = sys.argv[1]
+OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), '..', 'src', 'ui', 'pixel', 'cast')
+# name: (stage, sex, hair style it suits, recolour hair?)
+CAST = {
+ 'father': ('adult','male','short',1), 'man-spiky': ('adult','male','spiky',1), 'man-glasses': ('adult','male','short',1), 'man-polo': ('adult','male','short',0),
+ 'mother': ('adult','female','long',1), 'woman-long': ('adult','female','long',1), 'woman-bun': ('adult','female','bun',1), 'woman-bob': ('adult','female','bob',1),
+ 'boy': ('child','male','spiky',1), 'boy-polo': ('child','male','short',0), 'girl': ('child','female','bob',1), 'girl-pigtails': ('child','female','long',1),
+ 'teen-boy': ('teen','male','spiky',1), 'teen-boy-track': ('teen','male','short',1), 'teen-girl': ('teen','female','long',1), 'teen-girl-bob': ('teen','female','bob',1),
+ 'grandfather': ('senior','male','short',0), 'grandfather-samue': ('senior','male','short',0), 'grandmother': ('senior','female','bun',0), 'grandmother-vest': ('senior','female','bob',0),
+ 'baby': ('baby','male','short',1),
+}
+def cut(name):
+    raw = Image.open(f'{RAW}/{name}.png').convert('RGBA')
+    im = Image.new('RGBA', raw.size, 'white'); im.alpha_composite(raw); im = im.convert('RGB')
+    r, g, b = im.split()
+    white = ImageChops.darker(ImageChops.darker(r, g), b).point(lambda v: 255 if v >= 236 else 0)
+    w, h = im.size
+    pad = Image.new('L', (w + 2, h + 2), 255); pad.paste(white, (1, 1))
+    ImageDraw.floodfill(pad, (0, 0), 128)
+    bg = pad.crop((1, 1, w + 1, h + 1)).point(lambda v: 255 if v == 128 else 0)
+    alpha = ImageChops.invert(bg).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
+    rgba = im.convert('RGBA'); rgba.putalpha(alpha)
+    rgba = rgba.crop(alpha.point(lambda v: 255 if v > 24 else 0).getbbox())
+    H = 250 if name == 'baby' else 380
+    return rgba.resize((round(rgba.width * H / rgba.height), H), Image.LANCZOS)
+def grow(px, alpha, seeds, tol):
+    h, w = alpha.shape
+    pts = [(y, x) for y, x in seeds if 0 <= y < h and 0 <= x < w and alpha[y, x] > 200]
+    if not pts: return np.zeros((h, w), bool), np.array([128, 128, 128])
+    ref = np.median(np.array([px[y, x] for y, x in pts]), axis=0)
+    pts = [(y, x) for y, x in pts if np.abs(px[y, x] - ref).sum() < tol * 1.5]
+    seen = np.zeros((h, w), bool); q = deque(pts)
+    for y, x in pts: seen[y, x] = True
+    while q:
+        y, x = q.popleft()
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            ny, nx = y + dy, x + dx
+            if 0 <= ny < h and 0 <= nx < w and not seen[ny, nx] and alpha[ny, nx] > 120:
+                d = px[ny, nx] - ref
+                # shading keeps the hue: allow a wide range of brightness, a narrow range of colour
+                light = d.mean(); chroma = np.abs(d - light).sum()
+                if chroma < tol and abs(light) < tol * 1.7:
+                    seen[ny, nx] = True; q.append((ny, nx))
+    return seen, ref
+def shift(m, dy, dx):
+    o = np.zeros_like(m); h, w = m.shape
+    o[max(dy, 0):h + min(dy, 0), max(dx, 0):w + min(dx, 0)] = m[max(-dy, 0):h + min(-dy, 0), max(-dx, 0):w + min(-dx, 0)]
+    return o
+def opened(m, n=2):
+    e = m.copy()
+    for _ in range(n): e = e & shift(e, 1, 0) & shift(e, -1, 0) & shift(e, 0, 1) & shift(e, 0, -1)
+    d = e.copy()
+    for _ in range(n + 1): d = d | shift(d, 1, 0) | shift(d, -1, 0) | shift(d, 0, 1) | shift(d, 0, -1)
+    return d & m
+info = {}
+os.makedirs(OUT, exist_ok=True)
+for name, (stage, sex, style, tint) in CAST.items():
+    im = cut(name); a = np.array(im).astype(float); px, alpha = a[..., :3], a[..., 3]
+    h, w = alpha.shape; cx = w // 2
+    hair = np.zeros((h, w), bool); href = np.array([0, 0, 0])
+    if tint:
+        rows = range(int(h * 0.035), int(h * 0.075)) if name != 'baby' else range(int(h * 0.09), int(h * 0.14))
+        hair, href = grow(px, alpha, [(y, x) for y in rows for x in range(int(cx - w * 0.16), int(cx + w * 0.16))], 46)
+        hair = opened(hair)
+        if hair.sum() > h * w * 0.33: hair[:] = False  # grew over the whole figure: leave the hair as drawn
+    ty = int(h * (0.72 if name == 'baby' else 0.585))
+    cloth, cref = grow(px, alpha, [(y, x) for y in range(ty - 4, ty + 5) for o in (-0.16, 0.16) for x in range(int(cx + w * o) - 3, int(cx + w * o) + 4)], 40)
+    cloth = opened(cloth, 1)
+    for _ in range(3): cloth = cloth | shift(cloth, 1, 0) | shift(cloth, -1, 0) | shift(cloth, 0, 1) | shift(cloth, 0, -1)  # close the speckles of knit and print
+    for _ in range(3): cloth = cloth & shift(cloth, 1, 0) & shift(cloth, -1, 0) & shift(cloth, 0, 1) & shift(cloth, 0, -1)
+    cloth = cloth & ~hair & (alpha > 120)
+    if cloth.sum() > h * w * 0.4: cloth[:] = False
+    mask = np.zeros((h, w, 3), np.uint8); mask[..., 0] = hair * 255; mask[..., 1] = cloth * 255
+    Image.fromarray(mask).filter(ImageFilter.GaussianBlur(0.6)).save(f'{OUT}/{name}.mask.png', optimize=True)
+    im.save(f'{OUT}/{name}.png', optimize=True)
+    info[name] = {'stage': stage, 'sex': sex, 'style': style, 'hair': [int(v) for v in href] if hair.any() else None, 'cloth': [int(v) for v in cref] if cloth.any() else None}
+    print(name, im.size, 'hair', int(hair.sum()), 'cloth', int(cloth.sum()))
+json.dump(info, open(f'{OUT}/cast.json', 'w'), indent=1)

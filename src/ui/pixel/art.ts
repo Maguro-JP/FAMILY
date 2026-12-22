@@ -33,13 +33,16 @@ export const heightOf = (canvas: HTMLCanvasElement): number => canvas.height / d
 export const FINE = 6;
 
 /** A canvas of w×h scene pixels drawn with smooth shapes at FINE times the resolution. */
-export function fineCanvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+export const fineCanvas = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement => sizedCanvas(w, h, FINE, draw);
+
+/** A canvas of w×h scene pixels with `sharp` canvas pixels to each of them; `draw` works in scene pixels. */
+export function sizedCanvas(w: number, h: number, sharp: number, draw: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
-  canvas.width = w * FINE;
-  canvas.height = h * FINE;
-  density.set(canvas, FINE);
+  canvas.width = Math.round(w * sharp);
+  canvas.height = Math.round(h * sharp);
+  density.set(canvas, sharp);
   const g = canvas.getContext("2d")!;
-  g.scale(FINE, FINE);
+  g.scale(sharp, sharp);
   draw(g);
   return canvas;
 }

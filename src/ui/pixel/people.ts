@@ -3,7 +3,8 @@
  * five hair styles seen from the front, the side and behind, on a small body that grows with age.
  * Arms and legs are separate limbs that swing from the shoulder and the hip.
  */
-import { fineCanvas, tone } from "./art";
+import { fineCanvas, sizedCanvas, tone } from "./art";
+import castInfo from "./cast/cast.json";
 import type { CharacterFrames, Person } from "./characters";
 
 const W = 16;
@@ -425,8 +426,149 @@ function sideBody(g: Ctx, c: Colors, b: Build, pose: Pose, bodyTop: number, legT
   }
 }
 
+/* ------------------------------ illustrated cast ------------------------------ */
+
+/*
+ * Full-body illustrations in src/ui/pixel/cast, a few for each stage of life. Nobody gets a picture of their own:
+ * each person takes the one that suits their age, sex and hair style, and its hair and main clothes are
+ * repainted in that person's colours, so the pictures multiply into as many people as the world needs.
+ * `name.mask.png` marks the hair in red and the clothes in green; cast.json holds their colours as drawn.
+ */
+type Stage = "baby" | "child" | "teen" | "adult" | "senior";
+interface CastInfo {
+  stage: Stage;
+  sex: "male" | "female";
+  style: string;
+  hair: number[] | null;
+  cloth: number[] | null;
+}
+const INFO = castInfo as Record<string, CastInfo>;
+const FILES = import.meta.glob("./cast/*.png", { eager: true, import: "default" }) as Record<string, string>;
+interface Base {
+  name: string;
+  info: CastInfo;
+  art: ImageData;
+  mask: ImageData;
+}
+const bases: Base[] = [];
+const painted = new Map<string, HTMLCanvasElement>();
+
+function pixels(url: string): Promise<ImageData | null> {
+  return new Promise((done) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const g = canvas.getContext("2d", { willReadFrequently: true })!;
+      g.drawImage(img, 0, 0);
+      done(g.getImageData(0, 0, img.width, img.height));
+    };
+    img.onerror = () => done(null);
+    img.src = url;
+  });
+}
+
+/** Loads the illustrations. Frames made before this resolves use the drawn shapes; `castLoaded` tells caches to start over. */
+export async function loadCast(): Promise<void> {
+  if (bases.length) return;
+  const loaded = await Promise.all(
+    Object.keys(INFO).map(async (name) => {
+      const [art, mask] = await Promise.all([pixels(FILES[`./cast/${name}.png`]), pixels(FILES[`./cast/${name}.mask.png`])]);
+      return art && mask && art.width === mask.width ? { name, info: INFO[name], art, mask } : null;
+    }),
+  );
+  if (!bases.length) for (const base of loaded) if (base) bases.push(base);
+}
+export const castLoaded = (): number => bases.length;
+
+function stageOf(age: number): Stage {
+  return age < 3 ? "baby" : age < 13 ? "child" : age < 20 ? "teen" : age < 65 ? "adult" : "senior";
+}
+
+/** The illustration for this person: the right stage of life and sex, their hair style if one has it, else any of them. */
+function baseFor(m: Person): Base | null {
+  const stage = stageOf(m.age);
+  const fits = bases.filter((b) => b.info.stage === stage && (stage === "baby" || b.info.sex === m.sex));
+  if (!fits.length) return null;
+  const styled = fits.filter((b) => b.info.style === m.look.hairStyle);
+  const from = styled.length ? styled : fits;
+  return from[hash(`${m.look.hair}${m.look.outfit}${m.look.skin}${m.look.accent}`) % from.length];
+}
+
+const rgbOf = (color: string): number[] => {
+  const n = parseInt(color.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+
+/** The illustration with its hair and main clothes repainted, keeping the drawn light and shade. */
+function repainted(base: Base, hair: string, outfit: string): HTMLCanvasElement {
+  const key = `${base.name}|${hair}|${outfit}`;
+  const hit = painted.get(key);
+  if (hit) return hit;
+  const out = new ImageData(new Uint8ClampedArray(base.art.data), base.art.width, base.art.height);
+  const [d, mask] = [out.data, base.mask.data];
+  const layers: [number, number[] | null, number[]][] = [
+    [0, base.info.hair, rgbOf(hair)],
+    [1, base.info.cloth, rgbOf(outfit)],
+  ];
+  for (const [channel, drawn, to] of layers) {
+    if (!drawn) continue;
+    const ref = (drawn[0] + drawn[1] + drawn[2]) / 3 + 40;
+    for (let i = 0; i < d.length; i += 4) {
+      const part = mask[i + channel] / 255;
+      if (!part) continue;
+      const light = ((d[i] + d[i + 1] + d[i + 2]) / 3 + 40) / ref;
+      for (let c = 0; c < 3; c++) {
+        const tinted = light <= 1 ? to[c] * light : to[c] + (255 - to[c]) * Math.min(1, (light - 1) * 0.55);
+        d[i + c] = d[i + c] * (1 - part) + tinted * part;
+      }
+    }
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = out.width;
+  canvas.height = out.height;
+  canvas.getContext("2d")!.putImageData(out, 0, 0);
+  painted.set(key, canvas);
+  return canvas;
+}
+
+/** Canvas pixels per scene pixel for the illustrations. */
+const SHARP = 8;
+/** The illustration standing on the bottom edge, leaning `tilt` radians around the feet and lifted by `bob` scene pixels. */
+function pictured(img: HTMLCanvasElement, tall: number, bob: number, tilt: number): HTMLCanvasElement {
+  const wide = (tall * img.width) / img.height;
+  const [w, h] = [Math.ceil(wide) + 4, tall + HEADROOM];
+  return sizedCanvas(w, h, SHARP, (g) => {
+    g.imageSmoothingQuality = "high";
+    g.translate(w / 2, h + bob);
+    g.rotate(tilt);
+    g.drawImage(img, -wide / 2, -tall, wide, tall);
+  });
+}
+
+function picturedFrames(m: Person, img: HTMLCanvasElement): Omit<CharacterFrames, "sleep"> {
+  const b = buildFor(m);
+  const tall = b.baby ? 15 : HEAD_H + b.torso + b.legs + 6;
+  const still = pictured(img, tall, 0, 0);
+  const walk = [pictured(img, tall, 0, 0.05), pictured(img, tall, -1, 0), pictured(img, tall, 0, -0.05), pictured(img, tall, -1, 0)];
+  const low = pictured(img, tall, b.baby ? 0 : Math.min(4, b.legs - 1), 0);
+  return {
+    front: [still, still],
+    talk: [pictured(img, tall, -0.6, 0), still, pictured(img, tall, 0.6, 0)],
+    walk,
+    walkDown: walk,
+    walkUp: walk,
+    hold: [still, still],
+    back: [still],
+    sit: [low, low],
+  };
+}
+
 /** Every pose of one person except sleeping. `hair` is the colour after greying. */
 export function humanFrames(m: Person, mood: Mood, hair: string): Omit<CharacterFrames, "sleep"> {
+  const base = baseFor(m);
+  if (base) return picturedFrames(m, repainted(base, hair, m.look.outfit));
   const b = buildFor(m);
   const draw = (view: View, pose: Pose, build = b) => person(m, hair, view, pose, build);
   const still = { step: 0, bob: 0, mouth: mood } as const;
