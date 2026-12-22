@@ -3,10 +3,11 @@
  * its faraway view. Painted once per home, season and snow. The town leaves the sky
  * transparent so the moving sky shows behind it. Furniture is in furniture.ts.
  */
-import type { AreaKind, PlaceId, RoomId } from "../../sim/types";
+import type { AreaKind, HomeKind, PlaceId, RoomId } from "../../sim/types";
 import { dither, sprite, tone, type Paint } from "./art";
 import { buildingFor, GLASS } from "./buildings";
 import { tree } from "./furniture";
+import { HOME_STYLE, type HomeStyle } from "./homeStyle";
 import { skyColors, underSky } from "./sky";
 import type { World } from "../../sim/types";
 import type { dayPhase } from "../layout";
@@ -32,15 +33,6 @@ export function wallHeight(r: Rect): number {
 export const WINDOW_AT = 0.55;
 /** Street lamps stand between the places in town. */
 export const LAMP_XS = [64, 128, 192, 256, 320];
-
-const WALL: Partial<Record<RoomId, [string, string]>> = {
-  bedroom: ["#efe4dc", "#e3d3c8"],
-  kids: ["#e4efe6", "#d2e2d5"],
-  study: ["#e8e0d2", "#d8ccb8"],
-  living: ["#f6ecd8", "#eadbbd"],
-  kitchen: ["#f7f3ea", "#e6dfcf"],
-};
-
 
 /* ------------------------------ small things in town ------------------------------ */
 
@@ -116,7 +108,53 @@ export interface Outside {
   weather: World["weather"];
 }
 
-export function paintRoom(ctx: CanvasRenderingContext2D, room: Exclude<RoomId, "outside">, r: Rect, season: string, snow: boolean, area: AreaKind, { phase, weather }: Outside = { phase: "day", weather: "晴れ" }): void {
+function paintTiles(px: Paint, r: Rect, floor: number, [a, b]: [string, string]): void {
+  for (let y = floor; y < r.y + r.h; y += 6)
+    for (let x = r.x; x < r.x + r.w; x += 8) px(x, y, Math.min(8, r.x + r.w - x), Math.min(6, r.y + r.h - y), ((x - r.x) / 8 + (y - floor) / 6) % 2 === 0 ? a : b);
+}
+
+function paintFloor(ctx: CanvasRenderingContext2D, f: Rect, how: HomeStyle["floorKind"], base: string): void {
+  const px = painter(ctx);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(f.x, f.y, f.w, f.h);
+  ctx.clip();
+  px(f.x, f.y, f.w, f.h, base);
+  const right = f.x + f.w;
+  const bottom = f.y + f.h;
+  if (how === "boards") {
+    for (let y = f.y, row = 0; y < bottom; y += 5, row++) {
+      px(f.x, y, f.w, 1, tone(base, 0.13));
+      for (let x = f.x + ((row * 13) % 24); x < right; x += 24) {
+        px(x, y, 1, 5, tone(base, 0.13));
+        if ((x + row) % 3 === 0) px(x + 1, y + 1, 23, 4, tone(base, -0.07));
+      }
+    }
+  } else if (how === "parquet") {
+    // short narrow blocks, each row shifted by half
+    for (let y = f.y, row = 0; y < bottom; y += 4, row++)
+      for (let x = f.x - (row % 2) * 6, i = row; x < right; x += 12, i++) {
+        px(x, y, 12, 4, tone(base, [0, 0.05, -0.12][i % 3]));
+        px(x, y + 3, 12, 1, tone(base, 0.1));
+      }
+  } else if (how === "carpet") {
+    dither(px, f.x, f.y, f.w, f.h, base, tone(base, 0.06), 0.3);
+  } else {
+    // straw mats: woven lines, cloth edges, laid in shifted rows
+    const h = Math.ceil(f.h / 2);
+    for (let row = 0; row < 2; row++)
+      for (let x = f.x - row * 22; x < right; x += 44) {
+        const y = f.y + row * h;
+        for (let i = 2; i < h; i += 2) px(x, y + i, 44, 1, tone(base, 0.05));
+        px(x, y, 44, 1, "#55603f");
+        px(x, y + h - 1, 44, 1, "#55603f");
+        px(x, y, 1, h, tone(base, 0.22));
+      }
+  }
+  ctx.restore();
+}
+
+export function paintRoom(ctx: CanvasRenderingContext2D, room: Exclude<RoomId, "outside">, r: Rect, season: string, snow: boolean, area: AreaKind, { phase, weather }: Outside = { phase: "day", weather: "晴れ" }, kind: HomeKind = "一戸建て"): void {
   const sky = skyColors(phase, weather);
   const px = painter(ctx);
   const wh = wallHeight(r);
@@ -139,38 +177,32 @@ export function paintRoom(ctx: CanvasRenderingContext2D, room: Exclude<RoomId, "
     // stepping stones from the gate
     for (let i = 0; i < 4; i++) px(r.x + 6 + i * 11, floor + 10 + i * 4, 7, 3, snow ? "#cfd8df" : "#b8b2a4");
   } else {
-    const [wall, wallDark] = WALL[room] ?? ["#f2eadb", "#e0d4bd"];
+    const style = HOME_STYLE[kind];
+    const [wall, wallDark] = style.wall[room];
     const kitchen = room === "kitchen";
     px(r.x, r.y, r.w, wh, wall);
     if (kitchen) {
       // tiles
       for (let y = r.y + 12; y < floor - 3; y += 5) px(r.x, y, r.w, 1, wallDark);
       for (let x = r.x + 5; x < r.x + r.w; x += 7) px(x, r.y + 12, 1, wh - 15, wallDark);
-    } else {
+    } else if (style.wallKind === "stripes") {
       // striped paper above a panelled base
       for (let x = r.x + 3; x < r.x + r.w; x += 8) px(x, r.y, 3, wh - 9, tone(wallDark, -0.35));
       px(r.x, floor - 9, r.w, 9, wallDark);
       px(r.x, floor - 10, r.w, 1, tone(wallDark, 0.18));
       for (let x = r.x + 6; x < r.x + r.w; x += 12) px(x, floor - 8, 1, 5, tone(wallDark, 0.1));
     }
-    px(r.x, r.y, r.w, 2, tone(wallDark, 0.12));
-    px(r.x, floor - 3, r.w, 3, "#a87a4c");
-    px(r.x, floor - 3, r.w, 1, "#c99d6b");
-    // floor
-    if (kitchen) {
-      for (let y = floor; y < r.y + r.h; y += 6)
-        for (let x = r.x; x < r.x + r.w; x += 8) px(x, y, Math.min(8, r.x + r.w - x), Math.min(6, r.y + r.h - y), ((x - r.x) / 8 + (y - floor) / 6) % 2 === 0 ? "#efe9dd" : "#d3dbd6");
-    } else {
-      const base = room === "study" ? "#9c7048" : room === "bedroom" ? "#c39464" : "#cc9f6a";
-      px(r.x, floor, r.w, r.h - wh, base);
-      for (let y = floor, row = 0; y < r.y + r.h; y += 5, row++) {
-        px(r.x, y, r.w, 1, tone(base, 0.13));
-        for (let x = r.x + ((row * 13) % 24); x < r.x + r.w; x += 24) {
-          px(x, y, 1, 5, tone(base, 0.13));
-          if ((x + row) % 3 === 0) px(x + 1, y + 1, Math.min(23, r.x + r.w - x - 1), 4, tone(base, -0.07));
-        }
-      }
+    if (style.wallKind === "timber") {
+      // plaster between posts, under a heavy beam
+      for (let x = r.x; x < r.x + r.w; x += 46) px(x, r.y, 3, wh, style.wood.woodDark);
+      px(r.x, r.y + 2, r.w, 3, style.wood.woodDark);
+      px(r.x, r.y + 2, r.w, 1, style.wood.wood);
     }
+    px(r.x, r.y, r.w, 2, tone(wallDark, 0.12));
+    px(r.x, floor - 3, r.w, 3, style.wood.wood);
+    px(r.x, floor - 3, r.w, 1, style.wood.woodLight);
+    if (kitchen) paintTiles(px, r, floor, style.kitchenFloor);
+    else paintFloor(ctx, { x: r.x, y: floor, w: r.w, h: r.h - wh }, style.floorKind, room === "study" ? style.floor.study : room === "bedroom" ? style.floor.bedroom : style.floor.main);
     // soft shade where the wall meets the floor
     px(r.x, floor, r.w, 2, "rgba(60,35,20,0.22)");
     px(r.x, floor + 2, r.w, 2, "rgba(60,35,20,0.1)");
@@ -187,11 +219,19 @@ export function paintRoom(ctx: CanvasRenderingContext2D, room: Exclude<RoomId, "
     px(wx + 7, wy, 2, 12, "#7a5230");
     px(wx, wy + 5, 16, 1, "#7a5230");
     px(wx - 2, wy + 12, 20, 2, "#a87a4c");
-    const curtain = room === "kids" ? "#f08a24" : kitchen ? "#f2c14e" : room === "study" ? "#4f7a6a" : "#d9503a";
-    for (const cx of [wx - 5, wx + 16]) {
-      px(cx, wy - 2, 5, 16, curtain);
-      px(cx + 1, wy - 2, 1, 16, tone(curtain, -0.25));
-      px(cx + 4, wy - 2, 1, 16, tone(curtain, 0.2));
+    if (style.curtain) {
+      const curtain = style.curtain[room];
+      for (const cx of [wx - 5, wx + 16]) {
+        px(cx, wy - 2, 5, 16, curtain);
+        px(cx + 1, wy - 2, 1, 16, tone(curtain, -0.25));
+        px(cx + 4, wy - 2, 1, 16, tone(curtain, 0.2));
+      }
+    } else {
+      // paper screens slid open to both sides
+      for (const cx of [wx - 9, wx + 17]) {
+        px(cx, wy - 2, 8, 16, style.wood.wood);
+        for (const ox of [1, 4]) for (const oy of [0, 5, 10]) px(cx + ox, wy - 1 + oy, 3, 4, "#fbf6e6");
+      }
     }
     px(wx - 6, wy - 3, 28, 1, "#5a3a1e");
     // wall decorations
