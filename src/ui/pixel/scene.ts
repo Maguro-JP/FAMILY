@@ -8,13 +8,14 @@ import { Application, Container, Graphics, Sprite, Text, Texture } from "pixi.js
 import { seasonOf } from "../../sim/lifecycle";
 import type { Member, World } from "../../sim/types";
 import { placeOf } from "../../sim/world";
-import { areasFor, dayPhase, layout, ROAD_BAND, TOWN_BAND } from "../House";
+import { areasFor, dayPhase, layout, ROAD_BAND, TOWN_BAND } from "../layout";
 import { INK, sprite } from "./art";
 import { framesFor, type CharacterFrames } from "./characters";
 import { DOOR_AT, doorTextures, ENTRANCE_AT, ENTRANCE_ROOM, entranceTextures, HOME_ROOMS, type Door } from "./doors";
 import { furnitureIn, seatFor, stoveFrame, tvFrame, type PoseKind, type Seat } from "./furniture";
 import { paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
+import { isTown, reroute, type Street, type Waypoint } from "./route";
 import { GLASS, GLASS_SHINE, LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
 import { tex } from "./textures";
 
@@ -40,6 +41,8 @@ interface Actor {
   fadingOut: boolean;
   facing: 1 | -1;
   area: string;
+  /** The room or town place they are in right now, while `area` is where they are headed. */
+  here: string;
   frames: CharacterFrames;
   member: Member;
   clock: number;
@@ -51,18 +54,6 @@ interface Actor {
 }
 
 type Animated = { sprite: Sprite; frames: { off: Texture; on: Texture[] }; use: "tv" | "cook" };
-
-/**
- * A point on a walk. `enter`: fade out here (through `door` if given).
- * `jump`: appear here at once (out of `door` if given) instead of walking.
- */
-interface Waypoint {
-  x: number;
-  y: number;
-  enter?: boolean;
-  jump?: boolean;
-  door?: string;
-}
 
 function hash(text: string): number {
   let h = 2166136261;
@@ -363,51 +354,6 @@ export class FamilyScene {
     if (d) d.openFor = 0.7;
   }
 
-  /**
-   * The walk from one place to another. Inside the home people go out through their room's
-   * door and come in through the other room's door; going out they leave by the door and
-   * walk along the road.
-   */
-  private routeTo(actor: Actor, from: string, to: string, target: { x: number; y: number }): Waypoint[] {
-    const fromDoor = this.doors.get(from);
-    const toDoor = this.doors.get(to);
-    const fromTown = from.length > 0 && isTown(from);
-    const toTown = isTown(to);
-    if (!from || from === to) return [target];
-    if (fromTown && toTown) return [{ x: actor.x, y: this.walkY }, { x: target.x, y: this.walkY }, target];
-    if (fromDoor && toDoor) {
-      return [{ ...fromDoor.foot, enter: true, door: from }, { ...toDoor.foot, jump: true, door: to }, target];
-    }
-    const entrance = this.doors.get("entrance");
-    const living = this.doors.get(ENTRANCE_ROOM);
-    if (fromDoor && toTown && entrance && living) {
-      // Leave the room, cross the living room, and go out through the front door.
-      const toLiving: Waypoint[] = from === ENTRANCE_ROOM ? [] : [{ ...fromDoor.foot, enter: true, door: from }, { ...living.foot, jump: true, door: ENTRANCE_ROOM }];
-      return [
-        ...toLiving,
-        { ...entrance.foot, enter: true, door: "entrance" },
-        { x: entrance.foot.x, y: this.roadY + 3, jump: true },
-        { x: entrance.foot.x, y: this.walkY },
-        { x: target.x, y: this.walkY },
-        target,
-      ];
-    }
-    if (fromTown && toDoor && entrance && living) {
-      // Come home along the road, in at the front door, then on to the room.
-      const toRoom: Waypoint[] = to === ENTRANCE_ROOM ? [] : [{ ...living.foot, enter: true, door: ENTRANCE_ROOM }, { ...toDoor.foot, jump: true, door: to }];
-      return [
-        { x: actor.x, y: this.walkY },
-        { x: entrance.foot.x, y: this.walkY },
-        { x: entrance.foot.x, y: this.roadY + 3, enter: true },
-        { ...entrance.foot, jump: true, door: "entrance" },
-        ...toRoom,
-        target,
-      ];
-    }
-    if (fromTown !== toTown) return [{ x: actor.x, y: this.walkY }, { x: target.x, y: this.walkY }, target];
-    return [target];
-  }
-
   /* -------------------------- characters -------------------------- */
 
   private targetOf(m: Member, spot: { x: number; area: string }, areas: ReturnType<typeof areasFor>): { x: number; y: number } {
@@ -425,6 +371,7 @@ export class FamilyScene {
     const spots = layout(world);
     const areas = areasFor(world);
     const seated = new Map<string, number>();
+    const street: Street = { feet: new Map([...this.doors].map(([id, d]) => [id, d.foot])), walkY: this.walkY, gateY: this.roadY + 3 };
     const alive = new Set(world.members.map((m) => m.id));
     for (const [id, actor] of this.actors) {
       if (!alive.has(id)) {
@@ -460,11 +407,10 @@ export class FamilyScene {
       actor.frames = framesFor(m);
       const last = actor.path.length ? actor.path[actor.path.length - 1] : { x: actor.x, y: actor.y };
       if (Math.abs(last.x - target.x) > 0.5 || Math.abs(last.y - target.y) > 0.5) {
-        // Already fading through a door: finish that, then go straight to the new spot.
-        actor.path = actor.fadingOut ? [{ ...actor.path[0], jump: true }, target] : this.routeTo(actor, actor.area, spot.area, target);
-        actor.fadingOut = false;
+        actor.path = reroute(actor, actor.here, actor.path, actor.fadingOut, spot.area, target, street);
       }
       actor.area = spot.area;
+      actor.here ||= spot.area;
       actor.label.text = m.name;
       const says = m.says && m.action === "talk" ? m.says : "";
       actor.bubbleText.text = says;
@@ -510,7 +456,7 @@ export class FamilyScene {
     const zz = new Text({ text: "Zz", style: { fontFamily: "monospace", fontSize: 13, fill: 0xdfe4ff, stroke: { color: 0x1f1a17, width: 2 }, fontWeight: "bold" } });
     zz.visible = false;
     this.ui.addChild(label, zz, bubble);
-    return { id: m.id, body, prop, seat: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, area: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3 };
+    return { id: m.id, body, prop, seat: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3 };
   }
 
   /* -------------------------- per-frame -------------------------- */
@@ -552,6 +498,7 @@ export class FamilyScene {
         a.x = next.x;
         a.y = next.y;
         this.openDoor(next.door);
+        if (next.place) a.here = next.place;
         a.path.shift();
       } else if (next) {
         const dx = next.x - a.x;
@@ -572,6 +519,7 @@ export class FamilyScene {
           if (Math.abs(dx) > 0.3) a.facing = dx < 0 ? -1 : 1;
         }
       }
+      if (a.path.length === 0) a.here = a.area;
       const m = a.member;
       const settled = !moving && a.path.length === 0;
       const pose: PoseKind = settled && a.seat ? a.seat.pose : "stand";
@@ -744,8 +692,3 @@ function mix(a: string, b: string, t: number): string {
   const ch = (s: number) => Math.round(p(a, s) + (p(b, s) - p(a, s)) * t);
   return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, "0")}`;
 }
-
-function isTown(area: string): boolean {
-  return ["school", "office", "shop", "park", "cafe", "away"].includes(area);
-}
-

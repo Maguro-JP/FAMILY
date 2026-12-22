@@ -1,32 +1,51 @@
 import { useEffect, useRef, useState } from "react";
+import { seasonOf } from "../sim/lifecycle";
 import { spectacleOf, type Spectacle } from "../sim/spectacle";
-import type { LogEntry, World } from "../sim/types";
+import type { LogEntry, Member, World } from "../sim/types";
+import { MOMENT_H, MOMENT_W, paintMoment, type Moment } from "./pixel/moments";
 
-const ICON: Record<Spectacle["kind"], string> = {
-  birth: "👶", death: "🕯️", wedding: "💍", newYear: "🌸", quake: "⚠️", birthday: "🎂", move: "🏡", career: "💼", fortune: "🎉",
-};
-const SHOW_MS = 5000;
+const SHOW_MS = 6000;
+/** Moments that belong to the whole household; the others star the people they name. */
+const EVERYONE: Spectacle["kind"][] = ["newYear", "quake", "move"];
+
+type Scene = Spectacle & Moment;
 
 function keyOf(e: LogEntry): string {
   return `${e.at}|${e.text}`;
 }
 
+/** Who appears: the people named first, in the order they are named, then the rest of the family. */
+function castFor(s: Spectacle, now: Member[], before: Member[]): Member[] {
+  const gone = s.kind === "death" ? before.filter((m) => !now.some((n) => n.id === m.id)) : [];
+  const named = [...gone, ...now].filter((m) => s.text.includes(m.name)).sort((a, b) => s.text.indexOf(a.name) - s.text.indexOf(b.name));
+  if (EVERYONE.includes(s.kind)) return now;
+  const others = now.filter((m) => !named.includes(m));
+  return s.kind === "career" ? named : [...named, ...others];
+}
+
 /**
- * Plays a short full-screen scene for big moments (birth, death, wedding...).
+ * Plays a short scene for big moments (birth, death, wedding...), acted by the family itself.
  * Only entries that happen while watching are played; the away digest covers the rest.
  */
 export function SpectacleLayer({ world }: { world: World }) {
   // Entries already on screen when watching starts are not replayed (the away digest covers them).
   const seen = useRef(new Set(world.log.map(keyOf)));
-  const [queue, setQueue] = useState<Spectacle[]>([]);
+  const before = useRef(world.members);
+  const [queue, setQueue] = useState<Scene[]>([]);
 
   useEffect(() => {
-    const fresh = world.log.filter((e) => !seen.current.has(keyOf(e))).map(spectacleOf).filter((s): s is Spectacle => !!s);
+    const fresh = world.log
+      .filter((e) => !seen.current.has(keyOf(e)))
+      .map(spectacleOf)
+      .filter((s): s is Spectacle => !!s)
+      .map((s) => ({ ...s, cast: castFor(s, world.members, before.current), season: seasonOf(world.minutes), area: world.home.area }));
     seen.current = new Set(world.log.map(keyOf));
+    before.current = world.members;
     if (fresh.length) setQueue((q) => [...q, ...fresh].slice(-5));
   }, [world]);
 
   const current = queue[0];
+  const next = () => setQueue((q) => q.slice(1));
   useEffect(() => {
     if (!current) return;
     const timer = setTimeout(() => setQueue((q) => q.slice(1)), SHOW_MS);
@@ -35,16 +54,34 @@ export function SpectacleLayer({ world }: { world: World }) {
 
   if (!current) return null;
   return (
-    <div className={`spectacle spectacle-${current.kind}`} onClick={() => setQueue((q) => q.slice(1))} role="alert">
-      <div className="spectacle-particles" aria-hidden>
-        {Array.from({ length: 18 }, (_, i) => <span key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 6) * 0.35}s` }} />)}
-      </div>
-      <div className="spectacle-card">
-        <div className="spectacle-icon">{ICON[current.kind]}</div>
+    <div className={`spectacle spectacle-${current.kind}`} onClick={next} role="alert">
+      <div className="spectacle-card" key={keyOf({ at: current.at, text: current.text, kind: "system" })}>
+        <Stage scene={current} />
         <div className="spectacle-title">{current.title}</div>
         <p>{current.text}</p>
         <small>クリックで閉じる</small>
       </div>
     </div>
   );
+}
+
+function Stage({ scene }: { scene: Scene }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = canvas.current!.getContext("2d")!;
+    // Reduced motion: one still picture, taken after any shaking has stopped.
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return paintMoment(ctx, scene, 4);
+    const start = performance.now();
+    let frame = 0;
+    let last = -1;
+    const loop = (now: number) => {
+      const tick = Math.floor((now - start) / 66); // about 15 pictures a second suits pixel art
+      if (tick !== last) paintMoment(ctx, scene, Math.max(0, now - start) / 1000);
+      last = tick;
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+  }, [scene]);
+  return <canvas ref={canvas} className="spectacle-stage" width={MOMENT_W} height={MOMENT_H} aria-hidden />;
 }

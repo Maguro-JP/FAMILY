@@ -34,37 +34,13 @@ button { font: inherit; cursor: pointer; }
 .main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; padding: 16px; }
 @media (max-width: 860px) { .main { grid-template-columns: 1fr; } }
 
-
-.person.selected .art { filter: drop-shadow(0 0 4px var(--red)) drop-shadow(0 0 2px var(--red)); }
-.person.asleep .art { opacity: 0.55; }
-.person.asleep::after { content: "Zz"; position: absolute; top: 0; right: -4px; font-size: 12px; color: var(--grey); animation: floaty 2.4s ease-in-out infinite; }
-/* Same motions as Company's characters: breathing, blinking, talking. */
-.art { display: block; overflow: visible; transform-origin: 50% 100%; animation: breathe 3.2s ease-in-out infinite; }
-.art .eye { animation: blink 4.6s infinite; transform-origin: center; transform-box: fill-box; }
-.art .mouth { transform-origin: center; transform-box: fill-box; }
-.person.talking .art { animation: speak .32s ease-in-out infinite alternate; }
-.person.talking .mouth { animation: talk .28s ease-in-out infinite alternate; }
-.person.asleep .art, .person.asleep .eye { animation: none; }
-.person.asleep .eye { transform: scaleY(.15); }
-@keyframes breathe { 50% { transform: scaleY(1.025) translateY(-1px); } }
-@keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
-@keyframes talk { to { transform: scaleY(2.4); } }
-@keyframes speak { to { transform: translateY(-2px); } }
-@keyframes floaty { 50% { transform: translateY(-4px); } }
-.name { font-size: 12px; }
-.bubble {
-  position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
-  width: max-content; max-width: 180px; padding: 4px 8px; margin-bottom: 4px;
-  background: #fff; border: 2px solid var(--ink); border-radius: 8px; font-size: 12px; z-index: 2;
-}
-
 .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .card, .log { background: #fff; border: 2px solid var(--ink); padding: 10px 12px; }
 .card h2, .log h2 { margin: 0 0 8px; font-size: 15px; border-left: 6px solid var(--red); padding-left: 8px; }
 .card p { margin: 4px 0; font-size: 13px; }
 .family { list-style: none; margin: 0; padding: 0; }
 .family button { background: none; border: none; padding: 4px 0; text-align: left; width: 100%; font-size: 13px; display: flex; gap: 8px; align-items: center; }
-.family .art { animation: none; }
+
 .doing { display: block; color: var(--grey); font-size: 12px; }
 .seed { color: var(--grey); font-size: 11px; }
 .bar { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; font-size: 12px; margin: 4px 0; }
@@ -131,80 +107,23 @@ button { font: inherit; cursor: pointer; }
 /* Big-moment scenes */
 .spectacle { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(10, 10, 10, 0.55); animation: spec-fade 5s ease forwards; cursor: pointer; overflow: hidden; }
 .spectacle-card { background: #fff; border: 3px solid #111; box-shadow: 8px 8px 0 #e8452c; padding: 24px 36px; text-align: center; max-width: 440px; animation: spec-pop 0.6s cubic-bezier(.2,1.6,.4,1); }
-.spectacle-icon { font-size: 64px; animation: spec-bob 1.6s ease-in-out infinite; }
+
 .spectacle-title { font-size: 28px; font-weight: 800; letter-spacing: 0.2em; color: #e8452c; margin: 6px 0; }
 .spectacle-card small { color: #888; }
-.spectacle-particles span { position: absolute; top: -20px; width: 10px; height: 10px; border-radius: 50%; animation: spec-fall 3s linear infinite; }
-.spectacle-birth .spectacle-particles span, .spectacle-birthday .spectacle-particles span, .spectacle-fortune .spectacle-particles span, .spectacle-career .spectacle-particles span, .spectacle-move .spectacle-particles span { background: #ff9a1f; }
-.spectacle-wedding .spectacle-particles span { background: #fff; border: 1px solid #e8452c; }
-.spectacle-newYear .spectacle-particles span { background: #f7b6c8; border-radius: 50% 0; }
+
 .spectacle-death { background: rgba(0, 0, 0, 0.8); }
 .spectacle-death .spectacle-title { color: #111; }
-.spectacle-death .spectacle-particles span { background: #ffd27a; width: 4px; height: 4px; top: auto; bottom: -10px; animation-name: spec-rise; animation-duration: 4s; }
+
 .spectacle-quake .spectacle-card { animation: spec-shake 0.4s 4; }
-.spectacle-quake .spectacle-particles { display: none; }
+
 @keyframes spec-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes spec-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes spec-bob { 50% { transform: translateY(-6px); } }
-@keyframes spec-fall { to { transform: translateY(110vh) rotate(360deg); } }
-@keyframes spec-rise { to { transform: translateY(-110vh); opacity: 0; } }
 @keyframes spec-shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
 @media (prefers-reduced-motion: reduce) { .spectacle, .spectacle * { animation: none !important; } }
 
 /* ---- House and town map ---- */
 .stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.house { position: relative; border: 4px solid var(--ink); background: #fff; overflow: hidden; }
-.sky { position: relative; height: 34px; background: linear-gradient(90deg, #9fd3f0, #d9f0fb); border-bottom: 3px solid var(--ink); transition: background 2s; }
-.phase-dawn .sky { background: linear-gradient(90deg, #f7b98a, #fde2c4); }
-.phase-dusk .sky { background: linear-gradient(90deg, #e8603c, #f5a45b); }
-.phase-night .sky { background: linear-gradient(90deg, #12172e, #2b3358); }
-.weather-雨 .sky, .weather-台風 .sky, .weather-くもり .sky { filter: grayscale(0.6) brightness(0.85); }
-.sun { position: absolute; top: 7px; left: 50%; width: 20px; height: 20px; border-radius: 50%; background: var(--orange); border: 2px solid var(--ink); }
-.sun.dawn { left: 12%; } .sun.dusk { left: 84%; background: var(--red); }
-.sun.night { left: 70%; background: #f4efd2; box-shadow: inset -6px 0 0 #c9c3a3; }
-.season-tag { position: absolute; right: 8px; top: 6px; font-size: 12px; font-weight: bold; background: var(--ink); color: var(--paper); padding: 1px 8px; }
-.map { position: relative; aspect-ratio: 16 / 10.5; min-height: 420px; }
-.area { position: absolute; border: 2px solid var(--ink); padding: 6px; overflow: hidden; transition: background 2s; }
-.room { background: #fff; }
-.room-garden { background: repeating-linear-gradient(45deg, #f3f8ea, #f3f8ea 8px, #e7f0d8 8px, #e7f0d8 16px); }
-.town { background: #ece7dc; border-style: dashed; }
-.town .room-name { background: var(--grey); }
-.town-park { background: #e2edd3; }
-.road { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(90deg, #444 0 18px, #f7f4ee 18px 30px); background-size: 30px 3px; background-repeat: repeat-x; background-position: 0 50%; background-color: #444; }
-.room-name { position: relative; z-index: 1; font-size: 12px; font-weight: bold; letter-spacing: 0.08em; display: inline-block; padding: 1px 6px; background: var(--ink); color: var(--paper); }
-.count { margin-left: 6px; background: var(--orange); color: var(--ink); padding: 0 5px; border-radius: 8px; font-size: 11px; }
-.furniture { position: absolute; left: 6px; right: 6px; bottom: 4px; width: calc(100% - 12px); height: 55%; fill: none; stroke: var(--ink); stroke-width: 2; opacity: 0.35; }
-.furniture .f-fill { fill: #f1ede4; } .furniture .f-soft { fill: #f6d9bd; } .furniture .f-accent { fill: var(--orange); }
-.furniture .f-screen { fill: #333; } .furniture .f-leaf { fill: #bcd9a0; }
-.phase-night .room { background: #2a2f44; }
-.phase-night .room.lit { background: #fff1d6; }
-.phase-night .town { background: #3a3d4a; }
-.phase-night .furniture { stroke: #c9c3a3; }
-.phase-dusk .room { background: #fff3e6; }
-.weather-fx { position: absolute; inset: 0; pointer-events: none; }
-.weather-fx span { position: absolute; top: -10px; width: 2px; height: 12px; background: #6a8fb3; animation: rain 0.8s linear infinite; }
-.weather-fx.snow span { width: 5px; height: 5px; border-radius: 50%; background: #fff; border: 1px solid #aab; animation: snow 3s linear infinite; }
-.weather-fx.storm span { animation-duration: 0.45s; transform: rotate(20deg); }
-@keyframes rain { to { transform: translateY(240px); } }
-@keyframes snow { to { transform: translate(20px, 240px); } }
-
-.person {
-  position: absolute; z-index: 3; transform: translate(-50%, -100%);
-  display: flex; flex-direction: column; align-items: center; gap: 1px;
-  background: none; border: none; padding: 0;
-  transition: left 1.8s ease-in-out, top 1.8s ease-in-out;
-}
-.person .body { display: block; transform: scaleX(var(--face, 1)); }
-.person.walking .art { animation: step 0.3s ease-in-out infinite alternate; }
-.person.act-clean .art, .person.act-play .art, .person.act-cook .art { animation: busy 0.6s ease-in-out infinite alternate; }
-.person.act-play .art { animation: hop 0.5s ease-in-out infinite alternate; }
-@keyframes step { from { transform: translateY(0) rotate(-3deg); } to { transform: translateY(-4px) rotate(3deg); } }
-@keyframes busy { to { transform: rotate(4deg); } }
-@keyframes hop { to { transform: translateY(-8px); } }
-.person .name { font-size: 11px; background: rgba(255,255,255,0.85); padding: 0 4px; border-radius: 3px; }
-.phase-night .person .name { background: rgba(0,0,0,0.6); color: #fff; }
-.bubble.thought { border-style: dashed; color: #555; }
-.bubble.thought::before { content: "💭 "; }
 
 .day-progress { height: 4px; background: #ddd; }
 .day-progress div { height: 100%; background: var(--red); transition: width 1s linear; }
@@ -227,13 +146,12 @@ button { font: inherit; cursor: pointer; }
 .log-news { color: #2b4a7a; }
 .log-thought { color: #666; font-style: italic; }
 
-@media (max-width: 860px) { .today { grid-template-columns: 1fr; } .map { min-height: 360px; } }
-@media (prefers-reduced-motion: reduce) { .person, .person .art, .weather-fx span { transition: none !important; animation: none !important; } }
+@media (max-width: 860px) { .today { grid-template-columns: 1fr; } }
 
 /* ---- Money, choices and the god's window ---- */
 .purse { margin-left: 12px; font-size: 15px; color: var(--orange); }
 .purse.minus, .savings.minus strong { color: #ff6b5b; }
-.home-tag { position: absolute; left: 8px; top: 6px; font-size: 12px; font-weight: bold; background: #fff; border: 2px solid var(--ink); padding: 0 8px; }
+
 .choice-banner { display: flex; gap: 10px; align-items: center; background: #fff; border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--orange); padding: 8px 12px; font-size: 13px; animation: spec-pop 0.4s ease-out; }
 .choice-banner > div { display: flex; flex-direction: column; gap: 2px; }
 .choice-banner small { color: var(--grey); }
@@ -278,83 +196,6 @@ button { font: inherit; cursor: pointer; }
 .orders { margin: 0; padding-left: 18px; font-size: 12px; }
 .quick summary { cursor: pointer; font-size: 13px; margin-top: 8px; color: var(--grey); }
 
-/* ---- Graphics: rooms with walls, floors, windows and coloured furniture ---- */
-.room { --wall: #fbf6ec; --floor: #d9b98c; background: linear-gradient(to bottom, var(--wall) 0 70%, var(--floor) 70% 100%); }
-.room::after { content: ""; position: absolute; left: 0; right: 0; top: 70%; height: 30%; background: repeating-linear-gradient(90deg, transparent 0 38px, rgba(0,0,0,0.07) 38px 40px); pointer-events: none; }
-.room-bedroom { --wall: #f3ece4; --floor: #c9a77c; }
-.room-kids { --wall: #eef5f0; --floor: #d6b98e; }
-.room-study { --wall: #efe9df; --floor: #a88160; }
-.room-kitchen { --wall: #fdf7ea; background: linear-gradient(to bottom, var(--wall) 0 70%, transparent 70%), repeating-conic-gradient(#e2d9c6 0 25%, #f7f2e8 0 50%) 0 0 / 16px 16px; }
-.room-living { --wall: #fbf3e3; --floor: #c99d6b; }
-.room-garden { background: linear-gradient(to bottom, transparent 0 60%, #8fbf6a 60% 100%), repeating-linear-gradient(45deg, #f3f8ea, #f3f8ea 8px, #e7f0d8 8px, #e7f0d8 16px); }
-.room-garden::after { display: none; }
-.window { position: absolute; top: 18%; right: 34%; width: 15%; max-width: 70px; height: 28%; border: 3px solid #6b4a2a; background: var(--sky, #9fd3f0); box-shadow: inset 0 0 0 2px #fff; }
-.window::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 2px solid #6b4a2a; }
-.phase-dawn .window { --sky: #fbc79a; } .phase-dusk .window { --sky: #f0864f; } .phase-night .window { --sky: #1b2140; }
-.weather-雨 .window, .weather-台風 .window, .weather-くもり .window { filter: grayscale(0.6); }
-.lamp { position: absolute; top: 0; left: 30%; width: 40%; height: 70%; background: radial-gradient(ellipse at 50% 0, rgba(255, 214, 140, 0.55), transparent 70%); pointer-events: none; }
-.furniture { opacity: 1; stroke: #2a2522; stroke-width: 1.6; height: 60%; z-index: 1; }
-.furniture .f-fill { fill: #b98a5a; } .furniture .f-soft { fill: #e8774e; } .furniture .f-accent { fill: var(--orange); }
-.furniture .f-screen { fill: #2c3440; } .furniture .f-leaf { fill: #6fae55; }
-.room-bedroom .f-fill { fill: #f2e6d4; } .room-bedroom .f-soft { fill: #fff; }
-.room-kitchen .f-fill { fill: #e7ecef; }
-.phase-night .room:not(.lit) { filter: brightness(0.45) saturate(0.7); }
-.phase-night .furniture { stroke: #2a2522; }
-.phase-dusk .room { filter: sepia(0.15); }
-
-/* ---- Town buildings ---- */
-.town { background: linear-gradient(to bottom, #e8f1f7 0 74%, #bdb6a8 74% 100%); border-style: solid; border-width: 1px; }
-.town-park { background: linear-gradient(to bottom, #e8f1f7 0 74%, #9cc47a 74% 100%); }
-.building { position: absolute; left: 4px; right: 4px; bottom: 6px; width: calc(100% - 8px); height: 62%; stroke: #2a2522; stroke-width: 1.4; }
-.building .win { fill: #cfe6f5; }
-.building .awning { fill: url(#none); fill: #e8452c; }
-.phase-night .town { background: linear-gradient(to bottom, #222842 0 74%, #4a4752 74% 100%); }
-.phase-night .building .win { fill: #ffd98a; }
-.phase-night .building { filter: brightness(0.75); }
-.town .room-name { background: rgba(42, 37, 34, 0.85); }
-
-/* ---- Sky ---- */
-.sky { height: 46px; overflow: hidden; }
-.sun { top: 8px; width: 24px; height: 24px; background: radial-gradient(circle at 40% 40%, #ffd25c, var(--orange)); box-shadow: 0 0 14px rgba(255, 170, 60, 0.8); transition: left 1s linear; transform: translateX(-50%); }
-.sun.dusk { background: radial-gradient(circle at 40% 40%, #ff9a5c, var(--red)); }
-.moon { position: absolute; right: 18%; top: 8px; width: 22px; height: 22px; border-radius: 50%; background: #f4efd2; box-shadow: inset -7px 0 0 #c9c3a3, 0 0 12px rgba(244, 239, 210, 0.6); }
-.star { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff; animation: twinkle 2.4s ease-in-out infinite; }
-.star:nth-child(2n) { animation-delay: 1.2s; }
-@keyframes twinkle { 50% { opacity: 0.3; } }
-.cloud { position: absolute; top: 10px; width: 64px; height: 18px; border-radius: 12px; background: #fff; opacity: 0.9; animation: drift 60s linear infinite; }
-.cloud::before { content: ""; position: absolute; left: 14px; top: -10px; width: 28px; height: 24px; border-radius: 50%; background: inherit; }
-.cloud.small { transform: scale(0.6); }
-.weather-雨 .cloud, .weather-台風 .cloud { background: #9aa3ad; }
-@keyframes drift { from { margin-left: -10%; } to { margin-left: 10%; } }
-
-/* ---- Characters: walking legs and arms ---- */
-.person .art { filter: drop-shadow(0 2px 0 rgba(0,0,0,0.15)); }
-.person.walking .leg-l { animation: leg 0.35s ease-in-out infinite alternate; }
-.person.walking .leg-r { animation: leg 0.35s ease-in-out infinite alternate-reverse; }
-.person.walking .arm-l { animation: arm 0.35s ease-in-out infinite alternate; }
-.person.walking .arm-r { animation: arm 0.35s ease-in-out infinite alternate-reverse; }
-.leg, .arm { transform-box: fill-box; transform-origin: 50% 0; }
-@keyframes leg { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
-@keyframes arm { from { transform: rotate(16deg); } to { transform: rotate(-16deg); } }
-.person.act-clean .arm-r, .person.act-cook .arm-r { animation: arm 0.5s ease-in-out infinite alternate; }
-.person.asleep:not(.robot) .art { transform: rotate(-80deg) translate(-20%, 10%); opacity: 0.85; }
-@media (prefers-reduced-motion: reduce) { .leg, .arm, .cloud, .star { animation: none !important; } }
-.backdrop { position: absolute; left: 0; width: 100%; z-index: 1; pointer-events: none; }
-.backdrop .bd, .backdrop .bd rect, .backdrop .bd path { fill: #b8c7d4; }
-.backdrop .sea { fill: #8cc0de !important; }
-.phase-night .backdrop .bd, .phase-night .backdrop .bd rect, .phase-night .backdrop .bd path { fill: #2f3654; }
-.phase-dusk .backdrop .bd, .phase-dusk .backdrop .bd rect, .phase-dusk .backdrop .bd path { fill: #c98a74; }
-.town { background: linear-gradient(to bottom, transparent 0 74%, #bdb6a8 74% 100%); }
-.town-park { background: linear-gradient(to bottom, transparent 0 74%, #9cc47a 74% 100%); }
-.map { background: linear-gradient(to bottom, #fff 0 62%, #dbe9f3 62% 100%); }
-.phase-dawn .map { background: linear-gradient(to bottom, #fff 0 62%, #fbe0c8 62% 100%); }
-.phase-dusk .map { background: linear-gradient(to bottom, #fff 0 62%, #f3b38e 62% 100%); }
-.phase-night .map { background: linear-gradient(to bottom, #fff 0 62%, #1b2140 62% 100%); }
-.phase-night .town { background: linear-gradient(to bottom, transparent 0 74%, #4a4752 74% 100%); }
-.area.town, .area.room { z-index: 2; }
-.building { height: 70%; }
-.person { z-index: 4; }
-
 /* ---- Pixel-art view ---- */
 .pixel-house { position: relative; border: 4px solid var(--ink); background: #1f1a17; box-shadow: 6px 6px 0 rgba(31, 26, 23, 0.18); }
 .pixel-host { width: 100%; aspect-ratio: 384 / 240; overflow: hidden; }
@@ -371,3 +212,31 @@ button { font: inherit; cursor: pointer; }
   .area-label b { font-size: 8px; padding: 0 2px; margin-left: 2px; }
   .pixel-tag { font-size: 8px; padding: 0 4px; border-width: 1px; top: 2px; }
 }
+
+/* ---- Portraits, family list, moments and digest in the same pixel style ---- */
+canvas.portrait, .spectacle-stage, .digest img { image-rendering: pixelated; flex: none; }
+canvas.portrait { display: block; border: 2px solid var(--ink); }
+.family { display: grid; gap: 6px; }
+.family button { padding: 4px; gap: 10px; border: 2px solid transparent; }
+.family button:hover, .family button:focus-visible { border-color: var(--ink); background: #fff4e8; outline: none; }
+.member-head { align-items: flex-start; padding-right: 20px; }
+.member-head p { line-height: 1.45; }
+.spectacle { padding: 16px; animation-duration: 6s; }
+.spectacle-card { padding: 0 0 14px; width: min(100%, 540px); max-width: none; overflow: hidden; }
+.spectacle-stage { display: block; width: 100%; aspect-ratio: 176 / 84; border-bottom: 3px solid var(--ink); }
+.spectacle-title { margin: 12px 0 4px; }
+.spectacle-card p { margin: 4px 20px 8px; }
+.digest-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.digest-counts span { display: flex; align-items: center; gap: 5px; background: #fff; border: 2px solid var(--ink); padding: 2px 8px; font-size: 13px; }
+.digest-counts b { color: var(--red); }
+.digest img { width: 26px; height: 26px; }
+.digest-year { background: #fff; border: 2px solid var(--ink); padding: 8px 12px; margin-bottom: 8px; }
+.digest-year h3 { margin: 0 0 4px; font-size: 14px; color: var(--red); }
+.digest-year ul { margin: 0; }
+.digest-year li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: center; border: none; line-height: 1.45; }
+.digest-year time { display: block; font-size: 11px; color: var(--grey); }
+.digest-year .quiet { margin: 0; font-size: 13px; color: var(--grey); }
+.digest-year details { font-size: 12.5px; margin-top: 4px; }
+.digest-year summary { cursor: pointer; color: var(--grey); }
+.digest-year details p { margin: 3px 0 3px 14px; }
+.digest > button { position: sticky; bottom: 0; width: 100%; padding: 10px; }

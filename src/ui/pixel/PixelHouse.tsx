@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { AREA_INFO, homeLabel } from "../../sim/economy";
-import { areasFor, layout } from "../House";
+import { areasFor, layout } from "../layout";
 import { toPx, VIEW_H, VIEW_W } from "./scenery";
 
 const AREA_NAME: Record<string, string> = { bedroom: "寝室", kids: "子ども部屋", study: "書斎", living: "リビング", kitchen: "キッチン", garden: "庭", school: "学校", office: "職場", shop: "商店街", cafe: "友だちの家", away: "遠出" };
