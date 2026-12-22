@@ -13,7 +13,7 @@ import { INK, sprite } from "./art";
 import { framesFor, type CharacterFrames } from "./characters";
 import { DOOR_AT, doorTextures, ENTRANCE_AT, ENTRANCE_ROOM, entranceTextures, HOME_ROOMS, type Door } from "./doors";
 import { furnitureIn, seatFor, stoveFrame, tvFrame, type PoseKind, type Seat } from "./furniture";
-import { paintLighting } from "./lighting";
+import { lampsIn, paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
 import { GLASS, GLASS_SHINE, LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
@@ -201,6 +201,13 @@ export class FamilyScene {
         s.anchor.set(0.5, 1);
         s.position.set(f.x, f.base + 1);
         s.zIndex = f.flat ? 0 : f.base;
+        if (!f.flat) {
+          // Its shadow lies on the floor, a little to the right, with clipped ends.
+          ctx.fillStyle = "rgba(60,35,20,0.28)";
+          const left = Math.round(f.x - f.img.width / 2);
+          ctx.fillRect(left + 2, f.base, f.img.width, 2);
+          ctx.fillRect(left + 3, f.base + 2, f.img.width - 2, 1);
+        }
         this.people.addChild(s);
         this.furniture.push(s);
         // Things against the wall end above the floor people use; the rest stand in the way.
@@ -292,13 +299,13 @@ export class FamilyScene {
   private paintLight(world: World): void {
     const phase = dayPhase(world.minutes);
     const areas = areasFor(world);
-    const litRooms = world.home.rooms.filter((r) => world.members.some((m) => m.room === r && m.action !== "sleep"));
-    const key = `${phase}|${litRooms.join(",")}|${this.bgKey}|${world.weather}`;
+    const busy = (room: string) => [...new Set(world.members.filter((m) => m.room === room && m.role !== "犬" && m.role !== "猫").map((m) => m.action))].sort();
+    const key = `${phase}|${world.home.rooms.map(busy).join("/")}|${this.bgKey}|${world.weather}`;
     if (key === this.lightKey) return;
     this.lightKey = key;
     const rooms = Object.entries(areas)
       .filter(([id]) => !isTown(id))
-      .map(([id, a]) => ({ id, rect: toPx(a!), lit: litRooms.includes(id as never) }));
+      .map(([id, a]) => ({ id, rect: toPx(a!), lamps: lampsIn(id, toPx(a!), busy(id)) }));
     replace(
       this.light,
       paintLighting({ phase, overcast: overcast(world.weather), rooms, road: toPx({ x: 0, ...ROAD_BAND, w: 100 }), lampXs: LAMP_XS }),
