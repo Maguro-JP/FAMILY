@@ -110,6 +110,21 @@ class ManualSaveTest(ServerTest):
         self.assertTrue(any(n.startswith("manual-") for n in json.loads(get(base + "/api/backups")[1])["backups"]))
 
 
+class SaveProblemTest(ServerTest):
+    def test_the_window_hears_why_the_file_was_not_written_until_it_is(self):
+        base = self.serve(EchoWriter())
+        saves = self.server.saver.store.dir
+        saves.write_text("a file where the folder should be", encoding="utf-8")
+        post(base + "/api/world", json.loads(saved_world(n=1)))
+        self.assertFalse(self.server.saver.flush())
+        reason = post(base + "/api/world", json.loads(saved_world(n=2)))["saveError"]
+        self.assertTrue(reason and not reason.isascii(), reason)
+
+        saves.unlink()
+        self.assertTrue(self.server.saver.flush())
+        self.assertIsNone(post(base + "/api/world", json.loads(saved_world(n=3)))["saveError"])
+
+
 class NewsTest(unittest.TestCase):
     def test_parse_and_cache(self):
         from family.news import NewsFeed

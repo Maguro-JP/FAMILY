@@ -13,6 +13,7 @@ import { Portrait } from "./pixel/Portrait";
 import { momentIcon } from "./pixel/moments";
 import { countMoments, digestByYear } from "../sim/digest";
 import { clockStep } from "./clock";
+import { LINKED, linkWarning, nextLink } from "./link";
 import { archiveWorld, downloadWorld, loadPreviousWorld, loadSavedWorld, loadWorld, saveWorld, swapWithPrevious } from "./storage";
 
 const WEATHER_ICON: Record<World["weather"], string> = { 晴れ: "☀", くもり: "☁", 雨: "☂", 雪: "❄", 台風: "🌀", 猛暑: "🔥" };
@@ -53,13 +54,20 @@ function Loader() {
   return <Host initial={initial} />;
 }
 
+interface Notice {
+  text: string;
+  /** Present on a failure, which stays until closed or tried again. */
+  retry?: () => void;
+}
+
 function stamped(world: World): string {
   return JSON.stringify({ ...world, savedAt: Date.now() });
 }
 
 function Host({ initial }: { initial: World }) {
   const [world, setWorld] = useState<World>(initial);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [link, setLink] = useState(LINKED);
   const [speed, setSpeed] = useState(0);
   const [paused, setPaused] = useState(false);
   const [model, setModel] = useState<string | null>(null);
@@ -72,6 +80,13 @@ function Host({ initial }: { initial: World }) {
   // The digest covers the house, so the clock waits until it is read: nothing happens unseen behind it.
   const holding = catchUp.running || catchUp.digest !== null;
   const startCatchUp = catchUp.start;
+  const warning = linkWarning(link);
+
+  useEffect(() => {
+    if (!notice || notice.retry) return;
+    const id = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(id);
+  }, [notice]);
 
   useEffect(() => {
     const check = () => checkLocalModel().then(setModel);
@@ -213,7 +228,10 @@ function Host({ initial }: { initial: World }) {
   useEffect(() => {
     if (catchUp.running) return; // keep the old savedAt until catching up is finished
     const share = () =>
-      fetch("/api/world", { method: "POST", headers: { "Content-Type": "application/json" }, body: stamped(worldRef.current) }).catch(() => {});
+      fetch("/api/world", { method: "POST", headers: { "Content-Type": "application/json" }, body: stamped(worldRef.current) })
+        .then((r) => (r.ok ? (r.json() as Promise<{ saveError?: string | null }>) : null))
+        .catch(() => null)
+        .then((answer) => setLink((l) => nextLink(l, answer)));
     const local = () => saveWorld(worldRef.current);
     share();
     local();
@@ -228,16 +246,18 @@ function Host({ initial }: { initial: World }) {
   }, [catchUp.running]);
 
   const saveNow = async () => {
+    const world = worldRef.current; // a retry comes later than the render it was made in
     saveWorld(world);
+    let reason = "PC のアプリが動いているか確かめてください";
     try {
       const res = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: stamped(world) });
       const body = (await res.json()) as { saved?: string; error?: string };
-      if (!res.ok) throw new Error(body.error ?? String(res.status));
-      setNotice(`保存しました（${body.saved}）`);
+      if (res.ok) return setNotice({ text: `保存しました（${body.saved}）` });
+      if (res.status === 500 && body.error) reason = body.error;
     } catch (error) {
-      setNotice(`ファイルへの保存に失敗しました。ブラウザ側には保存済みです（${String(error)}）`);
+      console.warn("save failed:", error);
     }
-    setTimeout(() => setNotice(null), 5000);
+    setNotice({ text: `ファイルに保存できませんでした（${reason}）。このブラウザには控えています。`, retry: saveNow });
   };
 
   const startNewFamily = async () => {
@@ -254,12 +274,12 @@ function Host({ initial }: { initial: World }) {
     const onDisk = await swapWithPrevious(worldRef.current, previous);
     setWorld(previous);
     if (!onDisk) {
-      setNotice("入れ替えた家族をファイルに残せませんでした。ブラウザ側には保存済みです");
-      setTimeout(() => setNotice(null), 5000);
+      setNotice({ text: "入れ替えた家族をファイルに保存できませんでした。このブラウザには控えています。", retry: saveNow });
     }
   };
 
   const toggleLan = async () => {
+    let reason = "PC のアプリが動いているか確かめてください";
     try {
       if (lanUrl) {
         await fetch("/api/lan/stop", { method: "POST" });
@@ -268,16 +288,30 @@ function Host({ initial }: { initial: World }) {
       }
       const res = await fetch("/api/lan/start", { method: "POST" });
       const body = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !body.url) throw new Error(body.error ?? `status ${res.status}`);
-      setLanUrl(body.url);
+      if (res.ok && body.url) return setLanUrl(body.url);
+      if (res.status === 500 && body.error) reason = body.error;
     } catch (error) {
-      alert(`スマホ向けの公開を切り替えられませんでした: ${String(error)}`);
+      console.warn("lan switch failed:", error);
     }
+    setNotice({ text: `スマホへの公開を切り替えられませんでした（${reason}）。`, retry: toggleLan });
   };
 
   return (
     <>
     <CatchUpPanel state={catchUp} />
+    {warning && (
+      <div className="link-warning" role="alert">
+        <span>{warning}</span>
+        <button onClick={() => downloadWorld(worldRef.current)}>家族を書き出す</button>
+      </div>
+    )}
+    {notice && (
+      <div className={`notice ${notice.retry ? "failed" : ""}`} role={notice.retry ? "alert" : "status"}>
+        <span>{notice.text}</span>
+        {notice.retry && <button onClick={notice.retry}>もう一度</button>}
+        <button onClick={() => setNotice(null)} aria-label="閉じる">×</button>
+      </div>
+    )}
     <WorldView
       world={world}
       hold={holding}
@@ -327,7 +361,6 @@ function Host({ initial }: { initial: World }) {
               新しい家族（ランダム）
             </button>
           </div>
-          {notice && <p className="lan">{notice}</p>}
           {lanUrl && (
             <p className="lan">
               同じ Wi-Fi のスマホで次の番地を開くと、見るだけの画面が出ます: <code>{lanUrl}</code>
@@ -491,22 +524,33 @@ function Viewer({ viewKey }: { viewKey: string }) {
   const [world, setWorld] = useState<World | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    const read = async (r: Response): Promise<string | null> => {
+      if (r.status === 204) return "PC 側で家族がまだ動いていません。";
+      if (!r.ok) return "見られませんでした。PC の画面に出た番地を開き直してください。";
+      const w = migrateWorld(await r.json());
+      if (w) setWorld(w);
+      return null;
+    };
     const load = () =>
       fetch(`/api/world?k=${encodeURIComponent(viewKey)}`)
-        .then(async (r) => {
-          if (r.status === 204) throw new Error("PC 側で家族がまだ動いていません。");
-          if (!r.ok) throw new Error("見られませんでした。PC の画面に出た番地を開き直してください。");
-          const w = migrateWorld(await r.json());
-          if (w) setWorld(w);
-          setError(null);
-        })
-        .catch((e: Error) => setError(e.message));
+        .then(read)
+        .catch(() => "PC とつながりません。PC のアプリが動いているか確かめてください。")
+        .then(setError);
     load();
     const id = setInterval(load, 2000);
     return () => clearInterval(id);
   }, [viewKey]);
   if (!world) return <p className="viewer-wait">{error ?? "読み込んでいます…"}</p>;
-  return <WorldView world={world} header={<div className="model">見守り表示{error ? `（${error}）` : ""}</div>} />;
+  return (
+    <>
+      {error && (
+        <div className="link-warning" role="alert">
+          <span>{error}最後に見えたのは {formatClock(world.minutes)} です。</span>
+        </div>
+      )}
+      <WorldView world={world} header={<div className="model">見守り表示</div>} />
+    </>
+  );
 }
 
 function WorldView({ world, hold, header, footer, god }: { world: World; hold?: boolean; header?: ReactNode; footer?: ReactNode; god?: GodActions }) {

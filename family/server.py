@@ -31,7 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from .saves import require_family
+from .saves import require_family, say_why
 
 MAX_INPUT_CHARS = 4000
 MAX_WORLD_BYTES = 2 * 1024 * 1024
@@ -224,7 +224,7 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=No
                     self._json(400, {"error": "invalid world"})
                     return
                 snapshot.set(data)
-                self._json(200, {"ok": True})
+                self._json(200, {"ok": True, "saveError": store.problem if store else None})
             elif path == "/api/save" and store is not None:
                 try:
                     data = self._body(MAX_WORLD_BYTES)
@@ -234,14 +234,14 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=No
                 except (ValueError, json.JSONDecodeError):
                     self._json(400, {"error": "invalid world"})
                 except OSError as error:
-                    self._json(500, {"error": str(error)})
+                    self._json(500, {"error": say_why(error)})
             elif path == "/api/previous" and store is not None:
                 try:
                     self._json(200, {"saved": store.save_previous(self._body(MAX_WORLD_BYTES))})
                 except (ValueError, json.JSONDecodeError):
                     self._json(400, {"error": "invalid world"})
                 except OSError as error:
-                    self._json(500, {"error": str(error)})
+                    self._json(500, {"error": say_why(error)})
             elif path == "/api/restore" and store is not None:
                 try:
                     request = json.loads(self._body(MAX_INPUT_CHARS))
@@ -250,12 +250,12 @@ def make_handler(writer, dist=DIST, snapshot=None, lan=None, news=None, store=No
                 except (ValueError, TypeError, KeyError):
                     self._json(400, {"error": "no such backup"})
                 except OSError as error:
-                    self._json(500, {"error": str(error)})
+                    self._json(500, {"error": say_why(error)})
             elif path == "/api/lan/start" and lan is not None:
                 try:
                     self._json(200, {"url": lan.start()})
                 except OSError as error:
-                    self._json(500, {"error": str(error)})
+                    self._json(500, {"error": say_why(error)})
             elif path == "/api/lan/stop" and lan is not None:
                 lan.stop()
                 self._json(200, {"ok": True})

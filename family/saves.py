@@ -10,6 +10,7 @@ Writes go to a temporary file first and are then renamed, so a crash while
 writing never leaves a broken current.json. The folder is FAMILY_HOME, or a
 per-user data folder by default.
 """
+import errno
 import json
 import os
 import sys
@@ -28,6 +29,23 @@ def default_home():
     if sys.platform == "win32":
         return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "AIFamily"
     return Path.home() / ".local" / "share" / "ai-family"
+
+
+REASONS = {
+    errno.ENOSPC: "ディスクの空きがありません",
+    errno.EACCES: "書き込みが許されていません",
+    errno.EPERM: "書き込みが許されていません",
+    errno.EROFS: "書き込みが許されていません",
+    errno.ENOENT: "保存先のフォルダがありません",
+    errno.EEXIST: "保存先のフォルダがありません",
+    errno.ENOTDIR: "保存先のフォルダがありません",
+    errno.EADDRINUSE: "同じ番号を、ほかのアプリが使っています",
+}
+
+
+def say_why(error):
+    """The reason of an OSError in words the window can show."""
+    return REASONS.get(error.errno, f"エラー番号 {error.errno}")
 
 
 def require_family(data):
@@ -52,6 +70,7 @@ class SaveStore:
         self.clock = clock
         self._lock = threading.Lock()
         self._last_backup = self._newest_auto_backup_time()
+        self.problem = None  # why the last save failed; the window shows it until one succeeds
 
     @property
     def current(self):
@@ -72,6 +91,15 @@ class SaveStore:
     def save(self, data, manual=False):
         """Writes current.json; adds an hourly backup, and a named one for manual saves."""
         require_family(data)  # before touching the file
+        try:
+            path = self._save(data, manual)
+        except OSError as error:
+            self.problem = say_why(error)
+            raise
+        self.problem = None
+        return path
+
+    def _save(self, data, manual):
         with self._lock:
             _write_atomic(self.current, data)
             stamp = self._stamp()

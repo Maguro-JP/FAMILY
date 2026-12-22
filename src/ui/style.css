@@ -75,6 +75,10 @@ button { font: inherit; cursor: pointer; }
 .close { position: absolute; top: 6px; right: 8px; background: none; border: none; font-size: 18px; }
 .lan { font-size: 12px; background: #fff4e8; border-left: 4px solid var(--orange); padding: 6px 8px; margin: 0; word-break: break-all; }
 .viewer-wait { padding: 40px; text-align: center; }
+.link-warning { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 18px; background: var(--red); color: #fff; font-size: 14px; }
+.notice { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 14px; background: #fff; border: 3px solid var(--ink); border-left: 8px solid var(--orange); font-size: 14px; overflow-wrap: anywhere; }
+.notice.failed { border-left-color: var(--red); }
+.link-warning button, .notice button { flex: none; background: #fff; color: var(--ink); border: 2px solid var(--ink); padding: 4px 10px; font-size: 13px; }
 @media (max-width: 600px) {
 
   .top { padding: 8px 10px; }
