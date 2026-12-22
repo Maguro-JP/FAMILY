@@ -34,3 +34,4 @@
 | 2026-12-21 | 家の表示をドット絵＋PixiJS（2D 描画ライブラリー、MIT）に替えた。絵はすべてコードで描く | 外部素材のダウンロードが使えないため。DOM/SVG より動きと質感を作り込める。ゲームエンジンは不要と判断 | src/ui/pixel/（characters.ts 人物、scenery.ts 部屋と町、scene.ts 動き） |
 | 2026-12-21 | 部屋・場所の名前は HTML で重ね、人の名札と吹き出しは画面幅に合わせて縮める | Canvas 内の小さい文字はにじんで読めなかったため | src/ui/pixel/PixelHouse.tsx、scene.ts、style.css の .area-label |
 | 2026-12-22 | 家の中の部屋移動は、各部屋の奥の壁のドアを通る（ドアが開き、消えて、行き先のドアから現れる）。外出・帰宅も家のドアと道路を通る。庭は門 | 壁を突き抜けて歩くと不自然なため。断面図の家では階段より奥の壁のドアの方が分かりやすい | src/ui/pixel/scene.ts の DOOR_AT（位置）、routeTo（経路）、doorTextures（絵） |
+| 2026-12-22 | 玄関（赤いドアとマット）をリビングに置き、外出と帰宅は必ず玄関を通す。ほかの部屋からはリビングのドアを経由する | どの部屋からも直接外へ出ると不自然なため。リビングはどの家にもあるので置き場所として確実 | src/ui/pixel/scene.ts の ENTRANCE_ROOM・ENTRANCE_AT（位置）、entranceTextures（絵）、routeTo（経路） |

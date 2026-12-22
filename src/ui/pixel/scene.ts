@@ -72,8 +72,35 @@ interface Door {
 
 const HOME_ROOMS = ["bedroom", "kids", "study", "living", "kitchen", "garden"];
 /** Where the door sits along each room's back wall (fraction of the width), chosen to miss the furniture. */
-const DOOR_AT: Record<string, number> = { bedroom: 0.69, kids: 0.68, study: 0.68, living: 0.43, kitchen: 0.25, garden: 0.05 };
+const DOOR_AT: Record<string, number> = { bedroom: 0.69, kids: 0.68, study: 0.68, living: 0.86, kitchen: 0.25, garden: 0.05 };
 const FADE_SPEED = 5; // alpha per second
+
+/** The front door (玄関) is in the living room, which every home has. */
+const ENTRANCE_ROOM = "living";
+const ENTRANCE_AT = 0.43;
+
+function entranceTextures(): { closed: Texture; open: Texture } {
+  const draw = (open: boolean) => sprite(16, 22, (px) => {
+    px(1, 0, 14, 2, "#5a3a26"); // little roof over the door
+    px(2, 2, 12, 17, "#5a3a26"); // frame
+    if (open) {
+      px(3, 3, 10, 16, "#f6e7b8"); // daylight outside
+      px(3, 13, 10, 6, "#9fc6e0");
+      px(3, 3, 3, 16, "#c8412c"); // door swung open
+      px(3, 3, 1, 16, "#e8604a");
+    } else {
+      px(3, 3, 10, 16, "#c8412c");
+      px(5, 5, 6, 4, "#9fd0ee"); // small window
+      px(5, 5, 6, 1, "#ffffff");
+      px(4, 11, 8, 1, "#a8321f");
+      px(11, 12, 1, 2, "#f2c14e"); // handle
+    }
+    px(0, 19, 16, 3, "#7d8f5a"); // door mat
+    px(1, 20, 2, 1, "#2c2c2c"); // shoes on the mat
+    px(4, 20, 2, 1, "#2c2c2c");
+  });
+  return { closed: tex(draw(false)), open: tex(draw(true)) };
+}
 
 function doorTextures(gate: boolean): { closed: Texture; open: Texture } {
   if (gate) {
@@ -362,6 +389,15 @@ export class FamilyScene {
       s.position.set(x, r.y + wh - (gate ? 2 : 1));
       this.doorLayer.addChild(s);
       this.doors.set(id, { sprite: s, closed, open, foot: { x, y: r.y + wh + 3 }, openFor: 0 });
+      if (id === ENTRANCE_ROOM) {
+        const e = entranceTextures();
+        const ex = Math.round(r.x + r.w * ENTRANCE_AT);
+        const es = new Sprite(e.closed);
+        es.anchor.set(0.5, 1);
+        es.position.set(ex, r.y + wh + 2); // the mat lies on the floor
+        this.doorLayer.addChild(es);
+        this.doors.set("entrance", { sprite: es, closed: e.closed, open: e.open, foot: { x: ex, y: r.y + wh + 5 }, openFor: 0 });
+      }
     }
   }
 
@@ -384,19 +420,27 @@ export class FamilyScene {
     if (fromDoor && toDoor) {
       return [{ ...fromDoor.foot, enter: true, door: from }, { ...toDoor.foot, jump: true, door: to }, target];
     }
-    if (fromDoor && toTown) {
+    const entrance = this.doors.get("entrance");
+    const living = this.doors.get(ENTRANCE_ROOM);
+    if (fromDoor && toTown && entrance && living) {
+      // Leave the room, cross the living room, and go out through the front door.
+      const toLiving: Waypoint[] = from === ENTRANCE_ROOM ? [] : [{ ...fromDoor.foot, enter: true, door: from }, { ...living.foot, jump: true, door: ENTRANCE_ROOM }];
       return [
-        { ...fromDoor.foot, enter: true, door: from },
-        { x: fromDoor.foot.x, y: this.roadY, jump: true },
+        ...toLiving,
+        { ...entrance.foot, enter: true, door: "entrance" },
+        { x: entrance.foot.x, y: this.roadY, jump: true },
         { x: target.x, y: this.roadY },
         target,
       ];
     }
-    if (fromTown && toDoor) {
+    if (fromTown && toDoor && entrance && living) {
+      // Come home along the road, in at the front door, then on to the room.
+      const toRoom: Waypoint[] = to === ENTRANCE_ROOM ? [] : [{ ...living.foot, enter: true, door: ENTRANCE_ROOM }, { ...toDoor.foot, jump: true, door: to }];
       return [
         { x: actor.x, y: this.roadY },
-        { x: toDoor.foot.x, y: this.roadY, enter: true },
-        { ...toDoor.foot, jump: true, door: to },
+        { x: entrance.foot.x, y: this.roadY, enter: true },
+        { ...entrance.foot, jump: true, door: "entrance" },
+        ...toRoom,
         target,
       ];
     }
