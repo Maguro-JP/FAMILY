@@ -565,6 +565,59 @@ function picturedFrames(m: Person, img: HTMLCanvasElement): Omit<CharacterFrames
   };
 }
 
+/**
+ * Asleep in bed, seen from the side: the head of the illustration on a pillow, the quilt pulled up over the nose
+ * so only the hair and forehead show, rising and falling with the breath. Null until the illustrations are loaded.
+ */
+export function sleepingPicture(m: Person, hair: string, len: number, breath: 0 | 1): HTMLCanvasElement | null {
+  const base = baseFor(m);
+  if (!base) return null;
+  const img = repainted(base, hair, m.look.outfit);
+  const quilt = m.look.outfit;
+  const headPart = base.info.stage === "baby" ? 0.56 : 0.4; // how much of the picture, from the top, is the head
+  const [crop, long] = [img.height * headPart, 11];
+  const across = (long * img.width) / crop;
+  return sizedCanvas(len, 12, SHARP, (g) => {
+    g.imageSmoothingQuality = "high";
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.roundRect(0, 5.5, 12, 6, 2.5);
+    g.fill();
+    g.fillStyle = "#d9d3e2";
+    g.beginPath();
+    g.roundRect(0.5, 10, 11, 1.5, 0.7);
+    g.fill();
+    g.save();
+    g.translate(0.5, 6.5);
+    g.rotate(-Math.PI / 2);
+    g.drawImage(img, 0, 0, img.width, crop, -across / 2, 0, across, long);
+    g.restore();
+    const top = 3 - breath * 0.6;
+    g.fillStyle = quilt;
+    g.beginPath();
+    g.roundRect(5.5, top, len - 5.5, 12 - top, [3, 3, 1, 1]);
+    g.fill();
+    g.fillStyle = tone(quilt, -0.25);
+    g.beginPath();
+    g.roundRect(5.5, 10.2, len - 5.5, 1.8, [0, 0, 1, 1]);
+    g.fill();
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.roundRect(5.5, top, 2.6, 12 - top, [2, 1, 1, 1]);
+    g.fill();
+    g.fillStyle = tone(quilt, 0.22);
+    g.beginPath();
+    g.roundRect(9, top + 0.8, len - 11, 1.4, 0.7);
+    g.fill();
+    g.fillStyle = tone(quilt, -0.18);
+    for (let x = 12; x < len - 2; x += 5) {
+      g.beginPath();
+      g.arc(x, 7, 0.9, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+}
+
 /** Every pose of one person except sleeping. `hair` is the colour after greying. */
 export function humanFrames(m: Person, mood: Mood, hair: string): Omit<CharacterFrames, "sleep"> {
   const base = baseFor(m);
