@@ -195,7 +195,13 @@ const UPSTAIRS: HomeRoom[] = ["bedroom", "kids", "study"];
 const DOWNSTAIRS: HomeRoom[] = ["living", "kitchen", "garden"];
 const PLACES: PlaceId[] = ["school", "office", "shop", "park", "cafe", "away"];
 
-/** Layout in percent: the home's own rooms on top (they change with the home), the town below. */
+/** Vertical bands in percent: the town along the top (under the sky), the road, then the home. */
+export const TOWN_BAND = { y: 0, h: 34 };
+export const ROAD_BAND = { y: 34, h: 4 };
+export const HOME_TOP = 38;
+const HOME_ROW_H = 31;
+
+/** Layout in percent: the town on top, the home's own rooms below (they change with the home). */
 export function areasFor(world: World): Partial<Record<AreaId, Area>> {
   const out: Partial<Record<AreaId, Area>> = {};
   const rows = [UPSTAIRS, DOWNSTAIRS].map((row) => row.filter((r) => world.home.rooms.includes(r)));
@@ -204,11 +210,11 @@ export function areasFor(world: World): Partial<Record<AreaId, Area>> {
     let x = 0;
     for (const r of row) {
       const w = (100 * (r === "living" ? 2 : 1)) / total;
-      out[r] = { x, y: i * 31, w, h: 31 };
+      out[r] = { x, y: HOME_TOP + i * HOME_ROW_H, w, h: HOME_ROW_H };
       x += w;
     }
   });
-  PLACES.forEach((p, i) => (out[p] = { x: (100 / 6) * i, y: 66, w: 100 / 6, h: 34 }));
+  PLACES.forEach((p, i) => (out[p] = { x: (100 / 6) * i, y: TOWN_BAND.y, w: 100 / 6, h: TOWN_BAND.h }));
   return out;
 }
 

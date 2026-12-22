@@ -7,7 +7,7 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import type { Member, World } from "../../sim/types";
 import { placeOf } from "../../sim/world";
-import { areasFor, dayPhase, layout } from "../House";
+import { areasFor, dayPhase, layout, ROAD_BAND, TOWN_BAND } from "../House";
 import { sprite, tone } from "./art";
 import { framesFor, type CharacterFrames } from "./characters";
 import { paintBackdrop, paintRoom, paintTown, SKY_H, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
@@ -228,9 +228,9 @@ export class FamilyScene {
     const ctx = canvas.getContext("2d")!;
     const areas = areasFor(world);
     // road between house and town
-    const road = toPx({ x: 0, y: 62, w: 100, h: 4 });
+    const road = toPx({ x: 0, ...ROAD_BAND, w: 100 });
     this.roadY = road.y + road.h / 2;
-    const townTop = toPx({ x: 0, y: 66, w: 100, h: 34 });
+    const townTop = toPx({ x: 0, ...TOWN_BAND, w: 100 });
     ctx.fillStyle = "#dbe9f3";
     ctx.fillRect(0, townTop.y, VIEW_W, townTop.h);
     paintBackdrop(ctx, townTop.y + 2, townTop.h - 12, world.home.area);
@@ -338,7 +338,7 @@ export class FamilyScene {
         g.rect(r.x, r.y, r.w, r.h).fill({ color: 0x0b1030, alpha: id === "garden" ? 0.5 : 0.6 });
       }
     }
-    const town = toPx({ x: 0, y: 62, w: 100, h: 38 });
+    const town = toPx({ x: 0, y: TOWN_BAND.y, w: 100, h: TOWN_BAND.h + ROAD_BAND.h });
     g.rect(0, town.y, VIEW_W, town.h).fill({ color: 0x0b1030, alpha: 0.5 });
     // street lamps
     for (let x = 30; x < VIEW_W; x += 64) g.circle(x, this.roadY, 10).fill({ color: 0xffd48a, alpha: 0.22 });
@@ -353,7 +353,7 @@ export class FamilyScene {
     this.drops = [];
     if (kind === "none") return;
     const areas = areasFor(world);
-    const regions: Rect[] = [toPx({ x: 0, y: 62, w: 100, h: 38 })];
+    const regions: Rect[] = [toPx({ x: 0, y: TOWN_BAND.y, w: 100, h: TOWN_BAND.h + ROAD_BAND.h })];
     if (areas.garden) regions.push(toPx(areas.garden));
     regions.push({ x: 0, y: 0, w: VIEW_W, h: SKY_H });
     const t = tex(
