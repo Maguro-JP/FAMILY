@@ -12,6 +12,7 @@ import { areasFor, dayPhase, layout, ROAD_BAND, TOWN_BAND } from "../layout";
 import { INK, sprite } from "./art";
 import { framesFor, type CharacterFrames } from "./characters";
 import { DOOR_AT, doorTextures, ENTRANCE_AT, ENTRANCE_ROOM, entranceTextures, HOME_ROOMS, type Door } from "./doors";
+import { MOOD_EVERY, moodCloud, moodMark, moodSize, type Mood } from "./moods";
 import { furnitureIn, seatFor, stoveFrame, tvFrame, type PoseKind, type Seat } from "./furniture";
 import { lampsIn, paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
@@ -30,6 +31,7 @@ const TALK_GAP = 19;
 const LETTERS_PER_SECOND = 7;
 /** Room for the longest room name and its head count, in screen pixels. */
 const ROOM_NAME_W = 92;
+const CLOUD_H = 15;
 const FADE_SPEED = 5; // alpha per second
 const WALK_SPEED = 46; // view pixels per second
 interface Actor {
@@ -42,6 +44,10 @@ interface Actor {
   bubbleText: Text;
   bubbleBg: Graphics;
   zz: Text;
+  /** Thought cloud, and on its own clock when the present mood began. */
+  cloud: Sprite;
+  mood?: Mood;
+  moodFrom: number;
   x: number;
   y: number;
   path: Waypoint[];
@@ -118,6 +124,8 @@ export class FamilyScene {
   private sun = new Sprite();
   private moon = new Sprite();
   private stars: Sprite[] = [];
+  /** Top edge of each room at home. */
+  private ceilings = new Map<string, number>();
   private arrow = new Sprite();
   private roadY = 0;
   private doorLayer = new Container();
@@ -207,6 +215,7 @@ export class FamilyScene {
     this.animated = [];
     this.windy = [];
     this.floors.clear();
+    this.ceilings.clear();
     for (const [id, a] of Object.entries(areas)) {
       const r = toPx(a!);
       if (isTown(id)) {
@@ -216,6 +225,7 @@ export class FamilyScene {
       paintRoom(ctx, id as never, r, season, snow, world.home.area, outside, world.home.kind);
       const top = r.y + wallHeight(r);
       const blocks: Block[] = [];
+      this.ceilings.set(id, r.y);
       this.floors.set(id, { area: { x: r.x + 9, y: top + 11, w: r.w - 18, h: r.y + r.h - 5 - (top + 11) }, blocks });
       for (const f of furnitureIn(id as never, r, season, world.weather, world.home.kind, world.money.comfort)) {
         const s = new Sprite(tex(f.img));
@@ -419,6 +429,7 @@ export class FamilyScene {
         (actor.label as Text & { bg?: Graphics }).bg?.destroy();
         actor.label.destroy();
         actor.bubble.destroy({ children: true });
+        actor.cloud.destroy();
         actor.zz.destroy();
         this.actors.delete(id);
       }
@@ -459,6 +470,7 @@ export class FamilyScene {
         stands.set(m.id, { ...target, area: spot.area });
       }
       let actor = this.actors.get(m.id);
+      const added = !actor;
       if (!actor) {
         actor = this.createActor(m, target);
         this.actors.set(m.id, actor);
@@ -473,6 +485,13 @@ export class FamilyScene {
       actor.area = spot.area;
       actor.here ||= spot.area;
       actor.label.text = m.name;
+      const mood = moodMark(m);
+      if (mood !== actor.mood) {
+        // A family that has just appeared does not think all at once; later changes show right away.
+        actor.moodFrom = actor.clock - (added ? hash(`${m.id} mood`) * MOOD_EVERY : 0);
+        actor.mood = mood;
+        if (mood) actor.cloud.texture = tex(moodCloud(mood));
+      }
       const says = m.says && m.action === "talk" ? m.says : "";
       if (says !== actor.bubbleText.text) actor.speakUntil = actor.clock + says.length / LETTERS_PER_SECOND;
       actor.bubbleText.text = says;
@@ -521,7 +540,11 @@ export class FamilyScene {
     const zz = new Text({ text: "Zz", style: { fontFamily: "monospace", fontSize: 13, fill: 0xdfe4ff, stroke: { color: 0x1f1a17, width: 2 }, fontWeight: "bold" } });
     zz.visible = false;
     this.ui.addChild(label, zz, bubble);
-    return { id: m.id, body, prop, umbrella, seat: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
+    const cloud = new Sprite();
+    cloud.anchor.set(0.5, 1);
+    cloud.visible = false;
+    this.ui.addChildAt(cloud, 0); // over the evening light, under names and talk
+    return { id: m.id, body, prop, umbrella, seat: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
   }
 
   /* -------------------------- per-frame -------------------------- */
@@ -681,6 +704,19 @@ export class FamilyScene {
         bubbles.push({ x: bx, y: by, w: a.bubble.width, h: a.bubble.height });
       }
       a.bubble.position.set(bx, by);
+      const size = a.mood && shown && !asleep && !a.bubble.visible && a.id !== this.selectedId ? moodSize(a.clock - a.moodFrom) : 0;
+      a.cloud.visible = size > 0;
+      if (size > 0) {
+        const bob = Math.sin(a.clock * 3) > 0 ? 0 : -1;
+        // Under a low ceiling it sits beside the head, clear of the room's name.
+        const ceiling = this.ceilings.get(a.here) ?? 0;
+        const low = top - CLOUD_H < ceiling + 1;
+        const beside = a.x + 16 > VIEW_W - 8 ? a.x - 16 : a.x + 16;
+        const cx = low ? Math.max(beside, from / S + 8) : a.x;
+        const cy = low ? Math.max(top + 5, ceiling + CLOUD_H + 2) : top;
+        a.cloud.scale.set(size * S);
+        a.cloud.position.set(Math.round(cx) * S, Math.round(cy + bob) * S);
+      }
       if (a.id === this.selectedId) {
         this.arrow.visible = true;
         this.arrow.position.set(Math.round(a.x - 2), Math.round(top - 6 + Math.sin(a.clock * 5)));
