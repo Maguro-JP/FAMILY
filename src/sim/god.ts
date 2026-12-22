@@ -82,14 +82,17 @@ export function applyGodEvent(next: World, rng: Rng, id: string, targetId?: stri
   const everyone = (change: Parameters<typeof feel>[1]) => next.members.forEach((m) => feel(m, change));
   switch (id) {
     case "lottery": {
-      const lucky = target ?? pick(rng, humansOf(next));
-      next.money.savings += 300;
-      if (lucky) {
-        feel(lucky, { joy: 40 });
-        remember(lucky, "宝くじが当たった", next.minutes);
+      const people = humansOf(next);
+      if (people.length === 0) {
+        say(next, "宝くじに当たる人がいないので、何も起こりませんでした。");
+        break;
       }
+      const lucky = target ?? pick(rng, people);
+      next.money.savings += 300;
+      feel(lucky, { joy: 40 });
+      remember(lucky, "宝くじが当たった", next.minutes);
       everyone({ joy: 15 });
-      say(next, `${lucky?.name ?? "家族"}の宝くじが当たりました！300万円です。`, lucky?.id);
+      say(next, `${lucky.name}の宝くじが当たりました！300万円です。`, lucky.id);
       break;
     }
     case "bonus":
@@ -120,15 +123,18 @@ export function applyGodEvent(next: World, rng: Rng, id: string, targetId?: stri
       say(next, "大きな地震がありました。家族は無事ですが、修理代がかかりました。");
       break;
     case "cold": {
-      const m = target ?? pick(rng, humansOf(next).filter((x) => x.sickDays === 0));
-      if (m) {
-        m.sickDays = 2;
-        m.action = "rest";
-        m.room = "bedroom";
-        m.remaining = 240;
-        feel(m, { worry: 15, joy: -15 });
-        say(next, `風邪がはやり、${m.name}が寝込みました。`, m.id);
+      const healthy = humansOf(next).filter((x) => x.sickDays === 0);
+      if (!target && healthy.length === 0) {
+        say(next, "風邪をひく元気な人がいないので、何も起こりませんでした。");
+        break;
       }
+      const m = target ?? pick(rng, healthy);
+      m.sickDays = 2;
+      m.action = "rest";
+      m.room = "bedroom";
+      m.remaining = 240;
+      feel(m, { worry: 15, joy: -15 });
+      say(next, `風邪がはやり、${m.name}が寝込みました。`, m.id);
       break;
     }
     case "visitor": {
