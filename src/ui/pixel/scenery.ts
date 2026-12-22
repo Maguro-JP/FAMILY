@@ -175,6 +175,28 @@ const station = (snow: boolean) =>
     px(0, 32, 60, 2, "#8a8378");
     cap(px, 0, 2, 60, snow);
   });
+const snowman = () =>
+  sprite(9, 14, (px) => {
+    px(2, 0, 5, 2, "#e8452c");
+    px(2, 2, 5, 4, "#ffffff");
+    px(3, 3, 1, 1, "#1f1a17");
+    px(5, 3, 1, 1, "#1f1a17");
+    px(4, 4, 1, 1, "#f08a24");
+    px(1, 6, 7, 7, "#ffffff");
+    px(0, 7, 9, 5, "#ffffff");
+    px(1, 12, 7, 1, "#cfdbe6");
+    px(4, 8, 1, 1, "#1f1a17");
+    px(4, 10, 1, 1, "#1f1a17");
+  });
+/** The banner of a shaved-ice stall. */
+const iceFlag = () =>
+  sprite(9, 15, (px) => {
+    px(0, 0, 1, 15, "#8a5a2b");
+    px(1, 1, 8, 9, "#ffffff");
+    px(3, 2, 4, 4, "#e8452c");
+    px(4, 3, 2, 2, "#ffffff");
+    for (let x = 1; x < 9; x++) px(x, x % 4 < 2 ? 7 : 8, 1, 10 - (x % 4 < 2 ? 7 : 8), "#3f9ad0");
+  });
 const bench = () =>
   sprite(18, 9, (px) => {
     px(0, 0, 18, 2, "#b07a45");
@@ -357,17 +379,33 @@ export function paintRoom(ctx: CanvasRenderingContext2D, room: Exclude<RoomId, "
 
 const BUILDINGS: Record<Exclude<PlaceId, "park">, (snow: boolean) => HTMLCanvasElement> = { school, office, shop, cafe: house, away: station };
 
-export function paintTown(ctx: CanvasRenderingContext2D, place: PlaceId, r: Rect, area: AreaKind, season: string, snow: boolean): void {
+export function paintTown(ctx: CanvasRenderingContext2D, place: PlaceId, r: Rect, area: AreaKind, season: string, weather: World["weather"]): void {
+  const snow = weather === "雪";
   const px = painter(ctx);
   const ground = r.y + r.h - 10;
   const [g1, g2] = grass(season, snow);
   if (place === "park" && area === "海辺の町") {
-    px(r.x, ground - 14, r.w, 14, "#5fa8d6");
-    for (let i = 0; i < 9; i++) px(r.x + ((i * 23) % (r.w - 6)), ground - 13 + ((i * 5) % 11), 5, 1, "#d6ecf7");
+    const rough = weather === "台風";
+    px(r.x, ground - 14, r.w, 14, rough ? "#4a7f9c" : "#5fa8d6");
+    for (let i = 0; i < (rough ? 14 : 9); i++) px(r.x + ((i * 23) % (r.w - 9)), ground - 13 + ((i * 5) % 11), rough ? 8 : 5, rough ? 2 : 1, rough ? "#ffffff" : "#d6ecf7");
     dither(px, r.x, ground - 2, r.w, 12, snow ? "#eef3f7" : "#ecdcab", snow ? "#d5e0ea" : "#dcc78e", 0.3);
-    // parasol
-    px(r.x + 44, ground - 14, 1, 16, "#8a5a2b");
-    for (let i = 0; i < 4; i++) px(r.x + 38 - i + 1, ground - 17 + i, 11 + i * 2, 1, i % 2 ? "#ffffff" : "#e8452c");
+    const fine = ["晴れ", "くもり", "猛暑"].includes(weather);
+    if (season === "夏" && fine) {
+      // parasol
+      px(r.x + 44, ground - 14, 1, 16, "#8a5a2b");
+      for (let i = 0; i < 4; i++) px(r.x + 38 - i + 1, ground - 17 + i, 11 + i * 2, 1, i % 2 ? "#ffffff" : "#e8452c");
+    } else if (season === "冬") {
+      // a rowing boat pulled up on the sand
+      px(r.x + 34, ground - 3, 20, 1, "#d8a070");
+      px(r.x + 35, ground - 2, 18, 3, "#a86a3c");
+      px(r.x + 37, ground + 1, 14, 1, "#6e4526");
+      if (snow) px(r.x + 35, ground - 4, 18, 1, "#ffffff");
+    } else {
+      // driftwood and shells
+      px(r.x + 38, ground, 13, 2, "#a08a72");
+      px(r.x + 47, ground - 2, 2, 2, "#a08a72");
+      for (const [x, y, c] of [[14, 2, "#ffffff"], [25, 4, "#f7b7a8"], [56, 3, "#ffffff"]] as const) px(r.x + x, ground + y, 2, 1, c);
+    }
   } else if (place === "park") {
     dither(px, r.x, ground - 3, r.w, 13, g1, g2, 0.28);
     const big = tree(true, season, snow);
@@ -376,11 +414,16 @@ export function paintTown(ctx: CanvasRenderingContext2D, place: PlaceId, r: Rect
     blit(ctx, small, r.x + r.w - small.width - 2, ground - small.height + 1);
     blit(ctx, slide(), r.x + 24, ground - 16);
     blit(ctx, bench(), r.x + 44, ground - 5);
+    if (snow) {
+      px(r.x + 44, ground - 6, 18, 1, "#ffffff");
+      blit(ctx, snowman(), r.x + 14, ground - 8);
+    }
   } else {
     dither(px, r.x, ground, r.w, 10, snow ? "#e9eef2" : "#cdc4b4", snow ? "#cfd9e2" : "#bdb4a3", 0.2);
     px(r.x, ground, r.w, 1, snow ? "#ffffff" : "#a59c8b");
     const b = BUILDINGS[place](snow);
     blit(ctx, b, r.x + r.w / 2 - b.width / 2, ground - b.height + 3);
+    if (place === "shop" && weather === "猛暑") blit(ctx, iceFlag(), r.x + 1, ground - 14);
   }
   // kerb and paving joints
   px(r.x, r.y + r.h - 2, r.w, 2, "#8f887a");
@@ -392,7 +435,9 @@ export function paintLamps(ctx: CanvasRenderingContext2D, groundY: number): void
 }
 
 /** Faraway scenery behind the town, by the family's area: a pale far layer and a nearer one. */
-export function paintBackdrop(ctx: CanvasRenderingContext2D, ground: number, area: AreaKind, season: string, snow: boolean): void {
+export function paintBackdrop(ctx: CanvasRenderingContext2D, ground: number, area: AreaKind, season: string, weather: World["weather"]): void {
+  const snow = weather === "雪";
+  const rough = weather === "台風";
   const px = painter(ctx);
   const far = "#a9c3d8";
   const near = snow ? "#dbe5ec" : season === "秋" ? "#b98f5c" : season === "冬" ? "#93a08f" : season === "春" ? "#8fb98a" : "#6fa572";
@@ -425,9 +470,10 @@ export function paintBackdrop(ctx: CanvasRenderingContext2D, ground: number, are
     ridge((x) => 24 + Math.sin(x / 17) * 6 + Math.sin(x / 7) * 2, near);
   } else if (area === "海辺の町") {
     ridge((x) => 26 + Math.max(0, 14 - Math.abs(x - 300) * 0.2), far);
-    px(0, ground - 24, VIEW_W, 24, "#5fa8d6");
+    px(0, ground - 24, VIEW_W, 24, rough ? "#4a7f9c" : "#5fa8d6");
     px(0, ground - 24, VIEW_W, 1, "#d6ecf7");
-    for (let i = 0; i < 40; i++) px((i * 53) % VIEW_W, ground - 21 + ((i * 7) % 18), 6, 1, "#8cc4e6");
+    for (let i = 0; i < 40; i++) px((i * 53) % VIEW_W, ground - 21 + ((i * 7) % 18), rough ? 9 : 6, rough ? 2 : 1, rough ? "#e4f0f6" : "#8cc4e6");
+    if (!["晴れ", "くもり", "猛暑"].includes(weather) || season === "冬") return;
     // a sailing boat
     px(212, ground - 38, 1, 13, "#7a5230");
     for (let i = 0; i < 9; i++) px(213, ground - 37 + i, 1 + i * 0.8, 1, "#ffffff");

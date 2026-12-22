@@ -181,7 +181,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       ctx.translate(mid - 48, -10);
       ctx.scale(1.5, 1.2);
       ctx.imageSmoothingEnabled = false;
-      paintTown(ctx, "cafe", { x: 0, y: 0, w: 64, h: 66 }, m.area, m.season, false);
+      paintTown(ctx, "cafe", { x: 0, y: 0, w: 64, h: 66 }, m.area, m.season, "晴れ");
       ctx.restore();
       px(0, 66, MOMENT_W, 18, "#cfc6b8");
       px(0, 66, MOMENT_W, 1, "#a39a8a");
@@ -197,7 +197,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
           const turn = (Math.atan2(y - 60, x - mid) / Math.PI) * 8 + t * 0.5;
           if (((Math.floor(turn) % 2) + 2) % 2 === 0) px(x, y, 2, 1, "#a9d9f4");
         }
-      for (const x of [0, 112]) paintTown(ctx, "office", { x, y: 0, w: 64, h: 78 }, m.area, m.season, false);
+      for (const x of [0, 112]) paintTown(ctx, "office", { x, y: 0, w: 64, h: 78 }, m.area, m.season, "晴れ");
       px(0, 68, MOMENT_W, 16, "#cfc6b8");
       row(ctx, cast, mid, t, "hop");
       rain(px, t, 22, PARTY, 24, 2, 2);
