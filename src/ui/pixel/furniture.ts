@@ -2,17 +2,14 @@
  * Furniture sprites, where they stand in each room, and the spots where people use them.
  * Furniture is separate from the painted room so people can pass in front of and behind it.
  */
-import type { ActionId, RoomId, World } from "../../sim/types";
+import type { ActionId, HomeKind, RoomId, World } from "../../sim/types";
 import { sprite, tone } from "./art";
+import { HOME_STYLE, type Wood } from "./homeStyle";
 import { wallHeight, type Rect } from "./scenery";
-
-const wood = "#b07a45";
-const woodDark = "#8a5a2b";
-const woodLight = "#cf9a62";
 
 /* ------------------------------ sprites ------------------------------ */
 
-const bed = (cover: string) =>
+const bed = (cover: string, { wood, woodDark, woodLight }: Wood) =>
   sprite(30, 15, (px) => {
     px(0, 0, 3, 15, woodDark);
     px(0, 0, 3, 1, woodLight);
@@ -25,7 +22,7 @@ const bed = (cover: string) =>
     px(3, 12, 25, 2, wood);
     px(28, 5, 2, 10, woodDark);
   });
-const wardrobe = () =>
+const wardrobe = ({ wood, woodDark, woodLight }: Wood) =>
   sprite(15, 25, (px) => {
     px(0, 0, 15, 25, wood);
     px(0, 0, 15, 2, woodLight);
@@ -38,7 +35,7 @@ const wardrobe = () =>
     px(6, 21, 3, 1, "#f2d27a");
     px(13, 2, 2, 23, tone(wood, 0.18));
   });
-const nightstand = () =>
+const nightstand = ({ wood, woodDark, woodLight }: Wood) =>
   sprite(9, 15, (px) => {
     px(2, 0, 5, 4, "#f6d58a");
     px(1, 3, 7, 1, "#e0b45c");
@@ -48,7 +45,7 @@ const nightstand = () =>
     px(1, 10, 7, 1, woodDark);
     px(4, 12, 1, 1, "#f2d27a");
   });
-const desk = (pc: boolean) =>
+const desk = (pc: boolean, { wood, woodDark, woodLight }: Wood) =>
   sprite(24, 17, (px) => {
     if (pc) {
       px(7, 0, 11, 7, "#2c3440");
@@ -69,7 +66,7 @@ const desk = (pc: boolean) =>
     px(15, 11, 8, 6, wood);
     px(16, 13, 6, 1, woodDark);
   });
-const shelf = () =>
+const shelf = ({ woodDark, woodLight }: Wood) =>
   sprite(16, 24, (px) => {
     px(0, 0, 16, 24, woodDark);
     px(0, 0, 16, 1, woodLight);
@@ -84,25 +81,56 @@ const shelf = () =>
       }
     });
   });
-const sofa = () =>
+const sofa = ({ woodDark }: Wood, [body, seat]: [string, string]) =>
   sprite(44, 17, (px) => {
-    px(2, 0, 40, 9, "#c44d2e");
-    px(2, 0, 40, 1, "#e27a58");
-    px(21, 1, 1, 8, "#a63d22");
-    px(4, 8, 36, 5, "#e06a48");
-    px(4, 8, 36, 1, "#f08e6e");
-    px(22, 9, 1, 4, "#c44d2e");
-    px(0, 5, 5, 10, "#b8452a");
-    px(0, 5, 5, 1, "#e27a58");
-    px(39, 5, 5, 10, "#b8452a");
-    px(39, 5, 5, 1, "#e27a58");
-    px(5, 13, 34, 2, "#a63d22");
+    px(2, 0, 40, 9, body);
+    px(2, 0, 40, 1, tone(body, -0.3));
+    px(21, 1, 1, 8, tone(body, 0.16));
+    px(4, 8, 36, 5, seat);
+    px(4, 8, 36, 1, tone(seat, -0.25));
+    px(22, 9, 1, 4, body);
+    px(0, 5, 5, 10, tone(body, 0.07));
+    px(0, 5, 5, 1, tone(body, -0.3));
+    px(39, 5, 5, 10, tone(body, 0.07));
+    px(39, 5, 5, 1, tone(body, -0.3));
+    px(5, 13, 34, 2, tone(body, 0.16));
     px(6, 3, 6, 6, "#f2c14e");
     px(6, 3, 6, 1, "#f8dc92");
     px(2, 15, 2, 2, woodDark);
     px(40, 15, 2, 2, woodDark);
   });
-export const tvFrame = (state: "off" | 0 | 1) =>
+/** Three legless chairs in a row, for a room with straw mats. People sit where they would on the sofa. */
+const floorChairs = ([body, seat]: [string, string]) =>
+  sprite(44, 17, (px) => {
+    for (const x of [4, 16, 28]) {
+      px(x + 1, 3, 10, 9, body);
+      px(x + 1, 3, 10, 1, tone(body, -0.3));
+      px(x, 11, 12, 4, seat);
+      px(x, 11, 12, 1, tone(seat, -0.25));
+      px(x, 14, 12, 1, tone(body, 0.2));
+    }
+  });
+/** Bedding laid straight on the mats. */
+const futon = (cover: string) =>
+  sprite(30, 12, (px) => {
+    px(0, 2, 30, 9, "#f4f0ea");
+    px(0, 10, 30, 2, "#cfc8ba");
+    px(2, 1, 7, 6, "#ffffff");
+    px(2, 6, 7, 1, "#d9d3ca");
+    px(10, 2, 20, 8, cover);
+    px(10, 2, 20, 2, "#ffffff");
+    for (let x = 13; x < 29; x += 5) for (const y of [5, 8]) px(x + (y === 8 ? 2 : 0), y, 1, 1, tone(cover, -0.55));
+  });
+/** A paper lantern on legs. */
+const paperLamp = () =>
+  sprite(9, 27, (px) => {
+    px(1, 1, 7, 13, "#f8e2ae");
+    for (const x of [0, 8]) px(x, 0, 1, 27, "#452c1c");
+    for (const y of [0, 7, 14]) px(0, y, 9, 1, "#452c1c");
+    px(4, 1, 1, 13, "#dcbd7c");
+    px(0, 23, 9, 1, "#452c1c");
+  });
+export const tvFrame = (state: "off" | 0 | 1, { wood, woodDark, woodLight }: Wood) =>
   sprite(24, 21, (px) => {
     px(0, 0, 24, 14, "#26282c");
     if (state === "off") {
@@ -129,7 +157,7 @@ const plant = () =>
     px(8, 3, 3, 6, "#3f8a24");
     px(1, 8, 9, 3, "#4c9a2a");
   });
-const lowTable = () =>
+const lowTable = ({ woodDark, woodLight }: Wood) =>
   sprite(26, 9, (px) => {
     px(0, 2, 26, 3, woodLight);
     px(0, 5, 26, 1, woodDark);
@@ -138,7 +166,7 @@ const lowTable = () =>
     px(6, 0, 3, 2, "#ffffff");
     px(14, 1, 6, 1, "#7fc3e8");
   });
-const diningTable = () =>
+const diningTable = ({ woodDark, woodLight }: Wood) =>
   sprite(40, 13, (px) => {
     px(0, 2, 40, 4, woodLight);
     px(0, 6, 40, 1, woodDark);
@@ -153,7 +181,7 @@ const diningTable = () =>
       px(x + 1, 2, 2, 1, "#f2c14e");
     }
   });
-const chair = () =>
+const chair = ({ wood, woodDark, woodLight }: Wood) =>
   sprite(8, 14, (px) => {
     px(0, 0, 8, 7, woodDark);
     px(1, 1, 6, 4, wood);
@@ -189,7 +217,7 @@ export const stoveFrame = (state: "off" | 0 | 1) =>
     px(4, 12, 14, 6, state === "off" ? "#2c3440" : "#8a3a1e");
   });
 /** Sink with a tap, a drying rack and a cupboard below. */
-const sink = () =>
+const sink = ({ woodDark }: Wood) =>
   sprite(24, 18, (px) => {
     px(10, 0, 1, 4, "#8f9aa4");
     px(10, 0, 4, 1, "#c1cad1");
@@ -206,7 +234,7 @@ const sink = () =>
     px(0, 16, 24, 2, "#b59f74");
   });
 /** Low cabinet with a telephone and a vase. */
-const cabinet = () =>
+const cabinet = ({ wood, woodDark, woodLight }: Wood) =>
   sprite(16, 17, (px) => {
     px(2, 2, 5, 3, "#3b4048");
     px(1, 1, 7, 1, "#3b4048");
@@ -270,7 +298,7 @@ const teddy = () =>
     px(1, 9, 2, 2, "#c08a52");
     px(6, 9, 2, 2, "#c08a52");
   });
-const armchair = () =>
+const armchair = ({ woodDark }: Wood) =>
   sprite(20, 17, (px) => {
     px(2, 0, 16, 10, "#3f6b5a");
     px(2, 0, 16, 1, "#6d9c89");
@@ -357,7 +385,9 @@ export interface Furniture {
   flat?: boolean; // rugs: always under people
 }
 
-export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: string, weather: World["weather"]): Furniture[] {
+export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: string, weather: World["weather"], kind: HomeKind = "一戸建て"): Furniture[] {
+  const style = HOME_STYLE[kind];
+  const w = style.wood;
   const snow = weather === "雪";
   const floor = r.y + wallHeight(r);
   const at = (img: HTMLCanvasElement, frac: number, depth: number, more: Partial<Furniture> = {}): Furniture => ({
@@ -366,53 +396,54 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
     base: floor + depth,
     ...more,
   });
+  const sleepOn = (cover: string) => (style.floorLiving ? futon(cover) : bed(cover, w));
   switch (room) {
     case "bedroom":
       return [
-        at(rug(Math.round(r.w * 0.3), "#b86a5a"), 0.6, 33, { flat: true }),
-        at(nightstand(), 0.35, 5),
-        at(wardrobe(), 0.9, 5),
+        at(rug(Math.round(r.w * 0.3), style.rug.bedroom), 0.6, 33, { flat: true }),
+        at(nightstand(w), 0.35, 5),
+        at(wardrobe(w), 0.9, 5),
         at(basket(), 0.6, 5),
-        ...BEDS.map((f) => at(bed("#e8452c"), f, 22)),
+        ...BEDS.map((f) => at(sleepOn(style.bedCover), f, 22)),
       ];
     case "kids":
       return [
         at(rug(Math.round(r.w * 0.28), "#f08a24"), 0.66, 34, { flat: true }),
-        at(desk(false), 0.38, 5),
-        at(shelf(), 0.9, 5),
-        ...BEDS.map((f) => at(bed("#4a90c2"), f, 22)),
+        at(desk(false, w), 0.38, 5),
+        at(shelf(w), 0.9, 5),
+        ...BEDS.map((f) => at(sleepOn("#4a90c2"), f, 22)),
         at(teddy(), 0.93, 20),
         at(toys(), 0.74, 33),
       ];
     case "study":
       return [
         at(rug(Math.round(r.w * 0.36), "#5a7a9a"), 0.5, 33, { flat: true }),
-        at(desk(true), 0.2, 6),
-        at(shelf(), 0.91, 5),
+        at(desk(true, w), 0.2, 6),
+        at(shelf(w), 0.91, 5),
         at(plant(), 0.4, 4),
-        at(armchair(), 0.5, 22),
+        at(armchair(w), 0.5, 22),
       ];
     case "living":
       return [
         // Sofa, table and rug make one place to sit.
-        at(rug(62, "#8fae9a", 21), SOFA, 33, { flat: true }),
-        at(cabinet(), 0.56, 5),
-        ...(r.w > 220 ? [at(shelf(), 0.34, 5)] : []),
-        at(floorLamp(), 0.03, 8),
-        at(sofa(), SOFA, 13),
-        at(tvFrame("off"), 0.72, 6, { id: "tv" }),
+        at(rug(62, style.rug.living, 21), SOFA, 33, { flat: true }),
+        at(cabinet(w), 0.56, 5),
+        ...(r.w > 220 ? [at(shelf(w), 0.34, 5)] : []),
+        at(style.floorLiving ? paperLamp() : floorLamp(), 0.03, 8),
+        at(style.floorLiving ? floorChairs(style.sofa) : sofa(w, style.sofa), SOFA, 13),
+        at(tvFrame("off", w), 0.72, 6, { id: "tv" }),
         at(plant(), 0.97, 6),
-        at(lowTable(), SOFA, 26),
+        at(lowTable(w), SOFA, 26),
       ];
     case "kitchen":
       return [
         at(stoveFrame("off"), 0.12, 5, { id: "stove" }),
         at(fridge(), 0.93, 5),
-        at(sink(), 0.62, 4),
-        at(chair(), 0.5 - 13 / r.w, 19),
-        at(chair(), 0.5, 19),
-        at(chair(), 0.5 + 13 / r.w, 19),
-        at(diningTable(), 0.5, 28),
+        at(sink(w), 0.62, 4),
+        at(chair(w), 0.5 - 13 / r.w, 19),
+        at(chair(w), 0.5, 19),
+        at(chair(w), 0.5 + 13 / r.w, 19),
+        at(diningTable(w), 0.5, 28),
       ];
     case "garden":
       return [

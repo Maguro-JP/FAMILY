@@ -17,6 +17,7 @@ import { lampsIn, paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
 import { GLASS, GLASS_SHINE } from "./buildings";
+import { HOME_STYLE } from "./homeStyle";
 import { LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
 import { mix, overcast, skyColors, townLight } from "./sky";
 import { TownLife, UMBRELLAS, umbrellaOf } from "./townlife";
@@ -212,11 +213,11 @@ export class FamilyScene {
         paintTown(tctx, id as never, r, world.home.area, season, world.weather);
         continue;
       }
-      paintRoom(ctx, id as never, r, season, snow, world.home.area, outside);
+      paintRoom(ctx, id as never, r, season, snow, world.home.area, outside, world.home.kind);
       const top = r.y + wallHeight(r);
       const blocks: Block[] = [];
       this.floors.set(id, { area: { x: r.x + 9, y: top + 11, w: r.w - 18, h: r.y + r.h - 5 - (top + 11) }, blocks });
-      for (const f of furnitureIn(id as never, r, season, world.weather)) {
+      for (const f of furnitureIn(id as never, r, season, world.weather, world.home.kind)) {
         const s = new Sprite(tex(f.img));
         s.anchor.set(0.5, 1);
         s.position.set(f.x, f.base + 1);
@@ -236,7 +237,7 @@ export class FamilyScene {
           blocks.push({ left: f.x - half, right: f.x + half, top: f.base - Math.min(9, f.img.height * 0.6), bottom: f.base + 2 });
         }
         if (f.id === "windy") this.windy.push(s);
-        if (f.id === "tv") this.animated.push({ sprite: s, use: "tv", frames: { off: tex(f.img), on: [tex(tvFrame(0)), tex(tvFrame(1))] } });
+        if (f.id === "tv") this.animated.push({ sprite: s, use: "tv", frames: { off: tex(f.img), on: [tex(tvFrame(0, HOME_STYLE[world.home.kind].wood)), tex(tvFrame(1, HOME_STYLE[world.home.kind].wood))] } });
         if (f.id === "stove") this.animated.push({ sprite: s, use: "cook", frames: { off: tex(f.img), on: [tex(stoveFrame(0)), tex(stoveFrame(1))] } });
       }
     }

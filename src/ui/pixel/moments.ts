@@ -3,7 +3,7 @@
  * Each is painted on a small canvas from the time in seconds, so it needs no state.
  */
 import type { Spectacle } from "../../sim/spectacle";
-import type { AreaKind, Member, World } from "../../sim/types";
+import type { AreaKind, HomeKind, Member, World } from "../../sim/types";
 import type { dayPhase } from "../layout";
 import { sprite, type Paint } from "./art";
 import { framesFor } from "./characters";
@@ -21,6 +21,7 @@ export interface Moment {
   cast: Member[];
   season: string;
   area: AreaKind;
+  home: HomeKind;
   phase: ReturnType<typeof dayPhase>;
   weather: World["weather"];
 }
@@ -120,7 +121,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
   const snow = m.weather === "雪";
   const outside = { phase: m.phase, weather: m.weather };
   const room = (id: "kids" | "garden" | "living" | "kitchen", r = full) => {
-    paintRoom(ctx, id, r, m.season, snow, m.area, outside);
+    paintRoom(ctx, id, r, m.season, snow, m.area, outside, m.home);
     if (m.phase !== "night") return;
     // Lit rooms stay warm at night; the garden does not.
     ctx.fillStyle = id === "garden" ? "rgba(11,16,48,0.45)" : "rgba(60,36,40,0.2)";

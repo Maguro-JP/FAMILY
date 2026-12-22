@@ -47,7 +47,7 @@ export function SpectacleLayer({ world, hold = false }: { world: World; hold?: b
       .filter((s): s is Spectacle => !!s)
       .map((s) => {
         const cast = castFor(s, world.members, before.current);
-        return { ...s, cast, note: noteFor(s, world.members), season: seasonOf(world.minutes), area: world.home.area, phase: dayPhase(world.minutes), weather: world.weather };
+        return { ...s, cast, note: noteFor(s, world.members), season: seasonOf(world.minutes), area: world.home.area, home: world.home.kind, phase: dayPhase(world.minutes), weather: world.weather };
       });
     seen.current = new Set(world.log.map(keyOf));
     before.current = world.members;
