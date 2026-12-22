@@ -9,7 +9,9 @@ import { moodLabel } from "../sim/mind";
 import { checkLocalModel, chooseOption, choosePlan, createLocalGenerate, speak, talkToGod, thinkAbout, writeDiary, type Generate } from "../sim/voice";
 import { judgeChoice, obeyGod, runDueOrders, runGodEvent } from "../sim/god";
 import { ACTIONS, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
-import { Avatar } from "./Avatar";
+import { Portrait } from "./pixel/Portrait";
+import { momentIcon } from "./pixel/moments";
+import { countMoments, digestByYear } from "../sim/digest";
 import { archiveWorld, downloadWorld, loadPreviousWorld, loadWorld, saveWorld } from "./storage";
 
 const WEATHER_ICON: Record<World["weather"], string> = { 晴れ: "☀", くもり: "☁", 雨: "☂", 雪: "❄", 台風: "🌀", 猛暑: "🔥" };
@@ -360,8 +362,7 @@ function useCatchUp(initial: World, setWorld: React.Dispatch<React.SetStateActio
         // Keep headlines fetched while catching up.
         const caught = current;
         setWorld((latest) => ({ ...caught, newsQueue: [...new Set([...caught.newsQueue, ...latest.newsQueue])].slice(-10) }));
-        // Keep a year heading only when something happened in that year.
-        setDigest(collected.filter((e, i) => !e.text.includes("春が来ました") || (collected[i + 1] && !collected[i + 1].text.includes("春が来ました"))));
+        setDigest(collected);
         setRunning(false);
       }
     };
@@ -402,19 +403,60 @@ function CatchUpPanel({ state }: { state: CatchUpState }) {
             {state.digest!.length === 0 ? (
               <p>大きなできごとはありませんでした。いつもどおりの毎日でした。</p>
             ) : (
-              <ul>
-                {state.digest!.map((e, i) => (
-                  <li key={i} className={e.text.includes("春が来ました") ? "year" : ""}>
-                    {e.text.includes("春が来ました") ? e.text : `${formatClock(e.at)}　${e.text}`}
-                  </li>
-                ))}
-              </ul>
+              <DigestYears entries={state.digest!} />
             )}
             <button onClick={state.close}>見守りに戻る</button>
           </>
         )}
       </div>
     </div>
+  );
+}
+
+const MOMENT_LABEL: Partial<Record<string, string>> = { birth: "誕生", death: "お別れ", wedding: "結婚", move: "住まい", career: "仕事", fortune: "幸運", quake: "地震" };
+
+/** Big moments up front, year by year; everyday happenings are folded away. */
+function DigestYears({ entries }: { entries: LogEntry[] }) {
+  const years = digestByYear(entries);
+  const counts = countMoments(years);
+  return (
+    <>
+      {counts.length > 0 && (
+        <div className="digest-counts">
+          {counts.map(([kind, n]) => (
+            <span key={kind}>
+              <img src={momentIcon(kind)} alt="" /> {MOMENT_LABEL[kind]} <b>{n}</b>
+            </span>
+          ))}
+        </div>
+      )}
+      {years.map((y) => (
+        <section key={y.year} className="digest-year">
+          <h3>{y.year}年目</h3>
+          {y.big.length === 0 && <p className="quiet">大きなできごとのない、おだやかな年でした。</p>}
+          <ul>
+            {y.big.map(({ entry, kind }, i) => (
+              <li key={i}>
+                {kind ? <img src={momentIcon(kind)} alt="" /> : <span />}
+                <span>
+                  <time>{formatClock(entry.at).replace(/^\d+年目 /, "")}</time>
+                  {entry.text}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {y.small.length + y.lessons > 0 && (
+            <details>
+              <summary>日々のこと（{y.small.length + y.lessons}件）</summary>
+              {y.small.map((e, i) => (
+                <p key={i}>{e.text}</p>
+              ))}
+              {y.lessons > 0 && <p>家族どうしで {y.lessons}回、知っていることを教え合いました。</p>}
+            </details>
+          )}
+        </section>
+      ))}
+    </>
   );
 }
 
@@ -531,7 +573,7 @@ function FamilyList({ world, onSelect }: { world: World; onSelect: (id: string) 
         {world.members.map((m) => (
           <li key={m.id}>
             <button onClick={() => onSelect(m.id)}>
-              <Avatar member={m} size={30} />
+              <Portrait member={m} crop="head" scale={2} />
               <span>
                 {m.name}（{m.role}・{m.age}歳）
                 <span className="doing">
@@ -588,7 +630,7 @@ function MemberCard({ member, world, onClose }: { member: Member; world: World; 
         ×
       </button>
       <div className="member-head">
-        <Avatar member={member} size={84} />
+        <Portrait member={member} crop="body" scale={4} />
         <div>
           <h2>
             {member.name}（{member.role}・{member.age}歳）
