@@ -1,4 +1,5 @@
-import { migrateWorld } from "../sim/family";
+import { generateWorld, migrateWorld } from "../sim/family";
+import { randomSeed } from "../sim/random";
 import type { World } from "../sim/types";
 
 /**
@@ -29,27 +30,54 @@ const withoutServer =
     return fallback;
   };
 
+/** What the server has under this path. Null without it (`npm run dev` answers with the page itself). */
+async function ask(path: string): Promise<unknown> {
+  const response = await fetch(path).catch(withoutServer(null));
+  if (response?.status !== 200 || !response.headers.get("Content-Type")?.includes("json")) return null;
+  return response.json();
+}
+
+function post(path: string, body: string): Promise<boolean> {
+  return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body })
+    .then((r) => r.ok)
+    .catch(withoutServer(false));
+}
+
+/** The browser's storage can be full or blocked. The files on the server are the main copy, so the world goes on. */
+function keepInBrowser(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    console.warn("not kept in the browser:", error);
+  }
+}
+
+/** The world in the save file, or null when there is none. Throws when there is one that cannot be read. */
+export async function loadSavedWorld(): Promise<World | null> {
+  const saved = await ask("/api/save");
+  if (saved === null) return null;
+  const world = migrateWorld(saved);
+  if (!world) throw new Error("保存された記録の形が分かりません（新しい版で作られた記録かもしれません）。");
+  return world;
+}
+
 /** The newer of the server's copy and the browser's copy. */
 export async function loadPreviousWorld(): Promise<World | null> {
   const local = read(PREVIOUS_KEY);
-  const disk = await fetch("/api/previous")
-    .then(async (r) => (r.status === 200 ? migrateWorld(await r.json()) : null))
-    .catch(withoutServer(null));
+  const disk = await ask("/api/previous").then(migrateWorld).catch(withoutServer(null));
   if (!disk || !local) return disk ?? local;
   return (local.savedAt ?? 0) > (disk.savedAt ?? 0) ? local : disk;
 }
 
 export function saveWorld(world: World): void {
-  localStorage.setItem(CURRENT_KEY, JSON.stringify({ ...world, savedAt: Date.now() }));
+  keepInBrowser(CURRENT_KEY, JSON.stringify({ ...world, savedAt: Date.now() }));
 }
 
 /** Returns false when only the browser has the copy, which the next start may not see. */
 export async function archiveWorld(world: World): Promise<boolean> {
   const body = JSON.stringify({ ...world, savedAt: Date.now() });
-  localStorage.setItem(PREVIOUS_KEY, body);
-  return fetch("/api/previous", { method: "POST", headers: { "Content-Type": "application/json" }, body })
-    .then((r) => r.ok)
-    .catch(withoutServer(false));
+  keepInBrowser(PREVIOUS_KEY, body);
+  return post("/api/previous", body);
 }
 
 /**
@@ -58,11 +86,40 @@ export async function archiveWorld(world: World): Promise<boolean> {
  * Returns false when only the browser has the copies.
  */
 export async function swapWithPrevious(current: World, previous: World): Promise<boolean> {
-  const body = JSON.stringify({ ...previous, savedAt: Date.now() });
-  const saved = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body })
-    .then((r) => r.ok)
-    .catch(withoutServer(false));
+  const saved = await post("/api/save", JSON.stringify({ ...previous, savedAt: Date.now() }));
   return (await archiveWorld(current)) && saved;
+}
+
+/** Names of the backup files, newest first. */
+export async function listBackups(): Promise<string[]> {
+  const answer = (await ask("/api/backups")) as { backups: string[] } | null;
+  return answer?.backups ?? [];
+}
+
+/** "auto-20261222-180000.json" is shown as "12月22日 18:00（自動）". */
+export function backupLabel(name: string): string {
+  const [, kind, month, day, hour, minute] = name.match(/^(auto|manual)-\d{4}(\d\d)(\d\d)-(\d\d)(\d\d)/) ?? [];
+  return kind ? `${Number(month)}月${Number(day)}日 ${hour}:${minute}（${kind === "auto" ? "自動" : "手動"}）` : name;
+}
+
+/** Makes a backup the current world. The server keeps the file it replaces. */
+export async function restoreBackup(name: string): Promise<boolean> {
+  if (!(await post("/api/restore", JSON.stringify({ name })))) return false;
+  localStorage.removeItem(CURRENT_KEY); // newer than the backup, so it would win at the next start
+  return true;
+}
+
+/** A new family for when the saved one cannot be shown. The saved one becomes the previous family, as it is. */
+export async function startOver(): Promise<void> {
+  const saved = await ask("/api/save").catch(withoutServer(null));
+  const kept = saved === null ? localStorage.getItem(CURRENT_KEY) : JSON.stringify(saved);
+  if (kept !== null) {
+    keepInBrowser(PREVIOUS_KEY, kept);
+    await post("/api/previous", kept);
+  }
+  const fresh = generateWorld(randomSeed());
+  saveWorld(fresh);
+  await post("/api/save", JSON.stringify({ ...fresh, savedAt: Date.now() }));
 }
 
 export function downloadWorld(world: World): void {

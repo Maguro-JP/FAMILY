@@ -10,6 +10,7 @@ from family.news import NewsFeed
 from family.saves import SaveStore
 from family.server import start_server
 from family.words import EchoWriter
+from tests.worlds import saved_world
 
 
 def call(url, body=None):
@@ -36,8 +37,8 @@ class PreviousFamilyTest(unittest.TestCase):
     def test_previous_family_survives_a_restart(self):
         server, base = self.serve()
         self.assertEqual(call(base + "/api/previous")[0], 204)
-        call(base + "/api/previous", {"familyName": "前"})
-        call(base + "/api/save", {"familyName": "今"})
+        call(base + "/api/previous", json.loads(saved_world("前")))
+        call(base + "/api/save", json.loads(saved_world("今")))
         server.close_family()
 
         server, base = self.serve()
@@ -48,7 +49,7 @@ class PreviousFamilyTest(unittest.TestCase):
     def test_watch_server_does_not_expose_it(self):
         server, base = self.serve()
         self.addCleanup(server.close_family)
-        call(base + "/api/previous", {"familyName": "前"})
+        call(base + "/api/previous", json.loads(saved_world("前")))
         url = json.loads(call(base + "/api/lan/start", {})[1])["url"]
         port, key = url.split("?k=")[0].rsplit(":", 1)[1].strip("/"), url.split("?k=")[1]
         with self.assertRaises(urllib.error.HTTPError) as ctx:

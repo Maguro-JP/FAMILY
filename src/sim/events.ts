@@ -261,8 +261,8 @@ function afternoon(world: World, rng: Rng, emit: Emit): void {
     const host = home.find((m) => !isPet(m));
     if (host) emit({ type: "thought", memberId: host.id, about: `${visitor}が家に遊びに来た`, fallback: `${visitor}と話せて楽しかった。` });
   } else if (r < 0.12) {
+    if (humans(world).length === 0) return;
     const lucky = pick(rng, humans(world));
-    if (!lucky) return;
     const what = pick(rng, LUCK);
     feel(lucky, { joy: 25 });
     say(world, `${lucky.name}は${what}。`, "event", lucky.id);
@@ -276,9 +276,9 @@ function afternoon(world: World, rng: Rng, emit: Emit): void {
       everyone(world, { worry: -10 });
       feel(robot, { joy: 20 });
       say(world, `${robot.name}がすぐに直しました。`, "event", robot.id);
-    } else {
+    } else if (humans(world).length > 0) {
       const someone = pick(rng, humans(world));
-      if (someone) emit({ type: "thought", memberId: someone.id, about: `家で「${what}」というトラブルがあった`, fallback: "困ったな…どうしよう。" });
+      emit({ type: "thought", memberId: someone.id, about: `家で「${what}」というトラブルがあった`, fallback: "困ったな…どうしよう。" });
     }
   }
 }
@@ -346,8 +346,9 @@ function news(world: World, rng: Rng, emit: Emit): void {
 function earthquake(world: World, rng: Rng, emit: Emit): void {
   everyone(world, { worry: 40 });
   say(world, "夜中に大きな地震がありました。家族はみんな無事です。", "event");
+  if (humans(world).length === 0) return;
   const m = pick(rng, humans(world));
-  if (m) emit({ type: "thought", memberId: m.id, about: "夜中に大きな地震があった", fallback: "怖かった。みんな無事でよかった。" });
+  emit({ type: "thought", memberId: m.id, about: "夜中に大きな地震があった", fallback: "怖かった。みんな無事でよかった。" });
 }
 
 /** Short description of someone's inner state for prompts. */

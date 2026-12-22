@@ -4,6 +4,7 @@
   saves/previous.json         the family replaced last ("ひとつ前の家族")
   saves/backups/auto-*.json   one per real hour, newest 24 kept
   saves/backups/manual-*.json one per manual save, never removed automatically
+  saves/replaced-*.json       a current.json that could not be read, or that a backup took the place of
 
 Writes go to a temporary file first and are then renamed, so a crash while
 writing never leaves a broken current.json. The folder is FAMILY_HOME, or a
@@ -29,6 +30,14 @@ def default_home():
     return Path.home() / ".local" / "share" / "ai-family"
 
 
+def require_family(data):
+    """Raises ValueError unless the JSON is a world with a family in it."""
+    world = json.loads(data)
+    members = world.get("members") if isinstance(world, dict) else None
+    if not members or not isinstance(members, list) or not isinstance(world.get("minutes"), (int, float)):
+        raise ValueError("no family in this save")
+
+
 def _write_atomic(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
@@ -51,17 +60,21 @@ class SaveStore:
     def load(self):
         try:
             data = self.current.read_bytes()
-            json.loads(data)
+            require_family(data)
             return data
-        except (OSError, ValueError):
+        except OSError:
+            return self._load_newest_backup()
+        except ValueError:
+            with self._lock:
+                self._set_current_aside()  # the next autosave would overwrite it
             return self._load_newest_backup()
 
     def save(self, data, manual=False):
         """Writes current.json; adds an hourly backup, and a named one for manual saves."""
-        json.loads(data)  # refuse broken data before touching the file
+        require_family(data)  # before touching the file
         with self._lock:
             _write_atomic(self.current, data)
-            stamp = datetime.fromtimestamp(self.clock()).strftime("%Y%m%d-%H%M%S")
+            stamp = self._stamp()
             if manual:
                 _write_atomic(self.backups / f"manual-{stamp}.json", data)
             if self.clock() - self._last_backup >= AUTO_BACKUP_SECONDS:
@@ -77,16 +90,34 @@ class SaveStore:
     def load_previous(self):
         try:
             data = self.previous.read_bytes()
-            json.loads(data)
+            require_family(data)
             return data
         except (OSError, ValueError):
             return None
 
     def save_previous(self, data):
-        json.loads(data)  # refuse broken data before touching the file
+        require_family(data)  # before touching the file
         with self._lock:
             _write_atomic(self.previous, data)
         return str(self.previous)
+
+    def restore(self, name):
+        """Puts a listed backup in the place of current.json, which is kept aside. Returns the world."""
+        if name not in self.list_backups():
+            raise ValueError("no such backup")
+        data = (self.backups / name).read_bytes()
+        require_family(data)
+        with self._lock:
+            self._set_current_aside()
+            _write_atomic(self.current, data)
+        return data
+
+    def _set_current_aside(self):
+        if self.current.exists():
+            os.replace(self.current, self.dir / f"replaced-{self._stamp()}.json")
+
+    def _stamp(self):
+        return datetime.fromtimestamp(self.clock()).strftime("%Y%m%d-%H%M%S")
 
     def list_backups(self):
         if not self.backups.is_dir():
@@ -107,7 +138,7 @@ class SaveStore:
         for name in self.list_backups():
             try:
                 data = (self.backups / name).read_bytes()
-                json.loads(data)
+                require_family(data)
                 return data
             except (OSError, ValueError):
                 continue

@@ -201,10 +201,20 @@ export function isElder(member: Member): boolean {
   return isHuman(member) && member.age >= 65;
 }
 
-/** Upgrades a save from the first version (no generations) to the current shape. */
+/**
+ * Reads a save of any version into the current shape and fills in what a damaged one lacks,
+ * so the world can always be drawn and go on. Null when there is no family in it.
+ */
 export function migrateWorld(raw: unknown): World | null {
   const w = raw as World & { version: number };
   if (!w || !Array.isArray(w.members) || typeof w.minutes !== "number") return null;
+  const members = w.members.filter((m) => typeof m?.role === "string");
+  if (members.length === 0) return null;
+  const world = upgrade({ ...w, members });
+  return world && repair(world);
+}
+
+function upgrade(w: World & { version: number }): World | null {
   if (w.version === 3) return withHome(w);
   if (w.version === 2) return withHome(toV3(w));
   if (w.version !== 1) return null;
@@ -240,6 +250,32 @@ function toV3(w: World): World {
     news: w.news ?? [],
     newsQueue: w.newsQueue ?? [],
   };
+}
+
+function repair(w: World): World {
+  const seed = typeof w.seed === "number" ? w.seed : 1;
+  const rng = createRng(seed + 7);
+  const home = makeHome(w.home.kind ?? "一戸建て", w.home.area ?? "郊外", w.minutes);
+  const blank: World = { ...generateWorld(seed), members: [], log: [], home };
+  const world = fill(w, blank);
+  const idsUpTo = (members: Member[]) => Math.max(world.nextId, ...members.map((m) => Number(String(m.id).slice(1)) + 1).filter(Number.isFinite));
+  const spare = { ...world, nextId: idsUpTo(world.members) };
+  world.members = world.members.map((m) => {
+    const age = typeof m.age === "number" ? m.age : 30;
+    return fill(m, createMember(spare, rng, { role: m.role, sex: m.sex ?? sexOf(m.role, rng), age, generation: 1, parentIds: [] }));
+  });
+  world.nextId = idsUpTo(world.members);
+  return world;
+}
+
+/** The saved value, with whatever is missing or of the wrong type taken from a fresh one. Empty list entries are dropped. */
+function fill<T>(saved: unknown, fresh: T): T {
+  if (Array.isArray(fresh)) return (Array.isArray(saved) ? saved.filter((x) => x !== null) : fresh) as T;
+  if (fresh === null || typeof fresh !== "object") return typeof saved === typeof fresh ? (saved as T) : fresh;
+  if (saved === null || typeof saved !== "object" || Array.isArray(saved)) return fresh;
+  const out: Record<string, unknown> = { ...saved };
+  for (const [key, value] of Object.entries(fresh)) out[key] = fill(out[key], value);
+  return out as T;
 }
 
 /** Worlds saved before homes and money existed get a plain suburban house. */
