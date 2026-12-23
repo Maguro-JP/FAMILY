@@ -16,7 +16,7 @@
  "teen-girl": {"eyes": [[40.2, 91.8], [84.5, 91.3]], "eye": [12.8, 13.7], "mouth": [62.6, 115.1, 17.4], "open": true, "hem": 0.7, "hand": 0.674, "skirt": true, "front": [16, 0.35, 0.6]},
  "teen-girl-bob": {"eyes": [[50.4, 86.8], [94.3, 86.8]], "eye": [13.1, 13.1], "mouth": [71.9, 107.3, 13.1], "open": false, "hem": 0.67, "hand": 0.647, "skirt": true},
  "grandfather": {"eyes": [[47.4, 98.6], [92.8, 98.6]], "eye": [11.6, 12.6], "mouth": [71.0, 131.0, 34.8], "open": true, "hem": 0.7, "hand": 0.737, "behind": [1.28, 1.8]},
- "grandfather-samue": {"eyes": [[54.0, 88.6], [109.1, 88.0]], "eye": [15.7, 16.2], "mouth": [81.0, 124.2, 49.7], "open": true, "hem": 0.75, "hand": 0.729, "skirt": true, "bald": true},
+ "grandfather-samue": {"eyes": [[54.0, 88.6], [109.1, 88.0]], "eye": [15.7, 16.2], "mouth": [81.0, 124.2, 49.7], "open": true, "hem": 0.75, "hand": 0.729, "skirt": true, "front": [43, 0.385, 0.725], "bald": true},
  "grandmother-vest": {"eyes": [[65.3, 104.3], [115.9, 103.1]], "eye": [14.6, 15.9], "mouth": [91.5, 128.1, 28.1], "open": true, "hem": 0.7, "hand": 0.726, "front": [13, 0.375, 0.69]},
  "baby": {"eyes": [[46.9, 98.1], [96.7, 96.7]], "eye": [14.5, 15.5], "mouth": [71.0, 125.7, 28.0], "open": true, "hem": null},
  "grandmother": {"eyes": [[46.7, 116.5], [97.3, 114.5]], "eye": [13.2, 12], "mouth": [72.5, 143, 20.5], "open": true, "hem": 0.94, "hand": 0.705, "skirt": true, "front": [19, 0.415, 0.63], "behind": [1.12, 2]},
