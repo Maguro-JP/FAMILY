@@ -43,6 +43,12 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   idle: { label: "ぼんやりしている", room: () => "living", minutes: [10, 20], effect: { energy: 0.05 } },
 };
 
+/** What a member is doing, in words that fit the season. */
+export function actionLabel(action: ActionId, minutes: number): string {
+  if (action === "garden" && seasonOf(minutes) === "秋") return "庭の落ち葉をはいている";
+  return ACTIONS[action].label;
+}
+
 /** Base decay per simulated minute while awake. */
 const DECAY: Needs = { hunger: 0.12, energy: 0.08, fun: 0.1, social: 0.07 };
 
@@ -233,7 +239,7 @@ function begin(world: World, member: Member, action: ActionId, minutes: number):
   member.remaining = minutes;
   if (member.intent?.action === action) member.intent.done = true;
   if (changed && action !== "talk") {
-    pushLog(world, { at: world.minutes, memberId: member.id, text: `${member.name}は${ACTIONS[action].label}。`, kind: "action" });
+    pushLog(world, { at: world.minutes, memberId: member.id, text: `${member.name}は${actionLabel(action, world.minutes)}。`, kind: "action" });
   }
 }
 

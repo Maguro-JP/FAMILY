@@ -459,12 +459,13 @@ export class FamilyScene {
       const box = spot && areas[spot.area as keyof typeof areas];
       if (!spot || !box || isTown(spot.area)) continue;
       const kind = m.role === "ロボット" ? "robot" : m.role === "犬" || m.role === "猫" ? "pet" : "human";
-      const warm = seasonOf(world.minutes) === "冬" && spot.area === "living";
+      const season = seasonOf(world.minutes);
+      const warm = season === "冬" && spot.area === "living";
       const shared = m.action === "rest" ? "sleep" : warm && m.action === "idle" ? "tv" : m.action;
       const group = `${spot.area}|${shared}|${kind}`;
       const n = seated.get(group) ?? 0;
       seated.set(group, n + 1);
-      const seat = seatFor(spot.area, m.action, n, kind, toPx(box), warm);
+      const seat = seatFor(spot.area, m.action, n, kind, toPx(box), season);
       if (!seat) continue;
       // A baby at the heated table sits on a cushion, or only the hair would show above it.
       if (warm && kind === "human" && n < 2 && m.age < 3) seat.y -= 6;
@@ -651,7 +652,7 @@ export class FamilyScene {
       const settled = !moving && a.path.length === 0;
       const pose: PoseKind = settled && a.seat ? a.seat.pose : "stand";
       const asleep = pose === "sleep";
-      const held = m.role === "犬" || m.role === "猫" ? null : heldFor(m.action);
+      const held = m.role === "犬" || m.role === "猫" ? null : heldFor(m.action, seasonOf(this.world.minutes));
       // Things for work and school are carried on the way; tools appear once people get there.
       const carrying = held && (settled || isTown(a.area)) ? held : null;
       const pet = m.role === "犬" || m.role === "猫";
@@ -704,7 +705,7 @@ export class FamilyScene {
         a.prop.rotation = carrying.motion === "sweep" ? wave * 0.22 : 0;
         if (settled && carrying.particle && a.clock > a.nextParticle) {
           a.nextParticle = a.clock + (carrying.every ?? 1);
-          this.emit(carrying.particle, a.x + a.prop.x + (carrying.aside ?? 0) + (carrying.particle === "water" ? -5 : 0), a.y + a.prop.y + (carrying.particle === "dust" ? 8 : -3));
+          this.emit(carrying.particle, a.x + a.prop.x + (carrying.aside ?? 0) + (carrying.particle === "water" ? -5 : 0), a.y + a.prop.y + (carrying.particle === "dust" || carrying.particle === "swept" ? 8 : -3));
         }
       }
       if (settled && m.action === "talk" && m.feelings.joy > 60 && a.clock > a.nextParticle) {

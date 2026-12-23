@@ -8,7 +8,7 @@ import { ROOM_LABEL, type LogEntry, type Member, type World } from "../sim/types
 import { moodLabel } from "../sim/mind";
 import { checkLocalModel, chooseOption, choosePlan, createLocalGenerate, speak, talkToGod, thinkAbout, writeDiary, type Generate } from "../sim/voice";
 import { judgeChoice, obeyGod, runDueOrders, runGodEvent } from "../sim/god";
-import { ACTIONS, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
+import { actionLabel, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
 import { Portrait } from "./pixel/Portrait";
 import { momentIcon } from "./pixel/moments";
 import { countMoments, digestByYear, digestStory } from "../sim/digest";
@@ -653,7 +653,7 @@ function FamilyList({ world, onSelect }: { world: World; onSelect: (id: string) 
               <span>
                 {m.name}（{m.role}・{m.age}歳）
                 <span className="doing">
-                  {ACTIONS[m.action].label}・{moodLabel(m.feelings)}
+                  {actionLabel(m.action, world.minutes)}・{moodLabel(m.feelings)}
                 </span>
               </span>
             </button>
@@ -712,7 +712,7 @@ function MemberCard({ member, world, onClose }: { member: Member; world: World; 
             {member.name}（{member.role}・{member.age}歳）
           </h2>
           <p>
-            いま: {ACTIONS[member.action].label}（{ROOM_LABEL[member.room]}）
+            いま: {actionLabel(member.action, world.minutes)}（{ROOM_LABEL[member.room]}）
           </p>
           <p>
             趣味: {member.hobby}（腕前 {Math.floor(member.skill / 10)}段）

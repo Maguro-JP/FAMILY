@@ -497,13 +497,15 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
         at(tree(true, season, snow), 0.87, 10, { id: "windy" }),
         at(flowerBed(season), 0.3, 32),
         ...(season === "夏" && ["晴れ", "くもり", "猛暑"].includes(weather) ? [at(paddlingPool(), POOL, 33, { front: poolFront() })] : []),
-        ...(season === "秋" && weather !== "台風" ? [at(leafHeap(), 0.72, 32)] : []),
+        ...(season === "秋" && weather !== "台風" ? [at(leafHeap(), HEAP, 32)] : []),
       ]);
   }
 }
 
 const BEDS = [0.14, 0.46];
 const SOFA = 0.2;
+/** Where the heap of leaves is across the garden. */
+const HEAP = 0.76;
 /** Where the middle of the paddling pool is across the garden. */
 const POOL = 0.74;
 /** The middle of the heated table, beside the sofa so that nobody sits in front of anybody. */
@@ -520,8 +522,8 @@ export interface Seat {
   stool?: boolean;
 }
 
-/** Where the n-th person doing `action` in `room` should be, or null to stand anywhere. In winter `warm` is set: they gather at the heated table. */
-export function seatFor(room: string, action: ActionId, n: number, kind: "human" | "robot" | "pet", r: Rect, warm = false): Seat | null {
+/** Where the n-th person doing `action` in `room` should be, or null to stand anywhere. In winter they gather at the heated table, in autumn they sweep the leaves. */
+export function seatFor(room: string, action: ActionId, n: number, kind: "human" | "robot" | "pet", r: Rect, season = ""): Seat | null {
   const floor = r.y + wallHeight(r);
   const seat = (frac: number, depth: number, pose: PoseKind, z = 0, dx = 0): Seat => ({ x: Math.round(r.x + r.w * frac + dx), y: floor + depth, z: floor + depth + z, pose });
   const onStool = (frac: number, depth: number, dx: number): Seat => ({ ...seat(frac, depth, "sit", 0, dx), stool: true });
@@ -547,7 +549,7 @@ export function seatFor(room: string, action: ActionId, n: number, kind: "human"
     if (n < 3) return seat(0.5, 20, "sit", 0, [-13, 13, 0][n]);
     return onStool(0.5, 37, [-24, 24, -8, 8][(n - 3) % 4]);
   }
-  if (warm && room === "living" && (action === "tv" || action === "idle")) {
+  if (season === "冬" && room === "living" && (action === "tv" || action === "idle")) {
     // Two with their legs under the quilt, three on the sofa beside them. The table is drawn over their legs.
     if (n < 2) return { x: tableX(r) + [-9, 9][n], y: floor + 31, z: floor + 32, pose: "sit" };
     if (n >= 5) return action === "idle" ? null : { x: r.x + r.w - 10 - (n - 5) * 14, y: floor + 24, z: floor + 24, pose: "sit", stool: true };
@@ -568,6 +570,8 @@ export function seatFor(room: string, action: ActionId, n: number, kind: "human"
     if (n < 2) return { x: x + [-10, 10][n], y: floor + 31, z: floor + 31, pose: "sit" };
     return { x: x - 28 - (n - 2) * 14, y: floor + 30, z: floor + 30, pose: "stand" };
   }
+  // Beside the heap, each a little further from it, so that the leaves fly towards it.
+  if (action === "garden" && season === "秋") return seat(HEAP, 30, "stand", 0, -26 - n * 17);
   if (action === "garden") return seat(0.3, 22, "stand", 0, n * 16 - 6);
   return null;
 }

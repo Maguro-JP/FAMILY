@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { generateWorld, isPet } from "./family";
 import { createRng } from "./random";
-import { chooseAction, dayOf, isWeekend, scoreActions, tick } from "./world";
+import { actionLabel, chooseAction, dayOf, isWeekend, scoreActions, tick } from "./world";
 import type { World } from "./types";
 
 /** Runs a few families and hands over the world before and after every 5 minutes. */
@@ -109,5 +109,11 @@ describe("毎日の暮らし", () => {
     Object.assign(child, { age: 4, action: "splash", room: "garden", remaining: 40 });
     const after = tick({ ...world, weather: "雨" }, createRng(1), 1).world;
     expect(after.members.find((m) => m.id === child.id)!.action).not.toBe("splash");
+  });
+
+  it("庭の手入れは、秋だけ、落ち葉をはくという言葉になる", () => {
+    const noon = 12 * 60;
+    const words = [0, 1, 2, 3].map((day) => actionLabel("garden", day * 1440 + noon));
+    expect(words.filter((w) => w.includes("落ち葉"))).toEqual([words[2]]);
   });
 });

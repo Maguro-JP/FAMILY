@@ -5,7 +5,7 @@ import { pick, type Rng } from "./random";
 import { ROOM_LABEL, type Choice, type Member, type World } from "./types";
 import { innerState } from "./events";
 import { INTENT_CHOICES, parseIntent, personaPrompt } from "./persona";
-import { ACTIONS, formatClock } from "./world";
+import { actionLabel, formatClock } from "./world";
 
 /**
  * Words of the family.
@@ -60,7 +60,7 @@ export function talkPrompt(world: World, speaker: Member, listener: Member): str
     `家族: ${world.familyName}家`,
     `時刻: ${formatClock(world.minutes)}`,
     `天気: ${world.weather}`,
-    `話し手: ${describeMember(speaker)}。いま${ACTIONS[speaker.action].label}。場所は${ROOM_LABEL[speaker.room]}。${innerState(speaker)}`,
+    `話し手: ${describeMember(speaker)}。いま${actionLabel(speaker.action, world.minutes)}。場所は${ROOM_LABEL[speaker.room]}。${innerState(speaker)}`,
     `相手: ${describeMember(listener)}。あなたから見て${relationTo(speaker, listener)}で、「${addressName(speaker, listener)}」と呼びます。${innerState(listener)}`,
     recent ? `最近の会話:\n${recent}` : "",
     `${speaker.name}が${listener.name}に話しかける一言を書いてください。最近知ったことや気持ちを話題にしてもかまいません。`,
@@ -138,7 +138,7 @@ function lineCandidates(rng: Rng, world: World, speaker: Member, listener: Membe
   const hour = Math.floor((world.minutes % 1440) / 60);
   const lines = [...byTime(hour), ...(BY_WEATHER[world.weather] ?? [])];
   lines.push(`最近${speaker.hobby}にはまってるんだ。`, "{to}、ありがとう。いつも助かってる。");
-  if (listener.action !== "talk" && listener.action !== "idle") lines.push(`{to}、${ACTIONS[listener.action].label.replace(/中$/, "中な")}の？`);
+  if (listener.action !== "talk" && listener.action !== "idle") lines.push(`{to}、${actionLabel(listener.action, world.minutes).replace(/中$/, "中な")}の？`);
   if (listener.sickDays > 0) lines.push("{to}、具合はどう？無理しないでね。");
   if (speaker.feelings.sorrow >= 50) lines.push("{to}…ちょっと元気が出なくて。", "{to}、そばにいてくれる？");
   if (speaker.feelings.worry >= 50) lines.push("{to}、なんだか心配で。", "{to}、大丈夫かな…。");
