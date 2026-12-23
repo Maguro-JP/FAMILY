@@ -14,6 +14,10 @@ const EDGE = 0.75;
 export interface Pen {
   /** A box, as in Paint, but it may lie between pixels. */
   (x: number, y: number, w: number, h: number, color: string): void;
+  /** A box with round corners. */
+  round: (x: number, y: number, w: number, h: number, r: number, color: string) => void;
+  /** A box whose colour runs from the first at the top to the last at the bottom. */
+  fade: (x: number, y: number, w: number, h: number, colors: string[]) => void;
   shape: (points: [number, number][], color: string) => void;
   disc: (x: number, y: number, r: number, color: string) => void;
   /** A window pane. Some are lit in the evening, always the same ones. */
@@ -54,7 +58,7 @@ export function built(w: number, h: number, draw: (px: Pen) => void): HTMLCanvas
   const lit = sizedCanvas(w + 2, h + 2, SHARP, () => {});
   const [g, l] = [plain.getContext("2d")!, lit.getContext("2d")!];
   for (const c of [g, l]) c.translate(1, 1);
-  const both = (color: string, path: (c: G) => void) => {
+  const both = (color: string | CanvasGradient, path: (c: G) => void) => {
     l.globalCompositeOperation = "destination-out";
     for (const c of [g, l]) {
       c.fillStyle = c === l ? "#000000" : color;
@@ -65,6 +69,12 @@ export function built(w: number, h: number, draw: (px: Pen) => void): HTMLCanvas
     l.globalCompositeOperation = "source-over";
   };
   const px = ((x, y, ww, hh, color) => both(color, (c) => c.rect(x, y, ww, hh))) as Pen;
+  px.round = (x, y, ww, hh, r, color) => both(color, (c) => c.roundRect(x, y, ww, hh, r));
+  px.fade = (x, y, ww, hh, colors) => {
+    const run = g.createLinearGradient(0, y, 0, y + hh);
+    colors.forEach((c, i) => run.addColorStop(i / Math.max(1, colors.length - 1), c));
+    both(run, (c) => c.rect(x, y, ww, hh));
+  };
   px.shape = (points, color) => both(color, (c) => points.forEach(([x, y]) => c.lineTo(x, y)));
   px.disc = (x, y, r, color) => both(color, (c) => c.arc(x, y, r, 0, Math.PI * 2));
   px.pane = (x, y, ww, hh) => {
