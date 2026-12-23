@@ -29,6 +29,15 @@ describe("家具の席", () => {
     }
   });
 
+  it("プールには 2 人が入り、続く子は、重ならずに横に立つ", () => {
+    for (const r of rooms) {
+      const seats = [0, 1, 2].map((n) => seatFor("garden", "splash", n, "human", r)!);
+      expect(seats.map((s) => s.pose)).toEqual(["sit", "sit", "stand"]);
+      expect(seats[1].x - seats[0].x).toBeGreaterThan(12);
+      expect(seats.every((s) => s.x > r.x && s.x < r.x + r.w)).toBe(true);
+    }
+  });
+
   it("具合が悪い人もベッドで休む", () => {
     expect(seatFor("bedroom", "rest", 0, "human", rooms[2])?.pose).toBe("sleep");
   });

@@ -38,6 +38,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   walk: { label: "散歩している", room: (m) => (isPet(m) ? "garden" : "outside"), minutes: [15, 30], effect: { fun: 1.5, energy: -0.05 } },
   shop: { label: "買い物に出かけている", room: () => "outside", minutes: [40, 70], effect: { fun: 0.3, social: 0.3 } },
   play: { label: "公園で遊んでいる", room: () => "outside", minutes: [50, 90], effect: { fun: 1.8, social: 1.0, energy: -0.1 } },
+  splash: { label: "庭のプールで遊んでいる", room: () => "garden", minutes: [30, 60], effect: { fun: 1.8, social: 0.8, energy: -0.1 } },
   friends: { label: "友だちと会っている", room: () => "outside", minutes: [60, 120], effect: { social: 2.2, fun: 1.0 } },
   idle: { label: "ぼんやりしている", room: () => "living", minutes: [10, 20], effect: { energy: 0.05 } },
 };
@@ -60,6 +61,11 @@ export function hourOf(minutes: number): number {
 
 export function dayOf(minutes: number): number {
   return Math.floor(minutes / 1440) + 1;
+}
+
+/** The paddling pool is out in the garden on summer days without rain. */
+export function poolIsOut(world: Pick<World, "minutes" | "weather" | "home">): boolean {
+  return world.home.rooms.includes("garden") && seasonOf(world.minutes) === "夏" && ["晴れ", "くもり", "猛暑"].includes(world.weather);
 }
 
 export function isWeekend(minutes: number): boolean {
@@ -137,7 +143,7 @@ function tickInPlace(next: World, rng: Rng, step: number, events: WorldEvent[]):
     member.remaining -= step;
   }
   for (const member of next.members) {
-    if (member.remaining <= 0) startNextAction(next, member, rng, events);
+    if (member.remaining <= 0 || (member.action === "splash" && !poolIsOut(next))) startNextAction(next, member, rng, events);
   }
 
   // One diary per day, written at 22:00 by a member chosen in turn.
@@ -319,6 +325,10 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
     if (strollHour && !wet && !heat && member.strolled !== today)
       scores.walk = (100 - fun) * 0.4 + (isElder(member) ? 30 : 10) + { 春: 18, 夏: 6, 秋: 16, 冬: -8 }[season];
   }
+  // A paddling pool in the garden: the hotter it is, the better. School children get there after school.
+  const free = !isChild(member) || !weekday || hour >= 15;
+  if (isHuman(member) && member.age >= 3 && member.age <= 12 && daytime && hour >= 10 && free && poolIsOut(world))
+    scores.splash = (100 - fun) * 0.8 + (world.weather === "猛暑" ? 40 : 28);
   // Money shows in how the day is spent: free pleasures when it is short, shops and visits when there is plenty.
   const comfort = world.money.comfort;
   if (comfort === "節約") {
@@ -328,7 +338,7 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
     for (const a of ["shop", "friends"] as const) if (scores[a] !== undefined) scores[a] += 8;
   }
   // Something else for a change: the thing just done pulls less.
-  if (!night && ["talk", "hobby", "tv", "garden", "play"].includes(member.action)) scores[member.action] = (scores[member.action] ?? 0) - 14;
+  if (!night && ["talk", "hobby", "tv", "garden", "play", "splash"].includes(member.action)) scores[member.action] = (scores[member.action] ?? 0) - 14;
   // The member's own wish for today.
   if (member.intent && member.intent.day === dayOf(world.minutes) && !member.intent.done && !night) {
     scores[member.intent.action] = (scores[member.intent.action] ?? 0) + 35;

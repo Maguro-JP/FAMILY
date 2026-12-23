@@ -248,7 +248,7 @@ export class FamilyScene {
         const s = new Sprite(tex(f.img));
         s.anchor.set(0.5, 1);
         s.position.set(f.x, f.base + 1);
-        s.zIndex = f.flat ? 0 : f.base;
+        s.zIndex = f.flat ? 0 : f.front ? f.base - 9 : f.base;
         if (!f.flat) {
           // Its shadow lies on the floor, a little to the right, with rounded ends.
           const wide = widthOf(f.img);
@@ -259,6 +259,14 @@ export class FamilyScene {
         }
         this.people.addChild(s);
         this.furniture.push(s);
+        if (f.front) {
+          const near = new Sprite(tex(f.front));
+          near.anchor.set(0.5, 1);
+          near.position.set(f.x, f.base + 1);
+          near.zIndex = f.base;
+          this.people.addChild(near);
+          this.furniture.push(near);
+        }
         // Things against the wall end above the floor people use; the rest stand in the way.
         if (!f.flat && f.base > top + 11) {
           const half = widthOf(f.img) / 2 + 4;

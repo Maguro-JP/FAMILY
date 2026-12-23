@@ -120,6 +120,7 @@ export type ActionId =
   | "outing"
   | "shop"
   | "play"
+  | "splash"
   | "friends"
   | "idle";
 

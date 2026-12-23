@@ -8,7 +8,7 @@ import { built, type Pen } from "./builder";
 import { HOME_STYLE, type Wood } from "./homeStyle";
 import { tree } from "./nature";
 import { wallHeight, type Rect } from "./scenery";
-import { fanFrame, leafHeap, paddlingPool, warmTable } from "./seasonal";
+import { fanFrame, leafHeap, paddlingPool, poolFront, warmTable } from "./seasonal";
 
 /* ------------------------------ pictures ------------------------------ */
 
@@ -421,6 +421,8 @@ export interface Furniture {
   img: HTMLCanvasElement;
   x: number; // centre
   base: number; // floor contact; also the depth
+  /** Its near side, the same size, drawn over people who sit inside it. */
+  front?: HTMLCanvasElement;
   flat?: boolean; // rugs: always under people
 }
 
@@ -494,7 +496,7 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
         at(laundry(!["雨", "雪", "台風"].includes(weather)), 0.52, 8, { id: "windy" }),
         at(tree(true, season, snow), 0.87, 10, { id: "windy" }),
         at(flowerBed(season), 0.3, 32),
-        ...(season === "夏" && ["晴れ", "くもり", "猛暑"].includes(weather) ? [at(paddlingPool(), 0.74, 32)] : []),
+        ...(season === "夏" && ["晴れ", "くもり", "猛暑"].includes(weather) ? [at(paddlingPool(), POOL, 33, { front: poolFront() })] : []),
         ...(season === "秋" && weather !== "台風" ? [at(leafHeap(), 0.72, 32)] : []),
       ]);
   }
@@ -502,6 +504,8 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
 
 const BEDS = [0.14, 0.46];
 const SOFA = 0.2;
+/** Where the middle of the paddling pool is across the garden. */
+const POOL = 0.74;
 /** The middle of the heated table, beside the sofa so that nobody sits in front of anybody. */
 const tableX = (r: Rect) => Math.round(Math.max(r.x + 24, r.x + r.w * SOFA) + 41);
 
@@ -558,6 +562,11 @@ export function seatFor(room: string, action: ActionId, n: number, kind: "human"
     if (room === "bedroom") return onStool(0.7, 31, n * 16);
     if (room === "study") return n === 0 ? seat(0.5, 22, "sit", 1) : seat(0.2, 14, "stand", 0, (n - 1) * 14);
     if (room === "kids") return n === 0 ? seat(0.38, 13, "stand") : onStool(0.6, 31, (n - 1) * 15);
+  }
+  if (action === "splash") {
+    const x = Math.round(Math.min(r.x + r.w - 22, r.x + r.w * POOL));
+    if (n < 2) return { x: x + [-10, 10][n], y: floor + 31, z: floor + 31, pose: "sit" };
+    return { x: x - 28 - (n - 2) * 14, y: floor + 30, z: floor + 30, pose: "stand" };
   }
   if (action === "garden") return seat(0.3, 22, "stand", 0, n * 16 - 6);
   return null;

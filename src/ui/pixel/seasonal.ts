@@ -40,21 +40,33 @@ export const fanFrame = (state: "off" | 0 | 1) =>
     px.disc(6.5, 6.5, 0.6, "#e8452c");
   });
 
-/** A paddling pool with a toy duck in it. */
+/** A paddling pool with a toy duck in it, wide enough for two children. */
 export const paddlingPool = () =>
-  built(28, 11, (px) => {
-    px.oval(14, 6.6, 14, 4.4, "#3f8fc4");
-    for (let i = 0; i < 7; i++) px.disc(3 + i * 3.7, 8.4 + Math.sin((i / 6) * Math.PI) * 1.4, 0.8, i % 2 ? "#ffd23c" : "#ffffff");
-    px.oval(14, 4.4, 14, 3.9, "#ff8a6a");
-    px.oval(14, 4.5, 12.2, 2.9, "#4d9ccf");
-    px.oval(14, 5, 11.6, 2.4, "#8fd0ee");
-    px.line([[5, 5], [9, 5.4]], 0.4, "#e2f3fb");
-    px.line([[12, 6.4], [16.4, 6.4]], 0.4, "#e2f3fb");
-    px.oval(19.6, 4.3, 2.4, 1.4, "#ffd23c");
-    px.disc(21.2, 2.4, 1.4, "#ffd23c");
-    px.shape([[22.3, 2.1], [24, 2.6], [22.3, 3.1]], "#f08a24");
-    px.disc(21.6, 2.1, 0.3, "#1f1a17");
+  built(40, 14, (px) => {
+    px.oval(20, 8.4, 20, 5.6, "#3f8fc4");
+    px.oval(20, 5.6, 20, 5, "#ff8a6a");
+    px.oval(20, 5.7, 17.8, 3.8, "#4d9ccf");
+    px.oval(20, 6.3, 17.2, 3.2, "#8fd0ee");
+    px.line([[7, 5.6], [11, 6]], 0.4, "#e2f3fb");
+    px.line([[17, 4.6], [22, 4.6]], 0.4, "#e2f3fb");
   });
+
+/** The near side of the pool, drawn over whoever sits in the water. Same size as the pool. */
+export const poolFront = () => {
+  const band = (y: number, rx: number, ry: number, from: number) =>
+    Array.from({ length: 25 }, (_, i): [number, number] => [20 - Math.cos((i / 24) * Math.PI) * rx, Math.max(from, y + Math.sin((i / 24) * Math.PI) * ry)]);
+  return built(40, 14, (px) => {
+    px.shape([...band(8.4, 20, 5.6, 8.4), [40, 5.6], ...band(5.6, 20, 5, 5.6).reverse()], "#3f8fc4");
+    px.shape([...band(5.6, 20, 5, 5.6), ...band(5.7, 17.8, 3.8, 5.7).reverse()], "#ff8a6a");
+    px.shape([[3, 6.6], [37, 6.6], ...band(6.3, 17, 3.1, 6.6).reverse()], "#8fd0ee");
+    for (let i = 0; i < 9; i++) px.disc(4.4 + i * 3.9, 9.6 + Math.sin((i / 8) * Math.PI) * 2.4, 0.8, i % 2 ? "#ffd23c" : "#ffffff");
+    px.line([[14, 8.4], [19, 8.7]], 0.4, "#e2f3fb");
+    px.oval(20, 7, 2.2, 1.3, "#ffd23c");
+    px.disc(21.5, 5.2, 1.3, "#ffd23c");
+    px.shape([[22.5, 4.9], [24.1, 5.4], [22.5, 5.9]], "#f08a24");
+    px.disc(21.9, 4.9, 0.3, "#1f1a17");
+  }, false);
+};
 
 /** Fallen leaves swept together, and the rake. */
 export const leafHeap = () =>
