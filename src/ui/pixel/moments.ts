@@ -297,11 +297,14 @@ const partyHat: Wear = (ctx, m, x, foot) => {
   dot(ctx, bx, top - 6.6, 1, "#f2c14e");
 };
 
+/** Companions have no sitting picture that fits among people. */
+const isPet = (m: Member) => m.role === "犬" || m.role === "猫" || m.role === "ロボット";
+
 /** More people than this stand in two rows. */
 const FRONT_ROW = 7;
 
 /** The people in a row, each with the frame for this instant. `x` is the middle of the row. */
-function row(ctx: Ctx, cast: Member[], x: number, t: number, how: "calm" | "hop" | "talk" | "hold", gap = 20, base = FLOOR, wear?: Wear, raised?: { id: string; by: number }): void {
+function row(ctx: Ctx, cast: Member[], x: number, t: number, how: "calm" | "hop" | "talk" | "hold" | "sit", gap = 20, base = FLOOR, wear?: Wear, raised?: { id: string; by: number }): void {
   if (cast.length > FRONT_ROW) {
     const front = Math.ceil(cast.length / 2);
     row(ctx, cast.slice(front), x + gap / 2, t, how, gap, base - 11, wear, raised); // seen between the shoulders
@@ -311,7 +314,7 @@ function row(ctx: Ctx, cast: Member[], x: number, t: number, how: "calm" | "hop"
     const f = framesFor(m);
     const blink = Math.floor(t * 3 + i * 5) % 11 === 0 ? 1 : 0;
     const beat = Math.floor(t * 5 + i) % 2;
-    const img = how === "talk" ? f.talk[beat] : how === "hold" ? f.hold[blink] : f.front[blink];
+    const img = how === "talk" ? f.talk[beat] : how === "hold" ? f.hold[blink] : how === "sit" && !isPet(m) ? f.sit[blink % f.sit.length] : f.front[blink];
     const hop = how === "hop" ? Math.round(Math.abs(Math.sin(t * 5 + i * 0.9)) * 5) : 0;
     const foot = base + 1 - hop - (m.id === raised?.id ? raised.by : 0);
     const cx = x + (i - (cast.length - 1) / 2) * gap;
@@ -319,6 +322,80 @@ function row(ctx: Ctx, cast: Member[], x: number, t: number, how: "calm" | "hop"
     blit(ctx, img, cx, foot);
     wear?.(ctx, m, Math.round(cx - widthOf(img) / 2) + widthOf(img) / 2, Math.round(foot - heightOf(img)) + heightOf(img));
   });
+}
+
+/** A red cloth on the grass, wider toward the viewer. */
+function picnicCloth(ctx: Ctx, x: number, w: number, top: number, bottom: number): void {
+  const shape = (grow: number, drop: number) => {
+    ctx.beginPath();
+    ctx.moveTo(x - w / 2 + 5 - grow, top - grow);
+    ctx.lineTo(x + w / 2 - 5 + grow, top - grow);
+    ctx.lineTo(x + w / 2 + grow, bottom + grow + drop);
+    ctx.lineTo(x - w / 2 - grow, bottom + grow + drop);
+    ctx.closePath();
+  };
+  shape(0.5, 1);
+  ctx.fillStyle = "#5c1f1c";
+  ctx.fill();
+  shape(0, 0);
+  ctx.fillStyle = "#c8402f";
+  ctx.fill();
+  shape(-1.4, 0);
+  ctx.strokeStyle = "#f0c36a";
+  ctx.lineWidth = 0.6;
+  ctx.stroke();
+}
+
+/** Lunch for a day out: a lacquered box with its lid off, rice balls, and dumplings on a plate. */
+const picnicFood = lazy(() => built(50, 11, (px) => {
+  px.round(15, 2.4, 20, 8, 1, "#3a2028");
+  px.round(16.2, 3.2, 17.6, 3.6, 0.6, "#c8402f");
+  px.round(16.8, 3.5, 5, 2.8, 0.6, "#f2c14e"); // egg
+  px.round(22.6, 3.5, 5, 2.8, 0.6, "#6fa35a"); // greens
+  for (const x of [29.2, 32]) px.oval(x, 4.9, 1.3, 1.3, "#f0906a"); // prawns
+  px(16, 8.2, 18, 0.7, "#d8a24a");
+  for (const x of [3.5, 9.5]) {
+    px.shape([[x, 3.6], [x + 2.8, 9.4], [x - 2.8, 9.4]], "#fffaf0");
+    px(x - 1.1, 7, 2.2, 2.4, "#2f3a34");
+  }
+  px.oval(43.5, 9, 6, 1.5, "#e8eef2");
+  for (const [x, c] of [[40, "#f7a8b8"], [43.5, "#fffaf0"], [47, "#9cc27a"]] as const) px.oval(x, 6.9, 1.7, 1.7, c);
+}));
+
+/** Paper lanterns on a string across the garden, swaying a little. */
+function lanterns(ctx: Ctx, from: number, to: number, y: number, t: number): void {
+  const n = 7;
+  const at = (k: number): [number, number] => [from + (to - from) * k, y + Math.sin(k * Math.PI) * 7];
+  ctx.strokeStyle = "#4a3428";
+  ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  for (let i = 0; i <= 24; i++) ctx.lineTo(...at(i / 24));
+  ctx.stroke();
+  for (let i = 0; i < n; i++) {
+    const [lx, ly] = at((i + 0.5) / n);
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(Math.sin(t * 1.6 + i) * 0.07);
+    const glow = ctx.createRadialGradient(0, 5, 1, 0, 5, 9);
+    glow.addColorStop(0, "rgba(255,214,130,0.45)");
+    glow.addColorStop(1, "rgba(255,214,130,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(-9, -4, 18, 18);
+    const oval = (rx: number, ry: number, c: string) => {
+      ctx.beginPath();
+      ctx.ellipse(0, 5, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = c;
+      ctx.fill();
+    };
+    oval(3.9, 4.6, "#5c1f1c");
+    oval(3.4, 4.1, i % 2 ? "#fff1d6" : "#e8604a");
+    ctx.fillStyle = "rgba(92,31,28,0.3)";
+    for (const dy of [-1.8, 0, 1.8]) ctx.fillRect(-3, 5 + dy, 6, 0.35);
+    ctx.fillStyle = "#3a2028";
+    ctx.fillRect(-1.5, 0.1, 3, 1);
+    ctx.fillRect(-1.5, 8.9, 3, 1);
+    ctx.restore();
+  }
 }
 
 /** Room for each person under the table. */
@@ -354,10 +431,9 @@ function shelter(ctx: Ctx, cast: Member[], x: number, t: number): void {
   ctx.fillRect(x - w / 2 + 4, FLOOR - TABLE_UP + 6, w - 8, TABLE_UP - 6);
   cast.forEach((m, i) => {
     const f = framesFor({ ...m, feelings: { joy: 0, sorrow: 40, worry: 90 } });
-    const pet = m.role === "犬" || m.role === "猫" || m.role === "ロボット";
     const cx = x + (i - (cast.length - 1) / 2) * SHELTER_GAP;
     const shiver = t < 3 ? Math.sin(t * 40 + i * 2) * 0.4 : 0;
-    blit(ctx, pet ? f.front[0] : f.sit[0], cx + shiver, FLOOR + 1);
+    blit(ctx, isPet(m) ? f.front[0] : f.sit[0], cx + shiver, FLOOR + 1);
   });
   bigTable(ctx, x, FLOOR + 2, w);
 }
@@ -513,11 +589,15 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       break;
     }
     case "newYear": {
-      // The dark lifts from the garden, and the blossoms start to fall.
+      // The dark lifts from the garden, and the family is out under the blossoms with a packed lunch.
       backdrop(ctx, m, "wedding", MOMENT_W, MOMENT_H, (_, g) => paintRoom(g, "garden", full, "春", false, m.area));
       blit(ctx, blossom(), 20, 62);
       blit(ctx, blossom(), MOMENT_W - 20, 62);
-      row(ctx, cast, mid, t, t < 2.6 || t > 4.6 ? "calm" : "hop");
+      lanterns(ctx, -4, MOMENT_W + 4, 8, t);
+      const seats = cast.length > FRONT_ROW ? Math.ceil(cast.length / 2) : cast.length;
+      picnicCloth(ctx, mid, Math.max(76, seats * 18 + 24), FLOOR - (cast.length > FRONT_ROW ? 19 : 11), FLOOR + 6);
+      row(ctx, cast, mid, t, "sit", 18, FLOOR - 4);
+      blit(ctx, picnicFood(), mid, FLOOR + 5);
       const dark = Math.max(0, 1 - t / 2.6);
       if (dark > 0) px(0, 0, MOMENT_W, MOMENT_H, `rgba(20,26,58,${(dark * 0.7).toFixed(3)})`);
       else rain(ctx, t - 2.6, 46, ["#ffc4d2", "#ffe1e8", "#f7a8b8"], 14);
