@@ -772,6 +772,69 @@ function stepping(img: HTMLCanvasElement, name: string, swing: number, lift: num
   return out;
 }
 
+/** Of the length of the legs: where the shin begins, and how far down the lap and the feet are on someone sitting. */
+const [KNEE, LAP, FLOOR] = [0.5, 0.3, 0.66];
+/**
+ * The same person sitting, seen from the front. The thighs point at the viewer, so all that is seen of them is a pair
+ * of knees side by side, with the shins hanging in their shade; a skirt drapes over both. The picture is lower by
+ * what the thighs lose.
+ */
+function seated(img: HTMLCanvasElement, name: string): HTMLCanvasElement {
+  const { hem, skirt } = FACES[name] ?? {};
+  if (!hem) return img;
+  const [w, h] = [img.width, img.height];
+  const hip = Math.round(h * (skirt ? 0.62 : hem));
+  const long = h - hip;
+  const [lap, floor] = [hip + long * LAP, Math.round(hip + long * FLOOR)];
+  const out = document.createElement("canvas");
+  [out.width, out.height] = [w, floor];
+  const g = out.getContext("2d")!;
+  g.imageSmoothingQuality = "high";
+  const shadeBelow = (y: number, dark: number) => {
+    g.globalCompositeOperation = "source-atop";
+    const shade = g.createLinearGradient(0, y, 0, y + (floor - y) * 0.7);
+    shade.addColorStop(0, "rgba(20,12,30,0)");
+    shade.addColorStop(0.3, `rgba(20,12,30,${dark})`);
+    shade.addColorStop(1, "rgba(20,12,30,0)");
+    g.fillStyle = shade;
+    g.fillRect(0, y, w, floor - y);
+    g.globalCompositeOperation = "source-over";
+  };
+  if (skirt) {
+    g.drawImage(img, 0, hip, w, long, -w * 0.06, hip, w * 1.12, floor - hip);
+    shadeBelow(hip + (lap - hip) * 0.6, 0.2);
+  } else {
+    // How wide the legs are drawn, and what they wear right below the clothes: with shorts the knees stay covered.
+    const y = Math.round(hip + long * 0.2);
+    const row = img.getContext("2d")!.getImageData(0, y, w, 1).data;
+    const inside = Array.from({ length: w }, (_, x) => x).filter((x) => row[x * 4 + 3] > 128 && Math.abs(x - w / 2) < w * 0.3);
+    if (!inside.length) return img;
+    const [middle, half] = [(inside[0] + inside[inside.length - 1]) / 2, (inside[inside.length - 1] - inside[0]) / 2];
+    const cloth = usual(img, middle + half * 0.5, half * 0.25, hip + 1, hip + 6);
+    const apart = half * 0.16;
+    for (const side of [-1, 1]) {
+      const [x, wide] = side < 0 ? [0, middle] : [middle, w - middle];
+      g.drawImage(img, x, hip + long * KNEE, wide, long * (1 - KNEE), x + side * apart, lap - long * 0.06, wide, floor - lap + long * 0.06);
+    }
+    shadeBelow(lap, 0.45);
+    for (const side of [-1, 1]) {
+      const light = g.createLinearGradient(0, hip, 0, lap);
+      light.addColorStop(0, tone(cloth, 0.12));
+      light.addColorStop(0.55, tone(cloth, -0.12));
+      light.addColorStop(1, tone(cloth, 0.08));
+      g.fillStyle = light;
+      g.strokeStyle = tone(cloth, 0.5);
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.roundRect(middle + side * (half * 0.56 + apart * 0.5) - half * 0.58, hip - long * 0.1, half * 1.16, lap - hip + long * 0.13, [half * 0.2, half * 0.2, half * 0.5, half * 0.5]);
+      g.fill();
+      g.stroke();
+    }
+  }
+  g.drawImage(img, 0, 0, w, hip, 0, 0, w, hip);
+  return out;
+}
+
 /** How far the middle of the face moves when someone turns to the side, as a share of half the head. */
 const TURN = 0.34;
 /**
@@ -853,7 +916,6 @@ function picturedFrames(m: Person, mood: Mood, img: HTMLCanvasElement, name: str
   const aside = (more: Look) => turned(look(more), name);
   const walking = (bob: number, tilt: number, swing: number, lift: number, from = plain) => pictured(stepping(from, name, swing, lift), tall, bob, tilt);
   const straight = (from: HTMLCanvasElement) => [walking(0, 0, 0, 0.035, from), walking(-0.6, 0, 0, 0, from), walking(0, 0, 0, -0.035, from), walking(-0.6, 0, 0, 0, from)];
-  const down = b.baby ? 0 : Math.min(4, b.legs - 1);
   const still = () => [pictured(plain, tall, 0, 0), pictured(blink, tall, 0, 0)];
   return lazily<Omit<CharacterFrames, "sleep">>({
     front: still,
@@ -866,7 +928,11 @@ function picturedFrames(m: Person, mood: Mood, img: HTMLCanvasElement, name: str
     walkUp: () => straight(fromBehind(img, name)),
     hold: still,
     back: () => [pictured(fromBehind(img, name), tall, 0, 0)],
-    sit: () => [pictured(plain, tall, down, 0), pictured(blink, tall, down, 0)],
+    sit: () =>
+      [plain, blink].map((from) => {
+        const low = b.baby ? from : seated(from, name);
+        return pictured(low, Math.round((tall * low.height) / from.height), 0, 0);
+      }),
   });
 }
 
