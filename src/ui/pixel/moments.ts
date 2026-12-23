@@ -158,6 +158,42 @@ const drum = lazy(() => built(32, 34, (px) => {
   px.disc(27.6, 16.2, 1.5, "#f2c14e");
 }));
 
+const frame = lazy(() => built(34, 42, (px) => {
+  px.round(0, 0, 34, 42, 1, "#8a5a2b");
+  px.round(0.7, 0.7, 32.6, 40.6, 0.7, "#a8743c");
+  px.round(1.6, 1.6, 30.8, 38.8, 0.3, "#6b4320");
+  px.fade(2, 2, 30, 38, ["#f1ebdd", "#ddd4c0"]);
+}));
+const altar = lazy(() => built(52, 18, (px) => {
+  px(2, 3, 48, 15, "#8a5a2b");
+  for (const x of [4, 27]) {
+    px.round(x, 5.6, 21, 10, 0.6, "#75491f");
+    px.round(x + 0.6, 6.3, 19.8, 8.8, 0.5, "#96642f");
+  }
+  px.round(0, 0, 52, 3.8, 1, "#b98a5a");
+  px.round(0.8, 0.4, 50.4, 0.8, 0.4, "#d4a877");
+}));
+
+/** A round spot of colour. */
+function dot(ctx: Ctx, x: number, y: number, r: number, color: string | CanvasGradient): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, Math.max(0, r), 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** A candle flame that stands on `foot` and leans a little. */
+function flame(ctx: Ctx, x: number, foot: number, size: number, lean: number): void {
+  for (const [k, color] of [[1, "#ffb23e"], [0.55, "#fff6d2"]] as const) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x + lean * k, foot - size * 2.2 * k);
+    ctx.quadraticCurveTo(x + size * 0.95 * k, foot - size * 0.6 * k, x, foot);
+    ctx.quadraticCurveTo(x - size * 0.95 * k, foot - size * 0.6 * k, x + lean * k, foot - size * 2.2 * k);
+    ctx.fill();
+  }
+}
+
 /** Falling bits of paper, petals or coins: the same path every time, only the look differs. */
 function rain(ctx: Ctx, t: number, n: number, colors: string[], speed: number, w = 2, h = 1): void {
   for (let i = 0; i < n; i++) {
@@ -275,7 +311,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
         for (const b of babies.slice(0, 1)) blit(ctx, framesFor(b).front[Math.floor(t * 2) % 5 === 0 ? 1 : 0], mid, FLOOR - 7 + up - Math.round(Math.abs(Math.sin(t * 3)) * 2));
       }
       blit(ctx, crib(), mid, FLOOR + 3);
-      if (t < born) dots(px, mid - 5, FLOOR - 24, t);
+      if (t < born) dots(ctx, mid - 5, FLOOR - 24, t);
       else {
         sparkle(ctx, mid, FLOOR - 16, t - born);
         for (let i = 0; i < 4; i++) heart(ctx, mid - 18 + i * 11 + Math.sin(t * 2 + i) * 3, 48 - (((t - born) * 12 + i * 11) % 40));
@@ -304,10 +340,12 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       px(0, 0, MOMENT_W, MOMENT_H, "#171a2e");
       px(0, 62, MOMENT_W, 22, "#23263d");
       px(0, 62, MOMENT_W, 1, "#33375a");
-      for (let i = 0; i < 26; i++) if (Math.floor(t * 1.5 + i) % 7) px((i * 53) % MOMENT_W, (i * 19) % 44, 1, 1, "#c9cfee");
+      for (let i = 0; i < 26; i++) {
+        const glimmer = 0.45 + 0.4 * Math.sin(t * 1.3 + i * 2.1);
+        dot(ctx, ((i * 53) % MOMENT_W) + 0.5, ((i * 19) % 44) + 0.5, 0.35 + (i % 3) * 0.13, `rgba(201,207,238,${glimmer.toFixed(2)})`);
+      }
       const [gone, family] = [cast.slice(0, 1), cast.slice(1)];
-      px(mid - 17, 12, 34, 42, "#8a5a2b");
-      px(mid - 15, 14, 30, 38, "#e9e2d2");
+      blit(ctx, frame(), mid, 55);
       for (const g of gone) {
         ctx.save();
         ctx.beginPath();
@@ -316,25 +354,31 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
         blit(ctx, framesFor(g).front[0], mid, 50);
         ctx.restore();
       }
-      px(mid - 26, 56, 52, 4, "#b98a5a");
-      px(mid - 24, 60, 48, 14, "#8a5a2b");
+      blit(ctx, altar(), mid, 75);
       for (const s of [-1, 1]) {
         blit(ctx, candle(), mid + s * 22, 57);
-        const flick = Math.floor(t * 7 + s) % 2;
-        px(mid + s * 22 - 1, 40 + flick, 2, 4 - flick, "#ffd274");
-        px(mid + s * 22, 41 + flick, 1, 2, "#ffffff");
+        flame(ctx, mid + s * 22, 45, 2.2 + Math.sin(t * 9 + s) * 0.25, Math.sin(t * 5 + s * 2) * 0.35);
       }
       blit(ctx, lilies(), mid, 72);
       around(ctx, family, t, "calm", 58);
       const rise = Math.min(1, Math.max(0, (t - 3) / 4));
       if (rise > 0) {
-        const x = Math.round(mid + 16 + rise * 30 + Math.sin(rise * 9) * 3);
-        const y = Math.round(34 - rise * 28);
-        const wide = rise < 1 ? 1 : 2 + (Math.floor(t * 2) % 2);
-        px(x - wide, y, wide * 2 + 1, 1, "#fff0b8");
-        px(x, y - wide, 1, wide * 2 + 1, "#fff0b8");
-        px(x, y, 1, 1, "#ffffff");
-        if (rise < 1) for (let i = 1; i < 5; i++) px(x - i * 1.5, y + i * 3, 1, 1, "#ffd274");
+        const at = (k: number): [number, number] => [mid + 16 + k * 30 + Math.sin(k * 9) * 3, 34 - k * 28];
+        const [x, y] = at(rise);
+        // the way it came, fading behind it
+        if (rise < 1) for (let i = 1; i < 14; i++) if (rise > i * 0.016) dot(ctx, ...at(rise - i * 0.016), 0.75 - i * 0.045, `rgba(255,210,116,${(0.6 - i * 0.042).toFixed(2)})`);
+        const size = rise < 1 ? 2.4 : 4 + Math.sin(t * 2.4) * 0.8;
+        const halo = ctx.createRadialGradient(x, y, 0, x, y, size * 1.8);
+        halo.addColorStop(0, "rgba(255,240,184,0.55)");
+        halo.addColorStop(1, "rgba(255,240,184,0)");
+        dot(ctx, x, y, size * 1.8, halo);
+        ctx.fillStyle = "#fff6d2";
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const far = i % 2 ? size * 0.2 : size;
+          ctx.lineTo(x + Math.sin(i * 0.7854) * far, y - Math.cos(i * 0.7854) * far);
+        }
+        ctx.fill();
       }
       break;
     }
@@ -345,7 +389,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       blit(ctx, blossom(), MOMENT_W - 20, 62);
       row(ctx, cast, mid, t, t < 2.6 || t > 4.6 ? "calm" : "hop");
       const dark = Math.max(0, 1 - t / 2.6);
-      if (dark > 0) px(0, 0, MOMENT_W, MOMENT_H, `rgba(20,26,58,${(Math.ceil(dark * 5) / 5) * 0.7})`);
+      if (dark > 0) px(0, 0, MOMENT_W, MOMENT_H, `rgba(20,26,58,${(dark * 0.7).toFixed(3)})`);
       else rain(ctx, t - 2.6, 46, ["#ffc4d2", "#ffe1e8", "#f7a8b8"], 14);
       break;
     }
@@ -369,8 +413,8 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       blit(ctx, table(), mid, FLOOR + 9);
       blit(ctx, cake(), mid, FLOOR - 2);
       for (const x of [-6, -1, 4]) {
-        if (t < blow) px(mid + x, FLOOR - 17 + (Math.floor(t * 8 + x) % 2), 1, 2, "#ffd274");
-        else if (t < blow + 1.2) px(mid + x + Math.sin(t * 6 + x), FLOOR - 18 - (t - blow) * 9, 1, 2, "rgba(255,255,255,0.7)");
+        if (t < blow) flame(ctx, mid + x + 0.5, FLOOR - 14.6, 1.3, Math.sin(t * 7 + x) * 0.25);
+        else if (t < blow + 1.2) dot(ctx, mid + x + 0.5 + Math.sin(t * 6 + x), FLOOR - 17 - (t - blow) * 9, 0.7 + (t - blow) * 0.6, `rgba(255,255,255,${(0.65 - (t - blow) * 0.5).toFixed(2)})`);
       }
       if (t >= blow) rain(ctx, t - blow, 26, PARTY, 24, 2, 2);
       break;
@@ -433,8 +477,9 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       row(ctx, cast, mid + 20, t, t < drop ? "calm" : "hop");
       if (t > drop - 0.5) {
         const y = Math.min(FLOOR + 3, 58 + Math.pow((t - drop + 0.5) * 2, 2) * 16);
-        px(46, y, 4, 4, "#f2c14e");
-        px(47, y, 1, 1, "#ffffff");
+        dot(ctx, 48, y + 2, 2.5, "#7a5210");
+        dot(ctx, 48, y + 2, 2.1, "#f2c14e");
+        dot(ctx, 47.3, y + 1.3, 0.6, "#fff6d2");
       }
       if (t >= drop) {
         sparkle(ctx, 48, FLOOR, t - drop);
@@ -477,8 +522,8 @@ function sparkle(ctx: Ctx, x: number, y: number, age: number): void {
 }
 
 /** Three dots that come one by one: waiting. */
-function dots(px: Paint, x: number, y: number, t: number): void {
-  for (let i = 0; i < 1 + (Math.floor(t * 2) % 3); i++) px(x + i * 4, y, 2, 2, "#1f1a17");
+function dots(ctx: Ctx, x: number, y: number, t: number): void {
+  for (let i = 0; i < 1 + (Math.floor(t * 2) % 3); i++) dot(ctx, x + i * 4 + 1, y + 1, 1.1, "#1f1a17");
 }
 
 /** One person walking from `from` to `to`, arriving after `seconds`. */

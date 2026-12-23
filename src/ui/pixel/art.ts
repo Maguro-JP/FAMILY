@@ -119,13 +119,3 @@ export function tone(color: string, amount: number): string {
   };
   return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, "0")}`;
 }
-
-/** Ordered dither between two colours, for floors and grass that look hand-made. */
-export function dither(px: Paint, x: number, y: number, w: number, h: number, a: string, b: string, density = 0.25): void {
-  px(x, y, w, h, a);
-  for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) {
-      const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5][((j + y) % 4) * 4 + ((i + x) % 4)] / 16;
-      if (bayer < density) px(x + i, y + j, 1, 1, b);
-    }
-}

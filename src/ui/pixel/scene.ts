@@ -20,7 +20,7 @@ import { lampsIn, paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
 import { HOME_STYLE } from "./homeStyle";
-import { LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, sheets, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
+import { flecked, LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, sheets, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
 import { clouds, moon, star, sun } from "./nature";
 import { mix, overcast, skyColors, townLight } from "./sky";
 import { TownLife, UMBRELLAS, umbrellaOf } from "./townlife";
@@ -267,27 +267,27 @@ export class FamilyScene {
     }
     paintLamps(town, road.y);
 
-    ctx.fillStyle = snow ? "#c3ccd4" : "#45464b";
-    ctx.fillRect(0, road.y, VIEW_W, road.h);
-    ctx.fillStyle = snow ? "#dfe7ed" : "#38393e";
-    for (let i = 0; i < 60; i++) ctx.fillRect((i * 71) % VIEW_W, road.y + 1 + ((i * 3) % (road.h - 2)), 2, 1);
+    const lane = town.under;
+    flecked(lane, road, snow ? "#c3ccd4" : "#45464b", snow ? "#dfe7ed" : "#37383d", 0.1);
     if (snow) {
       // Two wheel tracks through the snow.
-      ctx.fillStyle = "#7d858c";
-      for (const dy of [-2, 3]) ctx.fillRect(0, Math.round(this.roadY) + dy, VIEW_W, 2);
+      lane.fillStyle = "#8d959c";
+      for (const dy of [-1.8, 3.2]) lane.fillRect(0, this.roadY + dy, VIEW_W, 1.5);
     } else {
-      ctx.fillStyle = "#f4efe4";
-      for (let x = 4; x < VIEW_W; x += 16) ctx.fillRect(x, Math.round(this.roadY), 8, 1);
+      lane.fillStyle = "#f4efe4";
+      for (let x = 4; x < VIEW_W; x += 16) lane.fillRect(x, this.roadY, 8, 0.9);
     }
     if (["雨", "台風"].includes(world.weather)) {
       // Puddles that hold the colour of the sky.
       const [, , , low] = skyColors(outside.phase, world.weather);
       for (let i = 0; i < 9; i++) {
-        const [x, y, w] = [(i * 91 + 20) % (VIEW_W - 24), road.y + 2 + ((i * 3) % (road.h - 5)), 9 + ((i * 5) % 9)];
-        ctx.fillStyle = mix(low, "#45464b", 0.3);
-        ctx.fillRect(x, y, w, 2);
-        ctx.fillStyle = mix(low, "#ffffff", 0.25);
-        ctx.fillRect(x + 2, y, w - 5, 1);
+        const [x, y, w] = [(i * 91 + 20) % (VIEW_W - 24), road.y + 3 + ((i * 3) % (road.h - 5)), 9 + ((i * 5) % 9)];
+        for (const [dx, dy, size, color] of [[0, 0, 1, mix(low, "#45464b", 0.3)], [-w * 0.08, -0.25, 0.6, mix(low, "#ffffff", 0.25)]] as const) {
+          lane.fillStyle = color;
+          lane.beginPath();
+          lane.ellipse(x + w / 2 + dx, y + dy, (w / 2) * size, 1.25 * size, 0, 0, Math.PI * 2);
+          lane.fill();
+        }
       }
     }
     ctx.fillStyle = INK;
