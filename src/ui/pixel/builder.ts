@@ -25,6 +25,8 @@ export interface Pen {
   line: (points: [number, number][], width: number, color: string) => void;
   /** A window pane. Some are lit in the evening, always the same ones. */
   pane: (x: number, y: number, w: number, h: number) => void;
+  /** A small round light, on every evening. */
+  glow: (x: number, y: number, r: number, color: string) => void;
 }
 
 const lights = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
@@ -97,6 +99,13 @@ export function built(w: number, h: number, draw: (px: Pen) => void, outline = t
     px(x - 0.35, y - 0.35, ww + 0.7, hh + 0.7, "rgba(52,44,40,0.55)");
     glass(g, x, y, ww, hh, ["#86bfe4", "#bfe2f6", "rgba(255,255,255,0.5)"]);
     if (isLit(x, y)) glass(l, x, y, ww, hh, ["#ffe6a0", "#ffc65c", "rgba(255,250,225,0.45)"]);
+  };
+  px.glow = (x, y, r, color) => {
+    px.disc(x, y, r, color);
+    l.fillStyle = color;
+    l.beginPath();
+    l.arc(x, y, r, 0, Math.PI * 2);
+    l.fill();
   };
   draw(px);
   if (!outline) return plain;

@@ -6,6 +6,7 @@
 import type { AreaKind, HomeKind, PlaceId, RoomId } from "../../sim/types";
 import { heightOf, refined, sizedCanvas, tone, widthOf, type Paint } from "./art";
 import { built, isLit, lightsOf } from "./builder";
+import { byTheDoor, streetRope } from "./festive";
 import { buildingFor } from "./buildings";
 import { HOME_STYLE, type HomeStyle } from "./homeStyle";
 import { hedge, hills, lawn, tree } from "./nature";
@@ -492,6 +493,12 @@ export function paintTown(layers: Layers, place: PlaceId, r: Rect, area: AreaKin
     brush(under)(r.x, ground, r.w, 0.7, snow ? "#ffffff" : "#a59c8b");
     const b = buildingFor(place, area)(snow);
     stand(layers, b, r.x + r.w / 2 - widthOf(b) / 2, ground - heightOf(b) + 3);
+    // Everything is taken in before a typhoon.
+    if (place === "shop" && weather !== "台風") {
+      const tall = Math.min(heightOf(b) + 5, ground - r.y - 2);
+      stand(layers, streetRope(season, r.w - 4, tall), r.x + 1, ground - tall + 1);
+      stand(layers, byTheDoor(season, snow), r.x + r.w - 12, ground - 17);
+    }
     if (place === "shop" && weather === "猛暑") stand(layers, iceFlag(), r.x + 1, ground - 14);
   }
   // kerb and paving joints
