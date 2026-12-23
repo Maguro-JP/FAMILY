@@ -4,7 +4,7 @@ import { densityOf, refined } from "./art";
 
 /** Doublings for small sprites, and for paintings as large as the whole scene. */
 const SPRITE_FINE = 3;
-const SCENE_FINE = 2;
+export const SCENE_FINE = 2;
 
 const smooth = (canvas: HTMLCanvasElement): Texture =>
   new Texture({ source: new CanvasSource({ resource: canvas, resolution: densityOf(canvas), scaleMode: "linear", autoGenerateMipmaps: true, mipmapFilter: "linear" }) });
@@ -21,4 +21,4 @@ export function tex(canvas: HTMLCanvasElement): Texture {
 }
 
 /** A painting of the whole scene; the caller destroys it when it paints a new one. */
-export const sceneTexture = (canvas: HTMLCanvasElement): Texture => smooth(refined(canvas, SCENE_FINE, false));
+export const sceneTexture = (canvas: HTMLCanvasElement): Texture => smooth(densityOf(canvas) > 1 ? canvas : refined(canvas, SCENE_FINE, false));
