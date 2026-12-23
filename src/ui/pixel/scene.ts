@@ -15,6 +15,7 @@ import { framesFor, type CharacterFrames } from "./characters";
 import { loadCast } from "./people";
 import { DOOR_AT, doorTextures, ENTRANCE_AT, ENTRANCE_ROOM, entranceTextures, HOME_ROOMS, type Door } from "./doors";
 import { MOOD_EVERY, moodCloud, moodMark, moodSize, type Mood } from "./moods";
+import { fanFrame } from "./seasonal";
 import { furnitureIn, seatFor, stoveFrame, tvFrame, type PoseKind, type Seat } from "./furniture";
 import { lampsIn, paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, stool, type ParticleKind } from "./props";
@@ -83,7 +84,9 @@ interface Actor {
   nextParticle: number;
 }
 
-type Animated = { sprite: Sprite; frames: { off: Texture; on: Texture[] }; use: "tv" | "cook" };
+/** Pictures per second. */
+const FRAME_RATE = { tv: 0.9, cook: 6, fan: 14 };
+type Animated = { sprite: Sprite; frames: { off: Texture; on: Texture[] }; use: "tv" | "cook" | "fan" };
 
 /** Whether people in this place are inside the building (or on the train). Work and school empty out at noon. */
 function goesIn(place: string, minutes: number): boolean {
@@ -264,6 +267,7 @@ export class FamilyScene {
         if (f.id === "windy") this.windy.push(s);
         if (f.id === "tv") this.animated.push({ sprite: s, use: "tv", frames: { off: tex(f.img), on: [tex(tvFrame(0, HOME_STYLE[world.home.kind].wood)), tex(tvFrame(1, HOME_STYLE[world.home.kind].wood))] } });
         if (f.id === "stove") this.animated.push({ sprite: s, use: "cook", frames: { off: tex(f.img), on: [tex(stoveFrame(0)), tex(stoveFrame(1))] } });
+        if (f.id === "fan") this.animated.push({ sprite: s, use: "fan", frames: { off: tex(f.img), on: [tex(fanFrame(0)), tex(fanFrame(1))] } });
       }
     }
     paintLamps(town, road.y);
@@ -763,8 +767,8 @@ export class FamilyScene {
   private stepScenery(dt: number): void {
     const world = this.world!;
     for (const f of this.animated) {
-      const used = [...this.actors.values()].some((a) => a.member.action === f.use && a.path.length === 0);
-      f.sprite.texture = used ? f.frames.on[Math.floor(this.clock * (f.use === "tv" ? 0.9 : 6)) % 2] : f.frames.off;
+      const used = [...this.actors.values()].some((a) => (f.use === "fan" ? a.here === "living" : a.member.action === f.use && a.path.length === 0));
+      f.sprite.texture = used ? f.frames.on[Math.floor(this.clock * FRAME_RATE[f.use]) % 2] : f.frames.off;
     }
     this.particles = this.particles.filter((p) => {
       p.life -= dt;

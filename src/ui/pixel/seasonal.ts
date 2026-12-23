@@ -1,0 +1,74 @@
+/** What a family brings out for the season: a warm table, a fan, a paddling pool, a heap of leaves. */
+import { tone } from "./art";
+import { built } from "./builder";
+import type { Wood } from "./homeStyle";
+
+/** The low table of the winter, with a heater under it and a quilt all round. */
+export const warmTable = (cover: string, { woodDark, woodLight }: Wood) =>
+  built(34, 14, (px) => {
+    px.shape([[3, 4], [31, 4], [34, 11.4], [32.6, 13.6], [1.4, 13.6], [0, 11.4]], cover);
+    // the quilt falls in folds, with a pale band along its edge
+    for (const [x, foot] of [[7, 5], [12, 11], [17, 17], [22, 23], [27, 29]]) px.line([[x, 5.4], [foot, 11.4]], 0.4, tone(cover, 0.18));
+    for (const [x, foot] of [[9.5, 8], [14.5, 14], [19.5, 20], [24.5, 26]]) px.line([[x, 5.4], [foot, 11.2]], 1, tone(cover, -0.2));
+    px.shape([[0.3, 11], [33.7, 11], [33.2, 12.6], [0.8, 12.6]], "#fbf3e2");
+    px.round(2, 2.6, 30, 3, 1.3, woodLight);
+    px.round(2.8, 5, 28.4, 0.8, 0.4, woodDark);
+    // mandarins in a bowl, and tea
+    for (const [x, y] of [[14.6, 1.6], [17.2, 1.5], [19.6, 1.7], [16.1, -0.1], [18.4, 0]]) px.disc(x, y, 1.35, y < 1 ? "#f59b3a" : "#f08a24");
+    px.shape([[12.4, 2], [21.8, 2], [20.2, 4.2], [14, 4.2]], "#8a4a34");
+    px.round(6.4, 1.4, 3, 2.6, 0.6, "#ffffff");
+    px.round(6.4, 2.2, 3, 0.6, 0.2, "#5fa9d6");
+  });
+
+/** An electric fan. The blades are drawn at two angles and take turns while it runs. */
+export const fanFrame = (state: "off" | 0 | 1) =>
+  built(13, 23, (px) => {
+    px.oval(6.5, 21.2, 5, 1.7, "#e9eef0");
+    px.oval(6.5, 20.7, 4.2, 1, "#ffffff");
+    px.disc(8.6, 21, 0.45, "#e8452c");
+    px(5.9, 12, 1.2, 8.6, "#cfd8dc");
+    px.disc(6.5, 6.5, 6.2, "#f4f8f9");
+    px.disc(6.5, 6.5, 5.6, "#d3e6ee");
+    const turn = state === "off" ? 0.2 : state * 1.05 + 0.5;
+    for (let i = 0; i < 3; i++) {
+      const a = turn + i * 2.094;
+      const at = (r: number, d: number): [number, number] => [6.5 + Math.cos(a + d) * r, 6.5 + Math.sin(a + d) * r];
+      px.shape([at(0.8, 0), at(3.4, -0.5), at(5, -0.2), at(5, 0.35), at(3.2, 0.6)], state === "off" ? "#5fa9d6" : "#7fc0e4");
+    }
+    for (let i = 0; i < 8; i++) px.line([[6.5, 6.5], [6.5 + Math.cos(i * 0.785) * 5.8, 6.5 + Math.sin(i * 0.785) * 5.8]], 0.2, "#ffffff");
+    px.disc(6.5, 6.5, 1.3, "#ffffff");
+    px.disc(6.5, 6.5, 0.6, "#e8452c");
+  });
+
+/** A paddling pool with a toy duck in it. */
+export const paddlingPool = () =>
+  built(28, 11, (px) => {
+    px.oval(14, 6.6, 14, 4.4, "#3f8fc4");
+    for (let i = 0; i < 7; i++) px.disc(3 + i * 3.7, 8.4 + Math.sin((i / 6) * Math.PI) * 1.4, 0.8, i % 2 ? "#ffd23c" : "#ffffff");
+    px.oval(14, 4.4, 14, 3.9, "#ff8a6a");
+    px.oval(14, 4.5, 12.2, 2.9, "#4d9ccf");
+    px.oval(14, 5, 11.6, 2.4, "#8fd0ee");
+    px.line([[5, 5], [9, 5.4]], 0.4, "#e2f3fb");
+    px.line([[12, 6.4], [16.4, 6.4]], 0.4, "#e2f3fb");
+    px.oval(19.6, 4.3, 2.4, 1.4, "#ffd23c");
+    px.disc(21.2, 2.4, 1.4, "#ffd23c");
+    px.shape([[22.3, 2.1], [24, 2.6], [22.3, 3.1]], "#f08a24");
+    px.disc(21.6, 2.1, 0.3, "#1f1a17");
+  });
+
+/** Fallen leaves swept together, and the rake. */
+export const leafHeap = () =>
+  built(26, 17, (px) => {
+    px.line([[23.6, 0.6], [18.4, 13.4]], 0.9, "#a87c52");
+    px.shape([[0, 16.4], [2.6, 12], [7, 8.6], [11.6, 7.6], [16, 9.4], [19.4, 13], [21, 16.4]], "#c4662c");
+    const colors = ["#d9482b", "#f08a24", "#f2c14e", "#e5702a", "#b5532a"];
+    for (let i = 0; i < 42; i++) {
+      const row = i % 6;
+      const wide = 2.4 + row * 1.5;
+      const x = 11 + (((i * 7) % 13) / 6 - 1) * wide;
+      const y = 8.8 + row * 1.3;
+      const a = i * 2.4;
+      px.shape([[x + Math.cos(a) * 1.5, y + Math.sin(a) * 1.1], [x - Math.sin(a) * 0.8, y + Math.cos(a) * 0.7], [x - Math.cos(a) * 1.5, y - Math.sin(a) * 1.1], [x + Math.sin(a) * 0.8, y - Math.cos(a) * 0.7]], colors[i % 5]);
+    }
+    for (let i = 0; i < 5; i++) px.line([[18.2, 13], [15.8 + i * 1.3, 16.6]], 0.45, "#6b7278");
+  });
