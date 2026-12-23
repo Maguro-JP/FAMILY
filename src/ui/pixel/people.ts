@@ -5,6 +5,7 @@
  */
 import { fineCanvas, sizedCanvas, tone } from "./art";
 import castInfo from "./cast/cast.json";
+import faceInfo from "./cast/faces.json";
 import type { CharacterFrames, Person } from "./characters";
 
 const W = 16;
@@ -444,6 +445,16 @@ interface CastInfo {
   cloth: number[] | null;
 }
 const INFO = castInfo as Record<string, CastInfo>;
+/** Where the face is in each illustration, in its own pixels, and the height (0 to 1) below which only legs are seen. */
+interface FaceInfo {
+  eyes?: number[][]; // centre of each eye
+  eye?: number[]; // half width and half height of an eye
+  mouth?: number[]; // centre and width
+  open?: boolean; // the mouth is drawn open
+  hem: number | null;
+  skirt?: boolean; // the legs go on behind the clothes above that height
+}
+const FACES = faceInfo as Record<string, FaceInfo>;
 const FILES = import.meta.glob("./cast/*.png", { eager: true, import: "default" }) as Record<string, string>;
 interface Base {
   name: string;
@@ -534,6 +545,139 @@ function repainted(base: Base, hair: string, outfit: string): HTMLCanvasElement 
   return canvas;
 }
 
+/** The colour of the skin between the eyes: brighter than most of what is there, so neither glasses nor the nose count. */
+function skinBetween(img: HTMLCanvasElement, x: number, y: number, half: number, high: number): string {
+  const { data } = img.getContext("2d")!.getImageData(Math.round(x - half), Math.round(y - high), Math.ceil(half * 2), Math.ceil(high * 2));
+  const dots: number[][] = [];
+  for (let i = 0; i < data.length; i += 4) dots.push([data[i], data[i + 1], data[i + 2]]);
+  dots.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]);
+  return `rgb(${dots[Math.floor(dots.length * 0.6)].join(",")})`;
+}
+
+type Mouth = "drawn" | "smile" | "open" | "sad";
+interface Look {
+  closed?: boolean; // eyes shut
+  mouth?: Mouth;
+  tears?: boolean;
+  mask?: boolean; // the white mask people wear when ill
+}
+
+/** The illustration with another look on its face: the drawn eyes and mouth are covered with skin and drawn anew. */
+function faced(img: HTMLCanvasElement, name: string, look: Look): HTMLCanvasElement {
+  const { eyes, eye, mouth } = FACES[name] ?? {};
+  if (!eyes || !eye || !mouth) return img;
+  const key = JSON.stringify(look);
+  const known = looks.get(img) ?? new Map<string, HTMLCanvasElement>();
+  looks.set(img, known);
+  const hit = known.get(key);
+  if (hit) return hit;
+  const out = document.createElement("canvas");
+  [out.width, out.height] = [img.width, img.height];
+  const g = out.getContext("2d")!;
+  g.drawImage(img, 0, 0);
+  const [rx, ry] = eye;
+  const [mx, my, wide] = mouth;
+  const middle = (eyes[0][0] + eyes[1][0]) / 2;
+  const skin = skinBetween(img, middle, eyes[0][1], rx * 0.6, ry);
+  const cover = (x: number, y: number, w: number, h: number) => {
+    g.save();
+    g.filter = "blur(0.8px)";
+    g.fillStyle = skin;
+    g.beginPath();
+    g.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  };
+  const curve = (x: number, y: number, half: number, dip: number, thick: number) => {
+    g.lineWidth = thick;
+    g.beginPath();
+    g.moveTo(x - half, y);
+    g.quadraticCurveTo(x, y + dip * 2, x + half, y);
+    g.stroke();
+  };
+  g.lineCap = "round";
+  g.strokeStyle = "#3a2622";
+  if (look.closed)
+    for (const [x, y] of eyes) {
+      cover(x, y, rx, ry);
+      curve(x, y + ry * 0.25, rx * 0.85, ry * 0.3, 2.2);
+    }
+  if (look.mask) {
+    const [top, bottom, half] = [eyes[0][1] + ry * 1.15, my + wide * 0.18 + 7, rx * 2.1];
+    g.strokeStyle = "#c3ccd6";
+    curve(middle, top + 2, half * 1.5, 1, 1.2);
+    g.fillStyle = "#f7fafc";
+    g.beginPath();
+    g.roundRect(middle - half, top, half * 2, bottom - top, [4, 4, 9, 9]);
+    g.fill();
+    g.lineWidth = 1.2;
+    g.stroke();
+    for (const t of [0.4, 0.65]) curve(middle, top + (bottom - top) * t, half * 0.75, 0.8, 1);
+  } else if (look.mouth && look.mouth !== "drawn") {
+    const size = Math.min(wide, 20);
+    cover(mx, my, wide / 2 + 2, FACES[name].open ? wide * 0.3 + 3 : 4);
+    if (look.mouth === "open") {
+      g.fillStyle = "#8c3a35";
+      g.beginPath();
+      g.ellipse(mx, my, size * 0.3, size * 0.32, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#ef8b80";
+      g.beginPath();
+      g.ellipse(mx, my + size * 0.12, size * 0.2, size * 0.16, 0, 0, Math.PI * 2);
+      g.fill();
+    } else curve(mx, look.mouth === "sad" ? my + 2 : my - 1, size * 0.4, look.mouth === "sad" ? -2 : 2, 1.6);
+  }
+  if (look.tears)
+    for (const [x, y] of eyes) {
+      g.fillStyle = "#8fd0f5";
+      g.beginPath();
+      g.moveTo(x, y + ry * 0.85);
+      g.quadraticCurveTo(x + 5, y + ry + 7, x, y + ry + 9);
+      g.quadraticCurveTo(x - 5, y + ry + 7, x, y + ry * 0.85);
+      g.fill();
+    }
+  known.set(key, out);
+  return out;
+}
+const looks = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
+
+/**
+ * One step: the feet swing apart by `swing` or one leg lifts by `lift` (shares of the height, a minus swaps the sides).
+ * Rows of the legs slide more the lower they are, so trousers stay in one piece; under a skirt they move behind it.
+ */
+function stepping(img: HTMLCanvasElement, name: string, swing: number, lift: number): HTMLCanvasElement {
+  const { hem, skirt } = FACES[name] ?? {};
+  if (!hem) return img;
+  const [w, h] = [img.width, img.height];
+  const cut = Math.round(h * hem);
+  const hip = skirt ? Math.min(cut, h * 0.66) : cut;
+  const top = skirt ? cut - Math.round(h * 0.04) : cut;
+  const feet = img.getContext("2d")!.getImageData(0, cut, w, h - cut).data;
+  let [from, to] = [w, 0];
+  for (let i = 3; i < feet.length; i += 4)
+    if (feet[i] > 128) {
+      const x = ((i - 3) / 4) % w;
+      from = Math.min(from, x);
+      to = Math.max(to, x);
+    }
+  const middle = Math.round((from + to) / 2);
+  const out = document.createElement("canvas");
+  [out.width, out.height] = [w, h];
+  const g = out.getContext("2d")!;
+  for (const side of [-1, 1]) {
+    const [x, wide] = side < 0 ? [0, middle] : [middle, w - middle];
+    const up = Math.sign(lift) === side ? Math.abs(lift) * h : 0;
+    if (up) {
+      // A lifted leg looks shorter; behind a skirt it slides up instead.
+      if (skirt) g.drawImage(img, x, top, wide, h - top, x, top - up, wide, h - top);
+      else g.drawImage(img, x, top, wide, h - top, x, top, wide, h - top - up);
+    } else for (let y = top; y < h; y++) g.drawImage(img, x, y, wide, 1, x + (side * swing * h * (y - hip)) / (h - hip), y, wide, 1);
+  }
+  g.clearRect(0, 0, w, top);
+  g.drawImage(img, 0, 0, w, cut, 0, 0, w, cut);
+  return out;
+}
+
 /** Canvas pixels per scene pixel for the illustrations. */
 const SHARP = 8;
 /** The illustration standing on the bottom edge, leaning `tilt` radians around the feet and lifted by `bob` scene pixels. */
@@ -548,32 +692,40 @@ function pictured(img: HTMLCanvasElement, tall: number, bob: number, tilt: numbe
   });
 }
 
-function picturedFrames(m: Person, img: HTMLCanvasElement): Omit<CharacterFrames, "sleep"> {
+function picturedFrames(m: Person, mood: Mood, img: HTMLCanvasElement, name: string): Omit<CharacterFrames, "sleep"> {
   const b = buildFor(m);
   const tall = b.baby ? 15 : HEAD_H + b.torso + b.legs + 6;
-  const still = pictured(img, tall, 0, 0);
-  const walk = [pictured(img, tall, 0, 0.05), pictured(img, tall, -1, 0), pictured(img, tall, 0, -0.05), pictured(img, tall, -1, 0)];
-  const low = pictured(img, tall, b.baby ? 0 : Math.min(4, b.legs - 1), 0);
+  const [mask, tears] = [m.sickDays > 0, m.feelings.sorrow >= 60];
+  const mouth: Mouth = tears || mood === "sad" ? "sad" : mood === "flat" ? "smile" : "drawn";
+  const look = (more: Look = {}) => faced(img, name, { mouth, mask, tears, ...more });
+  const [plain, blink] = [look(), look({ closed: true })];
+  const still = [pictured(plain, tall, 0, 0), pictured(blink, tall, 0, 0)];
+  const walking = (bob: number, tilt: number, swing: number, lift: number) => pictured(stepping(plain, name, swing, lift), tall, bob, tilt);
+  const ahead = [walking(0, 0, 0, 0.035), walking(-0.6, 0, 0, 0), walking(0, 0, 0, -0.035), walking(-0.6, 0, 0, 0)];
+  const down = b.baby ? 0 : Math.min(4, b.legs - 1);
+  const low = [pictured(plain, tall, down, 0), pictured(blink, tall, down, 0)];
   return {
-    front: [still, still],
-    talk: [pictured(img, tall, -0.6, 0), still, pictured(img, tall, 0.6, 0)],
-    walk,
-    walkDown: walk,
-    walkUp: walk,
-    hold: [still, still],
-    back: [still],
-    sit: [low, low],
+    front: still,
+    talk: [pictured(look({ mouth: "open" }), tall, 0, 0), pictured(look({ mouth: mouth === "sad" ? "sad" : "smile" }), tall, 0, 0), pictured(blink, tall, 0.6, 0)],
+    walk: [walking(0, 0.03, 0.04, 0), walking(-0.8, 0, 0, 0), walking(0, 0.03, -0.025, 0), walking(-0.8, 0, 0, 0)],
+    walkDown: ahead,
+    walkUp: ahead,
+    hold: still,
+    back: [still[0]],
+    sit: low,
   };
 }
 
+/** Where the quilt begins, in scene pixels from the end of the pillow. */
+const FOLD = 9.5;
 /**
- * Asleep in bed, seen from the side: the head of the illustration on a pillow, the quilt pulled up over the nose
- * so only the hair and forehead show, rising and falling with the breath. Null until the illustrations are loaded.
+ * Asleep in bed, seen from the side: the head of the illustration on a pillow, the quilt pulled up to the chin,
+ * rising and falling with the breath. Null until the illustrations are loaded.
  */
 export function sleepingPicture(m: Person, hair: string, len: number, breath: 0 | 1): HTMLCanvasElement | null {
   const base = baseFor(m);
   if (!base) return null;
-  const img = repainted(base, hair, m.look.outfit);
+  const img = faced(repainted(base, hair, m.look.outfit), base.name, { closed: true, mouth: "smile", mask: m.sickDays > 0 });
   const quilt = m.look.outfit;
   const headPart = base.info.stage === "baby" ? 0.56 : 0.4; // how much of the picture, from the top, is the head
   const [crop, long] = [img.height * headPart, 11];
@@ -596,22 +748,22 @@ export function sleepingPicture(m: Person, hair: string, len: number, breath: 0 
     const top = 3 - breath * 0.6;
     g.fillStyle = quilt;
     g.beginPath();
-    g.roundRect(5.5, top, len - 5.5, 12 - top, [3, 3, 1, 1]);
+    g.roundRect(FOLD, top, len - FOLD, 12 - top, [3, 3, 1, 1]);
     g.fill();
     g.fillStyle = tone(quilt, -0.25);
     g.beginPath();
-    g.roundRect(5.5, 10.2, len - 5.5, 1.8, [0, 0, 1, 1]);
+    g.roundRect(FOLD, 10.2, len - FOLD, 1.8, [0, 0, 1, 1]);
     g.fill();
     g.fillStyle = "#ffffff";
     g.beginPath();
-    g.roundRect(5.5, top, 2.6, 12 - top, [2, 1, 1, 1]);
+    g.roundRect(FOLD, top, 2.6, 12 - top, [2, 1, 1, 1]);
     g.fill();
     g.fillStyle = tone(quilt, 0.22);
     g.beginPath();
-    g.roundRect(9, top + 0.8, len - 11, 1.4, 0.7);
+    g.roundRect(FOLD + 3.5, top + 0.8, len - FOLD - 5.5, 1.4, 0.7);
     g.fill();
     g.fillStyle = tone(quilt, -0.18);
-    for (let x = 12; x < len - 2; x += 5) {
+    for (let x = FOLD + 6; x < len - 2; x += 5) {
       g.beginPath();
       g.arc(x, 7, 0.9, 0, Math.PI * 2);
       g.fill();
@@ -632,7 +784,9 @@ export function companionFrames(kind: "robot" | "dog" | "cat", fur: string, coll
   const tall = kind === "robot" ? 25 : 16;
   const at = (bob: number, tilt: number) => pictured(img, tall, bob, tilt);
   const still = at(0, 0);
-  const walk = [at(0, 0.05), at(-1, 0), at(0, -0.05), at(-1, 0)];
+  const step = (bob: number, swing: number) => pictured(stepping(img, base.name, swing, 0), tall, bob, 0);
+  const stride = kind === "robot" ? 0.03 : 0.07;
+  const walk = [step(0, stride), step(-0.6, 0), step(0, -stride * 0.8), step(-0.6, 0)];
   const asleep = curled ? repainted(curled, coat, collar) : img;
   return {
     front: [still, still],
@@ -650,7 +804,7 @@ export function companionFrames(kind: "robot" | "dog" | "cat", fur: string, coll
 /** Every pose of one person except sleeping. `hair` is the colour after greying. */
 export function humanFrames(m: Person, mood: Mood, hair: string): Omit<CharacterFrames, "sleep"> {
   const base = baseFor(m);
-  if (base) return picturedFrames(m, repainted(base, hair, m.look.outfit));
+  if (base) return picturedFrames(m, mood, repainted(base, hair, m.look.outfit), base.name);
   const b = buildFor(m);
   const draw = (view: View, pose: Pose, build = b) => person(m, hair, view, pose, build);
   const still = { step: 0, bob: 0, mouth: mood } as const;
