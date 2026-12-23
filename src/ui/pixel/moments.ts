@@ -321,6 +321,47 @@ function row(ctx: Ctx, cast: Member[], x: number, t: number, how: "calm" | "hop"
   });
 }
 
+/** Room for each person under the table. */
+const SHELTER_GAP = 16;
+const TABLE_UP = 36; // from the floor to the top of the table
+
+const shelterWide = (people: number) => people * SHELTER_GAP + 20;
+
+/** A dining table seen from the front, `w` wide, standing on `foot`. */
+function bigTable(ctx: Ctx, x: number, foot: number, w: number): void {
+  const [left, top] = [Math.round(x - w / 2), foot - TABLE_UP];
+  const part = (px: number, py: number, pw: number, ph: number, c: string) => {
+    ctx.fillStyle = "#3a2418";
+    ctx.fillRect(px - 0.6, py - 0.6, pw + 1.2, ph + 1.2);
+    ctx.fillStyle = c;
+    ctx.fillRect(px, py, pw, ph);
+  };
+  for (const lx of [left + 2, left + w - 6]) {
+    part(lx, top + 5, 4, TABLE_UP - 4, "#96602f");
+    ctx.fillStyle = "#b57a42";
+    ctx.fillRect(lx, top + 5, 1.2, TABLE_UP - 4);
+  }
+  part(left + 4, top + 5, w - 8, 3, "#85532a");
+  part(left, top, w, 5, "#b57a42");
+  ctx.fillStyle = "#d09a5e";
+  ctx.fillRect(left, top, w, 1.6);
+}
+
+/** Everyone crouching under the table, uneasy, close to one another. */
+function shelter(ctx: Ctx, cast: Member[], x: number, t: number): void {
+  const w = shelterWide(cast.length);
+  ctx.fillStyle = "rgba(20,12,16,0.35)";
+  ctx.fillRect(x - w / 2 + 4, FLOOR - TABLE_UP + 6, w - 8, TABLE_UP - 6);
+  cast.forEach((m, i) => {
+    const f = framesFor({ ...m, feelings: { joy: 0, sorrow: 40, worry: 90 } });
+    const pet = m.role === "犬" || m.role === "猫" || m.role === "ロボット";
+    const cx = x + (i - (cast.length - 1) / 2) * SHELTER_GAP;
+    const shiver = t < 3 ? Math.sin(t * 40 + i * 2) * 0.4 : 0;
+    blit(ctx, pet ? f.front[0] : f.sit[0], cx + shiver, FLOOR + 1);
+  });
+  bigTable(ctx, x, FLOOR + 2, w);
+}
+
 /** Puts the first person, whose day it is, in the middle of the row. */
 function centred(cast: Member[]): Member[] {
   const [star, ...rest] = cast;
@@ -360,7 +401,8 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
   const cast = m.cast.slice(0, 13);
   const snow = m.weather === "雪";
   const outside = { phase: m.phase, weather: m.weather };
-  const room = (id: "kids" | "garden" | "living" | "kitchen", r = full) => {
+  const room = (id: "kids" | "garden" | "living" | "kitchen") => {
+    const r = full;
     backdrop(ctx, m, id, MOMENT_W, MOMENT_H, (_, g) => paintRoom(g, id, r, m.season, snow, m.area, outside, m.homeKind));
     if (m.phase !== "night") return;
     // Lit rooms stay warm at night; the garden does not.
@@ -484,11 +526,22 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
     case "quake": {
       const shake = t < 3 ? Math.round(Math.sin(t * 46) * 3) : 0;
       ctx.setTransform(MOMENT_SHARP, 0, 0, MOMENT_SHARP, shake * MOMENT_SHARP, t < 3 ? Math.round(Math.cos(t * 39)) * MOMENT_SHARP : 0);
-      room("living", { x: -4, y: -2, w: MOMENT_W + 8, h: MOMENT_H + 4 });
+      // A little larger than the picture, so the shaking never shows its edge.
+      ctx.save();
+      ctx.translate(-4, -2);
+      ctx.scale((MOMENT_W + 8) / MOMENT_W, (MOMENT_H + 4) / MOMENT_H);
+      room("living");
+      ctx.restore();
       // The lights go out, and come back when it is over.
       const lit = t > 4.4 || (t > 4 && Math.floor(t * 12) % 2 === 0);
       if (!lit) px(-4, -2, MOMENT_W + 8, MOMENT_H + 4, "rgba(9,14,52,0.42)");
-      row(ctx, cast, mid, t, t < 4.4 ? "talk" : "calm", 17);
+      // They wait it out under the big table, then come out and find each other.
+      const under = cast.slice(0, 9);
+      if (t < 4.4) shelter(ctx, under, mid, t);
+      else {
+        bigTable(ctx, mid, FLOOR - 9, shelterWide(under.length));
+        row(ctx, cast, mid, t, "calm", 17);
+      }
       rain(ctx, t, t < 3 ? 22 : 6, ["#d8ccb8", "#b7aa94"], 60, 1, 2);
       break;
     }
