@@ -1084,6 +1084,21 @@ export function companionFrames(kind: "robot" | "dog" | "cat", fur: string, coll
 
 const heightFor = (b: Build): number => (b.baby ? 15 : HEAD_H + b.torso + b.legs + 6);
 
+/** Where the brim of a hat goes on a person who stands, in scene pixels from the middle of the feet, how high the hair is above it, and how wide the face is. */
+export function browOf(m: Person): { x: number; up: number; crown: number; wide: number } | null {
+  const base = m.role === "ロボット" || m.role === "犬" || m.role === "猫" ? null : baseFor(m);
+  const { eyes, eye } = (base && FACES[base.name]) ?? {};
+  if (!base || !eyes || !eye) return null;
+  const scale = heightFor(buildFor(m)) / base.art.height;
+  const brim = Math.min(eyes[0][1], eyes[1][1]) - eye[1] * 2.5;
+  return {
+    x: ((eyes[0][0] + eyes[1][0]) / 2 - base.art.width / 2) * scale,
+    up: (base.art.height - brim) * scale,
+    crown: brim * scale,
+    wide: (eyes[1][0] - eyes[0][0] + eye[0] * 2.4) * scale,
+  };
+}
+
 /** Just under the chin of a person who stands, in scene pixels from the middle of the feet, and how wide a scarf must be there. */
 export function neckOf(m: Person): { x: number; up: number; wide: number } | null {
   const base = m.role === "ロボット" || m.role === "犬" || m.role === "猫" ? null : baseFor(m);
