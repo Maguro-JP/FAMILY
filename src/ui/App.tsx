@@ -1,4 +1,5 @@
 import { SpectacleLayer } from "./SpectacleLayer";
+import type { Spectacle } from "../sim/spectacle";
 import { PixelHouse } from "./pixel/PixelHouse";
 import { ChoiceBanner, GodPanel, LogPanel, MoneyPanel, TodayStrip, type GodActions } from "./Panels";
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -11,7 +12,7 @@ import { judgeChoice, obeyGod, runDueOrders, runGodEvent } from "../sim/god";
 import { actionLabel, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
 import { Portrait } from "./pixel/Portrait";
 import { momentIcon } from "./pixel/moments";
-import { countMoments, digestByYear, digestStory } from "../sim/digest";
+import { countMoments, digestByYear, digestStory, joinQuiet, newcomers } from "../sim/digest";
 import { diaryEntry } from "../sim/diary";
 import { clockStep } from "./clock";
 import { LINKED, linkWarning, nextLink } from "./link";
@@ -301,7 +302,7 @@ function Host({ initial }: { initial: World }) {
 
   return (
     <>
-    <CatchUpPanel state={catchUp} />
+    <CatchUpPanel state={catchUp} members={world.members} />
     {warning && (
       <div className="link-warning" role="alert">
         <span>{warning}</span>
@@ -448,7 +449,7 @@ function describeAway(minutes: number): string {
   return `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
 }
 
-function CatchUpPanel({ state }: { state: CatchUpState }) {
+function CatchUpPanel({ state, members }: { state: CatchUpState; members: Member[] }) {
   if (!state.running && !state.digest) return null;
   return (
     <div className="overlay" role="dialog" aria-label="留守のあいだのできごと">
@@ -463,10 +464,11 @@ function CatchUpPanel({ state }: { state: CatchUpState }) {
           </>
         ) : (
           <>
+            <DigestFamily entries={state.digest!} members={members} />
             {state.digest!.length === 0 ? (
               <p>大きなできごとはありませんでした。いつもどおりの毎日でした。</p>
             ) : (
-              <DigestYears entries={state.digest!} />
+              <DigestYears entries={state.digest!} members={members} />
             )}
             <button onClick={state.close}>見守りに戻る</button>
           </>
@@ -478,8 +480,28 @@ function CatchUpPanel({ state }: { state: CatchUpState }) {
 
 const MOMENT_LABEL: Partial<Record<string, string>> = { birth: "誕生", death: "お別れ", wedding: "結婚", move: "住まい", career: "仕事", fortune: "幸運", quake: "地震" };
 
+/** The faces of the family as it is now, with the ones who joined while away marked. */
+function DigestFamily({ entries, members }: { entries: LogEntry[]; members: Member[] }) {
+  const fresh = newcomers(entries, members);
+  return (
+    <ul className="digest-family" aria-label="いまの家族">
+      {members.map((m) => (
+        <li key={m.id} className={fresh.has(m.id) ? "fresh" : undefined}>
+          <Portrait member={m} crop="head" scale={2.6} />
+          {fresh.has(m.id) && <b>新しい家族</b>}
+          <span>{m.name}</span>
+          <small>{m.age}歳</small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Moments without a scene of their own still get a picture. */
+const iconFor = (entry: LogEntry, kind: Spectacle["kind"] | null) => momentIcon(kind ?? (/結婚して家を出ました/.test(entry.text) ? "wedding" : "move"));
+
 /** Big moments up front, year by year; everyday happenings are folded away. */
-function DigestYears({ entries }: { entries: LogEntry[] }) {
+function DigestYears({ entries, members }: { entries: LogEntry[]; members: Member[] }) {
   const years = digestByYear(entries);
   const counts = countMoments(years);
   const story = digestStory(years);
@@ -495,18 +517,23 @@ function DigestYears({ entries }: { entries: LogEntry[] }) {
           ))}
         </div>
       )}
-      {years.map((y) => (
+      {joinQuiet(years).map((y) => (
         <section key={y.year} className="digest-year">
-          <h3>{y.year}年目</h3>
-          {y.big.length === 0 && <p className="quiet">大きなできごとのない、おだやかな年でした。</p>}
+          <h3>{y.until > y.year ? `${y.year}〜${y.until}年目` : `${y.year}年目`}</h3>
+          {y.big.length === 0 && <p className="quiet">大きなできごとのない、おだやかな{y.until > y.year ? "日々" : "年"}でした。</p>}
           <ul>
             {y.big.map(({ entry, kind }, i) => (
               <li key={i}>
-                {kind ? <img src={momentIcon(kind)} alt="" /> : <span />}
+                <img src={iconFor(entry, kind)} alt="" />
                 <span>
                   <time>{formatClock(entry.at).replace(/^\d+年目 /, "")}</time>
                   {entry.text}
                 </span>
+                {members
+                  .filter((m) => m.id === entry.memberId)
+                  .map((m) => (
+                    <Portrait key={m.id} member={m} crop="head" scale={1.6} />
+                  ))}
               </li>
             ))}
           </ul>

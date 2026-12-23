@@ -242,6 +242,12 @@ canvas.portrait { display: block; border: 2px solid var(--ink); }
 .spectacle-stage { display: block; width: 100%; aspect-ratio: 176 / 84; border-bottom: 3px solid var(--ink); }
 .spectacle-title { margin: 12px 0 4px; }
 .spectacle-card p { margin: 4px 20px 8px; }
+.digest .digest-family { display: flex; flex-wrap: wrap; gap: 14px 10px; margin: 0 0 12px; }
+.digest-family li { position: relative; display: grid; justify-items: center; width: 64px; padding: 0; border: none; line-height: 1.35; }
+.digest-family span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; }
+.digest-family small { font-size: 11px; color: var(--grey); }
+.digest-family .fresh canvas { border-color: var(--red); }
+.digest-family b { position: absolute; top: -8px; padding: 0 4px; background: var(--red); color: #fff; font-size: 10px; white-space: nowrap; }
 .digest-story { margin: 0 0 12px; padding: 10px 14px; background: #fff4e8; border-left: 6px solid var(--orange); font-size: 15px; line-height: 1.8; }
 .digest-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .digest-counts span { display: flex; align-items: center; gap: 5px; background: #fff; border: 2px solid var(--ink); padding: 2px 8px; font-size: 13px; }
@@ -250,13 +256,13 @@ canvas.portrait { display: block; border: 2px solid var(--ink); }
 .digest-year { background: #fff; border: 2px solid var(--ink); padding: 8px 12px; margin-bottom: 8px; }
 .digest-year h3 { margin: 0 0 4px; font-size: 14px; color: var(--red); }
 .digest-year ul { margin: 0; }
-.digest-year li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: center; border: none; line-height: 1.45; }
+.digest-year li { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; border: none; line-height: 1.45; }
 .digest-year time { display: block; font-size: 11px; color: var(--grey); }
 .digest-year .quiet { margin: 0; font-size: 13px; color: var(--grey); }
 .digest-year details { font-size: 12.5px; margin-top: 4px; }
 .digest-year summary { cursor: pointer; color: var(--grey); }
 .digest-year details p { margin: 3px 0 3px 14px; }
-.digest > button { position: sticky; bottom: 0; width: 100%; padding: 10px; }
+.digest > button { position: sticky; bottom: -16px; width: 100%; padding: 10px; }
 
 /* On a computer the window never scrolls: the buttons stay in reach, and long lists scroll inside their own box. */
 @media (min-width: 861px) and (min-height: 600px) {
