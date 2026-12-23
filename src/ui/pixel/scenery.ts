@@ -79,6 +79,84 @@ const lamp = () =>
     px.shape([[-0.2, 1.2], [1.4, -0.4], [3.6, -0.4], [5.2, 1.2]], "#4a5058");
   });
 
+/* ------------------------------ on the walls ------------------------------ */
+
+/** The window with its view, between curtains or, without a curtain colour, paper screens. */
+const indoorWindow = (sky: string[], land: string, stars: boolean, curtain: string | null, wood: string) =>
+  built(36, 18, (px) => {
+    const [x, y] = [10, 3]; // the glass
+    px.round(x - 1.2, y - 1.2, 18.4, 14.4, 0.6, "#7a5230");
+    px.fade(x, y, 16, 12, sky);
+    if (stars) for (const [sx, sy] of [[3, 2.4], [12.4, 4], [10, 1.6]]) px.disc(x + sx, y + sy, 0.35, "#ffffff");
+    px.shape([[x, y + 8.6], [x + 5, y + 7.6], [x + 11, y + 8.8], [x + 16, y + 7.8], [x + 16, y + 12], [x, y + 12]], land);
+    px(x + 7.5, y, 1, 12, "#8f6440");
+    px(x, y + 5.4, 16, 0.8, "#8f6440");
+    px.round(x - 2, y + 12, 20, 1.6, 0.5, "#b98a5a");
+    if (curtain) {
+      for (const [side, cx] of [[1, x - 5], [-1, x + 21]]) {
+        // cloth gathered at the middle, wider at the hem
+        px.shape([[cx, y - 2], [cx + side * 6, y - 2], [cx + side * 5, y + 4], [cx + side * 3.6, y + 7], [cx + side * 5, y + 14], [cx - side * 0.4, y + 14]], curtain);
+        for (const at of [1.4, 3]) px.shape([[cx + side * at, y - 2], [cx + side * (at + 0.6), y - 2], [cx + side * (at * 0.8 + 0.4), y + 14], [cx + side * at * 0.8, y + 14]], tone(curtain, 0.16));
+        px.round(Math.min(cx, cx + side * 3.8), y + 6.6, 3.8, 1, 0.5, tone(curtain, -0.45));
+      }
+    } else {
+      // paper screens slid open to both sides
+      for (const cx of [x - 9, x + 17]) {
+        px(cx, y - 2, 8, 16, wood);
+        for (const ox of [0.7, 4.3]) for (const oy of [0, 5, 10]) px(cx + ox, y - 1.3 + oy, 3, 4.4, "#fbf6e6");
+      }
+    }
+    px.round(x - 6.4, y - 3, 28.8, 1, 0.5, "#5a3a1e");
+  });
+const photo = (color: string) =>
+  built(9, 7, (px) => {
+    px.round(0, 0, 9, 7, 0.5, "#6b4526");
+    px(1, 1, 7, 5, color);
+    for (const [x, c] of [[3.2, "#5b6f8a"], [5.9, "#c0563f"]] as const) {
+      px.shape([[x - 1.2, 6], [x - 0.8, 4], [x + 0.8, 4], [x + 1.2, 6]], c);
+      px.disc(x, 3.2, 0.95, "#f3c9a4");
+    }
+  });
+const wallClock = () =>
+  built(8, 8, (px) => {
+    px.disc(4, 4, 4, "#6b4526");
+    px.disc(4, 4, 3.1, "#ffffff");
+    for (const [x, y] of [[4, 1.6], [6.4, 4], [4, 6.4], [1.6, 4]]) px.disc(x, y, 0.25, "#8a7a68");
+    px(3.75, 2, 0.5, 2.3, "#1f1a17");
+    px(3.75, 3.8, 1.9, 0.5, "#1f1a17");
+  });
+/** The picture over the bed: an evening by the sea. */
+const seascape = () =>
+  built(13, 9, (px) => {
+    px.round(0, 0, 13, 9, 0.5, "#6b4526");
+    px.fade(1, 1, 11, 7, ["#f7a86a", "#fde0a8"]);
+    px.disc(8.2, 4.8, 1.5, "#e8452c");
+    px.fade(1, 5, 11, 3, ["#5f86a4", "#3f5f7a"]);
+    px(7, 5.6, 2.4, 0.4, "#f7c08a");
+  });
+const garland = () =>
+  built(44, 6, (px) => {
+    px.round(0, 0, 44, 0.6, 0.3, "#8a6038");
+    ["#e8452c", "#f2c14e", "#4a90c2", "#f08a24", "#4c9a2a", "#e8452c"].forEach((c, i) => px.shape([[2.4 + i * 7, 0.5], [7.6 + i * 7, 0.5], [5 + i * 7, 5.4]], c));
+  });
+/** Pans hanging above the stove. */
+const pans = () =>
+  built(20, 8, (px) => {
+    px.round(0, 0, 20, 0.9, 0.4, "#5b6670");
+    for (const [x, len, r, c] of [[3.6, 1.4, 2.1, "#8f9aa4"], [10, 1.8, 2, "#c0563f"], [16, 1, 1.9, "#5b6670"]] as const) {
+      px(x - 0.3, 0.6, 0.6, len + 1, c);
+      px.disc(x, len + 0.8 + r, r, c);
+      px.disc(x - r * 0.3, len + 0.6 + r, r * 0.45, tone(c, -0.35));
+    }
+  });
+const ceilingLamp = () =>
+  built(7, 8, (px) => {
+    px(3.2, -1, 0.6, 4, "#5a3a1e");
+    px.shape([[2.2, 2.6], [4.8, 2.6], [7, 6.4], [0, 6.4]], "#f6e0a0");
+    px.shape([[2.2, 2.6], [3.2, 2.6], [1.8, 6.4], [0, 6.4]], "#fff6d6");
+    px.disc(3.5, 6.5, 1, "#fffbe8");
+  });
+
 /* ------------------------------ painting ------------------------------ */
 
 /** One painting in three sheets: smooth shapes below and above what is painted pixel by pixel. */
@@ -154,7 +232,7 @@ function paintTiles(px: Paint, r: Rect, floor: number, [a, b]: [string, string])
 }
 
 function paintFloor(ctx: CanvasRenderingContext2D, f: Rect, how: HomeStyle["floorKind"], base: string): void {
-  const px = painter(ctx);
+  const px = brush(ctx);
   ctx.save();
   ctx.beginPath();
   ctx.rect(f.x, f.y, f.w, f.h);
@@ -163,19 +241,22 @@ function paintFloor(ctx: CanvasRenderingContext2D, f: Rect, how: HomeStyle["floo
   const right = f.x + f.w;
   const bottom = f.y + f.h;
   if (how === "boards") {
+    // long planks, each a little lighter or darker than its neighbours, with a streak of grain
     for (let y = f.y, row = 0; y < bottom; y += 5, row++) {
-      px(f.x, y, f.w, 1, tone(base, 0.13));
-      for (let x = f.x + ((row * 13) % 24); x < right; x += 24) {
-        px(x, y, 1, 5, tone(base, 0.13));
-        if ((x + row) % 3 === 0) px(x + 1, y + 1, 23, 4, tone(base, -0.07));
+      for (let x = f.x - ((row * 29) % 58), i = row * 3; x < right; x += 58, i++) {
+        px(x, y, 58, 5, tone(base, [0, -0.07, 0.04, -0.03][i % 4]));
+        px(x + 8 + ((i * 11) % 20), y + 2 + (i % 2), 14, 0.3, tone(base, 0.09));
+        px(x, y, 0.5, 5, tone(base, 0.2));
       }
+      px(f.x, y, f.w, 0.5, tone(base, 0.2));
     }
   } else if (how === "parquet") {
     // short narrow blocks, each row shifted by half
     for (let y = f.y, row = 0; y < bottom; y += 4, row++)
       for (let x = f.x - (row % 2) * 6, i = row; x < right; x += 12, i++) {
         px(x, y, 12, 4, tone(base, [0, 0.05, -0.12][i % 3]));
-        px(x, y + 3, 12, 1, tone(base, 0.1));
+        px(x, y + 3.6, 12, 0.4, tone(base, 0.14));
+        px(x, y, 0.4, 4, tone(base, 0.14));
       }
   } else if (how === "carpet") {
     dither(px, f.x, f.y, f.w, f.h, base, tone(base, 0.06), 0.3);
@@ -185,7 +266,7 @@ function paintFloor(ctx: CanvasRenderingContext2D, f: Rect, how: HomeStyle["floo
     for (let row = 0; row < 2; row++)
       for (let x = f.x - row * 22; x < right; x += 44) {
         const y = f.y + row * h;
-        for (let i = 2; i < h; i += 2) px(x, y + i, 44, 1, tone(base, 0.05));
+        for (let i = 1; i < h; i++) px(x, y + i, 44, 0.45, tone(base, 0.06));
         px(x, y, 44, 1, "#55603f");
         px(x, y + h - 1, 44, 1, "#55603f");
         px(x, y, 1, h, tone(base, 0.22));
@@ -194,9 +275,9 @@ function paintFloor(ctx: CanvasRenderingContext2D, f: Rect, how: HomeStyle["floo
   ctx.restore();
 }
 
-export function paintRoom({ under, plain: ctx }: Layers, room: Exclude<RoomId, "outside">, r: Rect, season: string, snow: boolean, area: AreaKind, { phase, weather }: Outside = { phase: "day", weather: "晴れ" }, kind: HomeKind = "一戸建て"): void {
+export function paintRoom({ under, plain: ctx, over }: Layers, room: Exclude<RoomId, "outside">, r: Rect, season: string, snow: boolean, area: AreaKind, { phase, weather }: Outside = { phase: "day", weather: "晴れ" }, kind: HomeKind = "一戸建て"): void {
   const sky = skyColors(phase, weather);
-  const px = painter(ctx);
+  const px = brush(under);
   const wh = wallHeight(r);
   const floor = r.y + wh;
   if (room === "garden") {
@@ -207,15 +288,29 @@ export function paintRoom({ under, plain: ctx }: Layers, room: Exclude<RoomId, "
     under.fillRect(r.x, r.y, r.w, wh);
     hedge(under, r.x, r.y + 9, r.w, wh - 9, snow ? "#e4edf0" : season === "秋" ? "#a08c4a" : season === "冬" ? "#7f9070" : "#5f9a4c");
     lawn(under, r.x, floor - 2, r.w, r.h - wh + 2, grass(season, snow), season, snow);
-    for (let x = r.x + 2; x < r.x + r.w - 2; x += 6) {
-      px(x, r.y + 14, 4, wh - 14, "#f7f2e6");
-      px(x + 1, r.y + 13, 2, 1, "#f7f2e6");
-      px(x + 3, r.y + 14, 1, wh - 14, "#d8cfba");
+    const top = r.y + 13;
+    const rail = brush(over);
+    for (const y of [r.y + 17, floor - 5]) rail(r.x + 1, y, r.w - 2, 1.6, "#d8cfba");
+    for (let x = r.x + 2; x < r.x + r.w - 4; x += 6) {
+      over.beginPath();
+      for (const [dx, y] of [[0, top + 1.8], [2, top], [4, top + 1.8], [4, floor], [0, floor]]) over.lineTo(x + dx, y);
+      over.closePath();
+      over.fillStyle = "#faf6ec";
+      over.fill();
+      over.strokeStyle = "#b5a98e";
+      over.lineWidth = 0.3;
+      over.stroke();
+      rail(x + 3.1, top + 1.6, 0.8, floor - top - 1.7, "#e2dac6");
     }
-    px(r.x, r.y + 17, r.w, 2, "#e6dcc8");
-    px(r.x, floor - 5, r.w, 2, "#e6dcc8");
     // stepping stones from the gate
-    for (let i = 0; i < 4; i++) px(r.x + 6 + i * 11, floor + 10 + i * 4, 7, 3, snow ? "#cfd8df" : "#b8b2a4");
+    for (let i = 0; i < 4; i++) {
+      for (const [lift, color] of [[0.6, snow ? "#a9b6c0" : "#8f8a7c"], [0, snow ? "#dde5ea" : "#c4beb0"]] as const) {
+        over.fillStyle = color;
+        over.beginPath();
+        over.ellipse(r.x + 9.5 + i * 11, floor + 11.5 + i * 4 + lift, 3.8, 1.7, 0, 0, Math.PI * 2);
+        over.fill();
+      }
+    }
   } else {
     const style = HOME_STYLE[kind];
     const [wall, wallDark] = style.wall[room];
@@ -223,8 +318,8 @@ export function paintRoom({ under, plain: ctx }: Layers, room: Exclude<RoomId, "
     px(r.x, r.y, r.w, wh, wall);
     if (kitchen) {
       // tiles
-      for (let y = r.y + 12; y < floor - 3; y += 5) px(r.x, y, r.w, 1, wallDark);
-      for (let x = r.x + 5; x < r.x + r.w; x += 7) px(x, r.y + 12, 1, wh - 15, wallDark);
+      for (let y = r.y + 12; y < floor - 3; y += 5) px(r.x, y, r.w, 0.6, wallDark);
+      for (let x = r.x + 5; x < r.x + r.w; x += 7) px(x, r.y + 12, 0.6, wh - 15, wallDark);
     } else if (style.wallKind === "stripes") {
       // striped paper above a panelled base
       for (let x = r.x + 3; x < r.x + r.w; x += 8) px(x, r.y, 3, wh - 9, tone(wallDark, -0.35));
@@ -242,88 +337,33 @@ export function paintRoom({ under, plain: ctx }: Layers, room: Exclude<RoomId, "
     px(r.x, floor - 3, r.w, 3, style.wood.wood);
     px(r.x, floor - 3, r.w, 1, style.wood.woodLight);
     if (kitchen) paintTiles(px, r, floor, style.kitchenFloor);
-    else paintFloor(ctx, { x: r.x, y: floor, w: r.w, h: r.h - wh }, style.floorKind, room === "study" ? style.floor.study : room === "bedroom" ? style.floor.bedroom : style.floor.main);
+    else paintFloor(under, { x: r.x, y: floor, w: r.w, h: r.h - wh }, style.floorKind, room === "study" ? style.floor.study : room === "bedroom" ? style.floor.bedroom : style.floor.main);
     // soft shade where the wall meets the floor
     px(r.x, floor, r.w, 2, "rgba(60,35,20,0.22)");
     px(r.x, floor + 2, r.w, 2, "rgba(60,35,20,0.1)");
     // window with a view that follows the season
     const wx = r.x + Math.round(r.w * WINDOW_AT);
-    const wy = r.y + 6;
-    px(wx - 1, wy - 1, 18, 14, "#7a5230");
-    sky.forEach((c, i) => px(wx, wy + i * 2, 16, 12 - i * 2, c));
-    if (phase === "night" && sky[0] === skyColors(phase, "晴れ")[0]) {
-      px(wx + 3, wy + 2, 1, 1, "#ffffff");
-      px(wx + 12, wy + 4, 1, 1, "#ffffff");
-    }
-    px(wx, wy + 8, 16, 4, underSky(snow ? "#ffffff" : area === "海辺の町" ? "#5fa8d6" : area === "都会" ? "#9fb0c0" : grass(season, false)[0], phase, weather));
-    px(wx + 7, wy, 2, 12, "#7a5230");
-    px(wx, wy + 5, 16, 1, "#7a5230");
-    px(wx - 2, wy + 12, 20, 2, "#a87a4c");
-    if (style.curtain) {
-      const curtain = style.curtain[room];
-      for (const cx of [wx - 5, wx + 16]) {
-        px(cx, wy - 2, 5, 16, curtain);
-        px(cx + 1, wy - 2, 1, 16, tone(curtain, -0.25));
-        px(cx + 4, wy - 2, 1, 16, tone(curtain, 0.2));
-      }
-    } else {
-      // paper screens slid open to both sides
-      for (const cx of [wx - 9, wx + 17]) {
-        px(cx, wy - 2, 8, 16, style.wood.wood);
-        for (const ox of [1, 4]) for (const oy of [0, 5, 10]) px(cx + ox, wy - 1 + oy, 3, 4, "#fbf6e6");
-      }
-    }
-    px(wx - 6, wy - 3, 28, 1, "#5a3a1e");
+    const land = underSky(snow ? "#ffffff" : area === "海辺の町" ? "#5fa8d6" : area === "都会" ? "#9fb0c0" : grass(season, false)[0], phase, weather);
+    blit(over, indoorWindow(sky, land, phase === "night" && sky[0] === skyColors(phase, "晴れ")[0], style.curtain ? style.curtain[room] : null, style.wood.wood), wx - 11, r.y + 2);
     // wall decorations
     const dx = r.x + Math.round(r.w * 0.29);
     if (room === "living") {
       // family photos and a clock
-      for (const [ox, oy, c] of [[0, 9, "#9cc47a"], [11, 12, "#f2d27a"]] as const) {
-        px(dx + ox, r.y + oy, 9, 7, "#5a3a1e");
-        px(dx + ox + 1, r.y + oy + 1, 7, 5, c);
-        px(dx + ox + 2, r.y + oy + 3, 2, 3, "#5b4a3a");
-        px(dx + ox + 5, r.y + oy + 3, 2, 3, "#c0563f");
-      }
-      const cx = r.x + Math.round(r.w * 0.17);
-      px(cx, r.y + 11, 8, 8, "#5a3a1e");
-      px(cx + 1, r.y + 12, 6, 6, "#ffffff");
-      px(cx + 3, r.y + 13, 1, 3, "#1f1a17");
-      px(cx + 4, r.y + 15, 2, 1, "#1f1a17");
+      blit(over, photo("#9cc47a"), dx - 1, r.y + 8);
+      blit(over, photo("#f2d27a"), dx + 10, r.y + 11);
+      blit(over, wallClock(), r.x + Math.round(r.w * 0.17) - 1, r.y + 10);
     }
-    if (room === "bedroom") {
-      px(dx, r.y + 9, 13, 9, "#5a3a1e");
-      px(dx + 1, r.y + 10, 11, 7, "#f7c08a");
-      px(dx + 1, r.y + 14, 11, 3, "#4f6f8a");
-      px(dx + 7, r.y + 12, 3, 2, "#e8452c");
-    }
-    if (room === "kids") {
-      const colors = ["#e8452c", "#f2c14e", "#4a90c2", "#f08a24", "#4c9a2a"];
-      for (let i = 0; i < 6; i++) {
-        px(r.x + 8 + i * 7, r.y + 12 + (i % 5 === 0 ? 0 : 1), 5, 2, colors[i % 5]);
-        px(r.x + 9 + i * 7, r.y + 14, 3, 2, colors[i % 5]);
-      }
-      px(r.x + 6, r.y + 11, 44, 1, "#8a6038");
-    }
-    if (kitchen) {
-      // hanging pans above the stove
-      px(r.x + 3, r.y + 11, 18, 1, "#5b6670");
-      px(r.x + 5, r.y + 12, 4, 4, "#8f9aa4");
-      px(r.x + 11, r.y + 12, 3, 5, "#c0563f");
-      px(r.x + 16, r.y + 12, 4, 3, "#5b6670");
-    }
-    // ceiling lamp
-    const lx = r.x + Math.round(r.w * 0.5) - 3;
-    if (r.w > 100) {
-      px(lx + 3, r.y, 1, 4, "#5a3a1e");
-      px(lx, r.y + 4, 7, 3, "#f6e0a0");
-      px(lx + 1, r.y + 3, 5, 1, "#c99d6b");
-    }
+    if (room === "bedroom") blit(over, seascape(), dx - 1, r.y + 8);
+    if (room === "kids") blit(over, garland(), r.x + 5, r.y + 10);
+    if (kitchen) blit(over, pans(), r.x + 2, r.y + 10);
+    if (r.w > 100) blit(over, ceilingLamp(), r.x + Math.round(r.w * 0.5) - 4, r.y);
   }
   // room frame
-  px(r.x, r.y, r.w, 1, "#1f1a17");
-  px(r.x, r.y, 1, r.h, "#1f1a17");
-  px(r.x + r.w - 1, r.y, 1, r.h, "#1f1a17");
-  px(r.x, r.y + r.h - 1, r.w, 1, "#1f1a17");
+  const frame = painter(ctx);
+  frame(r.x, r.y, r.w, 1, "#1f1a17");
+  frame(r.x, r.y, 1, r.h, "#1f1a17");
+  frame(r.x + r.w - 1, r.y, 1, r.h, "#1f1a17");
+  frame(r.x, r.y + r.h - 1, r.w, 1, "#1f1a17");
 }
 
 export function paintTown(layers: Layers, place: PlaceId, r: Rect, area: AreaKind, season: string, weather: World["weather"]): void {
