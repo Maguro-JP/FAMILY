@@ -8,6 +8,7 @@ import { built, type Pen } from "./builder";
 import { HOME_STYLE, type Wood } from "./homeStyle";
 import { tree } from "./nature";
 import { wallHeight, type Rect } from "./scenery";
+import { fanFrame, leafHeap, paddlingPool, warmTable } from "./seasonal";
 
 /* ------------------------------ pictures ------------------------------ */
 
@@ -416,7 +417,7 @@ const flowerBed = (season: string) =>
 
 export interface Furniture {
   /** Set for furniture the scene animates. */
-  id?: "tv" | "stove" | "windy";
+  id?: "tv" | "stove" | "windy" | "fan";
   img: HTMLCanvasElement;
   x: number; // centre
   base: number; // floor contact; also the depth
@@ -473,7 +474,8 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
         at(style.floorLiving ? floorChairs(style.sofa) : sofa(w, style.sofa), SOFA, 13),
         at(tvFrame("off", w), 0.72, 6, { id: "tv" }),
         at(plant(), 0.97, 6),
-        at(lowTable(w), SOFA, 26),
+        season === "冬" ? at(warmTable(style.quilt, w), SOFA, 35) : at(lowTable(w), SOFA, 26),
+        ...(season === "夏" ? [at(fanFrame("off"), 0.95, 21, { id: "fan" })] : []),
       ]);
     case "kitchen":
       return pieces([
@@ -491,6 +493,8 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
         at(laundry(!["雨", "雪", "台風"].includes(weather)), 0.52, 8, { id: "windy" }),
         at(tree(true, season, snow), 0.87, 10, { id: "windy" }),
         at(flowerBed(season), 0.3, 32),
+        ...(season === "夏" && ["晴れ", "くもり", "猛暑"].includes(weather) ? [at(paddlingPool(), 0.74, 32)] : []),
+        ...(season === "秋" && weather !== "台風" ? [at(leafHeap(), 0.72, 32)] : []),
       ]);
   }
 }

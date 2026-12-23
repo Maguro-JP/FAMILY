@@ -25,6 +25,8 @@ export interface HomeStyle {
   curtain: Record<IndoorRoom, string> | null;
   /** sofa body and seat */
   sofa: [string, string];
+  /** The quilt of the table they sit round in winter. */
+  quilt: string;
   /** cushions on the floor in place of a sofa, and futons in place of beds */
   floorLiving: boolean;
   bedCover: string;
@@ -42,6 +44,7 @@ const HOUSE: HomeStyle = {
   kitchenFloor: ["#efe9dd", "#d3dbd6"],
   curtain: { bedroom: "#d9503a", kids: "#f08a24", study: "#4f7a6a", living: "#d9503a", kitchen: "#f2c14e" },
   sofa: ["#c44d2e", "#e06a48"],
+  quilt: "#c4553c",
   floorLiving: false,
   bedCover: "#e8452c",
   rug: { living: "#8fae9a", bedroom: "#b86a5a" },
@@ -60,6 +63,7 @@ export const HOME_STYLE: Record<HomeKind, HomeStyle> = {
     kitchenFloor: ["#e3d3b2", "#d3c19c"],
     curtain: { bedroom: "#7fa8c4", kids: "#7fa8c4", study: "#7fa8c4", living: "#8fae5a", kitchen: "#e9d08a" },
     sofa: ["#4f7fa6", "#6f9fc4"],
+    quilt: "#3f7f8c",
     bedCover: "#4a90c2",
     rug: { living: "#d98a5a", bedroom: "#8a9ab0" },
   },
@@ -74,6 +78,7 @@ export const HOME_STYLE: Record<HomeKind, HomeStyle> = {
     kitchenFloor: ["#c9ced2", "#b7bdc2"],
     curtain: { bedroom: "#6f7c94", kids: "#f08a24", study: "#5b6670", living: "#f4f1ea", kitchen: "#f4f1ea" },
     sofa: ["#5b6670", "#7d8993"],
+    quilt: "#b03a30",
     bedCover: "#5f6f94",
     rug: { living: "#e8452c", bedroom: "#8f98ab" },
   },
@@ -86,6 +91,7 @@ export const HOME_STYLE: Record<HomeKind, HomeStyle> = {
     kitchenFloor: ["#f0e2c6", "#c98f6c"],
     curtain: { bedroom: "#8a4a5c", kids: "#e0a030", study: "#7a3b2a", living: "#b8803a", kitchen: "#c0563f" },
     sofa: ["#4f7452", "#6d9670"],
+    quilt: "#c98a2e",
     bedCover: "#8a4a5c",
     rug: { living: "#b8503c", bedroom: "#a58a5c" },
   },
@@ -100,6 +106,7 @@ export const HOME_STYLE: Record<HomeKind, HomeStyle> = {
     kitchenFloor: ["#8a6547", "#7b583d"],
     curtain: null,
     sofa: ["#3f5f8a", "#5a7dab"],
+    quilt: "#3f6f5c",
     floorLiving: true,
     bedCover: "#3f5f8a",
     rug: { living: "#a8553c", bedroom: "#9a8f5a" },
