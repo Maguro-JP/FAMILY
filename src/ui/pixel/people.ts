@@ -772,6 +772,47 @@ function stepping(img: HTMLCanvasElement, name: string, swing: number, lift: num
   return out;
 }
 
+/** How far the middle of the face moves when someone turns to the side, as a share of half the head. */
+const TURN = 0.34;
+/**
+ * The same person turned to the right: the face slides round the head as on a ball, so the far cheek narrows and more
+ * of the hair behind the near ear is seen, while the outline stays. The body follows by less, and the feet stay.
+ */
+function turned(img: HTMLCanvasElement, name: string): HTMLCanvasElement {
+  const { eyes, eye, mouth } = FACES[name] ?? {};
+  if (!eyes || !eye || !mouth) return img;
+  const [w, h] = [img.width, img.height];
+  const middle = (eyes[0][0] + eyes[1][0]) / 2;
+  const level = (eyes[0][1] + eyes[1][1]) / 2;
+  const wide = (eyes[1][0] - eyes[0][0]) / 2 + eye[0] * 2.1;
+  const chin = mouth[1] + eye[1] * 1.6;
+  const from = img.getContext("2d")!.getImageData(0, 0, w, h);
+  const out = document.createElement("canvas");
+  [out.width, out.height] = [w, h];
+  const g = out.getContext("2d")!;
+  const to = g.createImageData(w, h);
+  to.data.set(from.data);
+  for (let y = 0; y < h; y++) {
+    const below = Math.max(0, y - chin);
+    const turn = TURN * (below ? Math.max(0.3, 1 - below / (eye[1] * 3)) * Math.max(0, 1 - below / ((h - chin) * 0.6)) : 1);
+    // The head narrows towards the crown, and with it how far anything there can move.
+    const half = wide * Math.sqrt(1 - Math.max(0, (level - y) / level) ** 2);
+    for (let x = Math.max(0, Math.ceil(middle - half)); x < Math.min(w, middle + half); x++) {
+      const u = (x + 0.5 - middle) / half;
+      const at = Math.min(w - 1, Math.max(0, x - turn * half * (1 - u * u)));
+      const [left, part] = [Math.floor(at), at % 1];
+      const [a, b] = [(y * w + left) * 4, (y * w + Math.min(w - 1, left + 1)) * 4];
+      const [wa, wb] = [from.data[a + 3] * (1 - part), from.data[b + 3] * part];
+      const alpha = wa + wb;
+      const i = (y * w + x) * 4;
+      for (let k = 0; k < 3; k++) to.data[i + k] = alpha ? (from.data[a + k] * wa + from.data[b + k] * wb) / alpha : 0;
+      to.data[i + 3] = alpha;
+    }
+  }
+  g.putImageData(to, 0, 0);
+  return out;
+}
+
 /** Canvas pixels per scene pixel for the illustrations. */
 const SHARP = 8;
 /** The illustration standing on the bottom edge, leaning `tilt` radians around the feet and lifted by `bob` scene pixels. */
@@ -786,6 +827,22 @@ function pictured(img: HTMLCanvasElement, tall: number, bob: number, tilt: numbe
   });
 }
 
+/** An object whose parts are made when they are first asked for, and kept: most people are only ever seen in a few poses. */
+export function lazily<T extends object>(makers: { [K in keyof T]: () => T[K] }): T {
+  const made = {} as T;
+  for (const key of Object.keys(makers) as (keyof T)[])
+    Object.defineProperty(made, key, {
+      configurable: true,
+      enumerable: true,
+      get() {
+        const value = makers[key]();
+        Object.defineProperty(made, key, { value, enumerable: true });
+        return value;
+      },
+    });
+  return made;
+}
+
 function picturedFrames(m: Person, mood: Mood, img: HTMLCanvasElement, name: string): Omit<CharacterFrames, "sleep"> {
   const b = buildFor(m);
   const tall = b.baby ? 15 : HEAD_H + b.torso + b.legs + 6;
@@ -793,22 +850,24 @@ function picturedFrames(m: Person, mood: Mood, img: HTMLCanvasElement, name: str
   const mouth: Mouth = tears || mood === "sad" ? "sad" : mood === "flat" ? "smile" : "drawn";
   const look = (more: Look = {}) => faced(img, name, { mouth, mask, tears, ...more });
   const [plain, blink] = [look(), look({ closed: true })];
-  const still = [pictured(plain, tall, 0, 0), pictured(blink, tall, 0, 0)];
-  const behind = fromBehind(img, name);
+  const aside = (more: Look) => turned(look(more), name);
   const walking = (bob: number, tilt: number, swing: number, lift: number, from = plain) => pictured(stepping(from, name, swing, lift), tall, bob, tilt);
   const straight = (from: HTMLCanvasElement) => [walking(0, 0, 0, 0.035, from), walking(-0.6, 0, 0, 0, from), walking(0, 0, 0, -0.035, from), walking(-0.6, 0, 0, 0, from)];
   const down = b.baby ? 0 : Math.min(4, b.legs - 1);
-  const low = [pictured(plain, tall, down, 0), pictured(blink, tall, down, 0)];
-  return {
+  const still = () => [pictured(plain, tall, 0, 0), pictured(blink, tall, 0, 0)];
+  return lazily<Omit<CharacterFrames, "sleep">>({
     front: still,
-    talk: [pictured(look({ mouth: "open" }), tall, 0, 0), pictured(look({ mouth: mouth === "sad" ? "sad" : "smile" }), tall, 0, 0), pictured(blink, tall, 0.6, 0)],
-    walk: [walking(0, 0.03, 0.04, 0), walking(-0.8, 0, 0, 0), walking(0, 0.03, -0.025, 0), walking(-0.8, 0, 0, 0)],
-    walkDown: straight(plain),
-    walkUp: straight(behind),
+    talk: () => [pictured(aside({ mouth: "open" }), tall, 0, 0), pictured(aside({ mouth: mouth === "sad" ? "sad" : "smile" }), tall, 0, 0), pictured(aside({ closed: true }), tall, 0.6, 0)],
+    walk: () => {
+      const side = aside({});
+      return [walking(0, 0.03, 0.04, 0, side), walking(-0.8, 0, 0, 0, side), walking(0, 0.03, -0.025, 0, side), walking(-0.8, 0, 0, 0, side)];
+    },
+    walkDown: () => straight(plain),
+    walkUp: () => straight(fromBehind(img, name)),
     hold: still,
-    back: [pictured(behind, tall, 0, 0)],
-    sit: low,
-  };
+    back: () => [pictured(fromBehind(img, name), tall, 0, 0)],
+    sit: () => [pictured(plain, tall, down, 0), pictured(blink, tall, down, 0)],
+  });
 }
 
 /** Where the quilt begins, in scene pixels from the end of the pillow. */
