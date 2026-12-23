@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import cast from "./cast/cast.json";
+import faces from "./cast/faces.json";
 
 const files = new Set(Object.keys(import.meta.glob("./cast/*.png")));
 
@@ -27,5 +28,16 @@ describe("illustrated cast", () => {
     const stages = new Map(Object.values(cast).map((c) => [c.stage, c]));
     expect(stages.has("robot")).toBe(true);
     for (const stage of ["dog", "dog-asleep", "cat", "cat-asleep"]) expect(stages.get(stage)?.hair, stage).toBeTruthy();
+  });
+
+  it("knows where the face of every person is, so all of them blink, talk and cry", () => {
+    const people = Object.entries(cast).filter(([, c]) => ["baby", "child", "teen", "adult", "senior"].includes(c.stage));
+    for (const [name] of people) {
+      const face = (faces as Record<string, { eyes?: number[][]; mouth?: number[] }>)[name];
+      expect(face?.eyes, name).toHaveLength(2);
+      const [left, right] = face.eyes!;
+      expect(left[0], `${name}: left eye before the right`).toBeLessThan(right[0]);
+      expect(face.mouth![1], `${name}: mouth below the eyes`).toBeGreaterThan(Math.max(left[1], right[1]));
+    }
   });
 });
