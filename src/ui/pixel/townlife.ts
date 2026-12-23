@@ -2,7 +2,10 @@
 import { Container, Sprite, type Texture } from "pixi.js";
 import type { Look, World } from "../../sim/types";
 import { dayPhase } from "../layout";
+import { seasonOf } from "../../sim/lifecycle";
 import { heightOf, tone } from "./art";
+import { neckOf } from "./people";
+import { scarfOf, wrap } from "./scarf";
 import { built } from "./builder";
 import { framesFor, type CharacterFrames, type Person } from "./characters";
 import { VIEW_W } from "./scenery";
@@ -87,7 +90,7 @@ export class TownLife {
     this.wet = wet;
     if (this.walkers.length < neighboursOut(hour, world.weather) && this.clock >= this.nextWalker) {
       this.nextWalker = this.clock + 2 + Math.random() * 4;
-      this.addWalker(hour, wet, walkY, shopX);
+      this.addWalker(hour, wet, walkY, shopX, seasonOf(world.minutes) === "冬");
     }
     const light = townLight(phase, world.weather);
     this.walkers = this.walkers.filter((w) => {
@@ -121,7 +124,7 @@ export class TownLife {
     });
   }
 
-  private addWalker(hour: number, wet: boolean, walkY: number, shopX: number): void {
+  private addWalker(hour: number, wet: boolean, walkY: number, shopX: number, cold: boolean): void {
     const from = (list: Person[]) => list[Math.floor(Math.random() * list.length)];
     const pupils = (hour >= 7 && hour < 9) || (hour >= 15 && hour < 17);
     // Nobody is in the street twice.
@@ -145,6 +148,13 @@ export class TownLife {
     const legs = [add(frames, 0, 0)];
     const dog = !wet && !PUPILS.includes(who) && Math.random() < 0.3;
     if (dog) legs.push(add(framesFor(DOG), right ? 17 : -17, 2));
+    const neck = cold ? neckOf(who) : null;
+    if (neck) {
+      const scarf = new Sprite(tex(scarfOf(`${who.look.outfit}${who.look.hair}`)));
+      scarf.anchor.set(0.5, 0);
+      wrap(scarf, neck, legs[0].s);
+      body.addChild(scarf);
+    }
     if (wet) {
       const s = new Sprite(tex(umbrellaOf(Math.floor(Math.random() * UMBRELLAS.length))));
       s.anchor.set(0.5, 1);

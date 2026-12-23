@@ -15,6 +15,8 @@ import { framesFor, type CharacterFrames } from "./characters";
 import { loadCast } from "./people";
 import { DOOR_AT, doorTextures, ENTRANCE_AT, ENTRANCE_ROOM, entranceTextures, HOME_ROOMS, type Door } from "./doors";
 import { MOOD_EVERY, moodCloud, moodMark, moodSize, type Mood } from "./moods";
+import { neckOf } from "./people";
+import { scarfOf, wrap } from "./scarf";
 import { fanFrame, gardenSnowman } from "./seasonal";
 import { furnitureIn, seatFor, stoveFrame, tvFrame, type PoseKind, type Seat } from "./furniture";
 import { lampsIn, paintLighting } from "./lighting";
@@ -76,6 +78,7 @@ interface Actor {
   speakUntil: number;
   prop: Sprite;
   umbrella: Sprite;
+  scarf: Sprite;
   stool: Sprite;
   /** Pose and depth once the walk is over; null means standing on the floor. */
   seat: Seat | null;
@@ -554,11 +557,14 @@ export class FamilyScene {
     const umbrella = new Sprite(tex(umbrellaOf([...m.id].reduce((n, c) => n + c.charCodeAt(0), 0) % UMBRELLAS.length)));
     umbrella.anchor.set(0.5, 1);
     umbrella.visible = false;
+    const scarf = new Sprite(tex(scarfOf(m.id)));
+    scarf.anchor.set(0.5, 0);
+    scarf.visible = false;
     const seat = new Sprite(tex(stool()));
     seat.anchor.set(0.5, 1);
     seat.y = -1;
     seat.visible = false;
-    body.addChild(shadow, seat, s, prop, umbrella);
+    body.addChild(shadow, seat, s, scarf, prop, umbrella);
     this.people.addChild(body);
     const label = new Text({ text: m.name, style: { fontFamily: "BIZ UDGothic, Hiragino Sans, Noto Sans JP, sans-serif", fontSize: 11, fill: 0x1f1a17, fontWeight: "bold", padding: 2 } });
     label.anchor.set(0.5, 0);
@@ -577,7 +583,7 @@ export class FamilyScene {
     cloud.anchor.set(0.5, 1);
     cloud.visible = false;
     this.ui.addChildAt(cloud, 0); // over the evening light, under names and talk
-    return { id: m.id, body, prop, umbrella, stool: seat, seat: null, indoors: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
+    return { id: m.id, body, prop, umbrella, scarf, stool: seat, seat: null, indoors: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
   }
 
   /* -------------------------- per-frame -------------------------- */
@@ -689,6 +695,13 @@ export class FamilyScene {
       a.prop.visible = !!carrying && !asleep;
       // In the rain and snow people put up umbrellas in town; children at play do not care, and pets have none.
       a.umbrella.visible = ["雨", "雪"].includes(this.world.weather) && isTown(a.here) && a.member.action !== "play" && !pet;
+      // Scarves outdoors in winter.
+      const neck = seasonOf(this.world.minutes) === "冬" && (isTown(a.here) || a.here === "garden") && pose === "stand" ? neckOf(m) : null;
+      a.scarf.visible = !!neck;
+      if (neck) {
+        wrap(a.scarf, neck, a.sprite);
+        a.scarf.tint = a.sprite.tint;
+      }
       if (a.umbrella.visible) {
         a.umbrella.scale.x = a.facing;
         a.umbrella.y = a.sprite.y - heightOf(a.frames.walk[0]) + 13;

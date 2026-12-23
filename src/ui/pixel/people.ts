@@ -969,7 +969,7 @@ export function lazily<T extends object>(makers: { [K in keyof T]: () => T[K] })
 
 function picturedFrames(m: Person, mood: Mood, img: HTMLCanvasElement, name: string): Omit<CharacterFrames, "sleep"> {
   const b = buildFor(m);
-  const tall = b.baby ? 15 : HEAD_H + b.torso + b.legs + 6;
+  const tall = heightFor(b);
   const [mask, tears] = [m.sickDays > 0, m.feelings.sorrow >= 60];
   const mouth: Mouth = tears || mood === "sad" ? "sad" : mood === "flat" ? "smile" : "drawn";
   const look = (more: Look = {}) => faced(img, name, { mouth, mask, tears, ...more });
@@ -1079,6 +1079,22 @@ export function companionFrames(kind: "robot" | "dog" | "cat", fur: string, coll
     back: [still],
     sit: [still, still],
     sleep: curled ? [pictured(asleep, 10, 0, 0), pictured(asleep, 10.4, 0, 0)] : [still, still],
+  };
+}
+
+const heightFor = (b: Build): number => (b.baby ? 15 : HEAD_H + b.torso + b.legs + 6);
+
+/** Just under the chin of a person who stands, in scene pixels from the middle of the feet, and how wide a scarf must be there. */
+export function neckOf(m: Person): { x: number; up: number; wide: number } | null {
+  const base = m.role === "ロボット" || m.role === "犬" || m.role === "猫" ? null : baseFor(m);
+  const { eyes, eye, mouth } = (base && FACES[base.name]) ?? {};
+  if (!base || !eyes || !eye || !mouth) return null;
+  const scale = heightFor(buildFor(m)) / base.art.height;
+  const middle = (eyes[0][0] + eyes[1][0]) / 2;
+  return {
+    x: (middle - base.art.width / 2) * scale,
+    up: (base.art.height - mouth[1] - eye[1] * 0.75) * scale,
+    wide: (eyes[1][0] - eyes[0][0] + eye[0] * 2.4) * scale,
   };
 }
 
