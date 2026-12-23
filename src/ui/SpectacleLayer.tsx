@@ -3,7 +3,7 @@ import { seasonOf } from "../sim/lifecycle";
 import { spectacleOf, type Spectacle } from "../sim/spectacle";
 import type { LogEntry, Member, World } from "../sim/types";
 import { dayPhase } from "./layout";
-import { MOMENT_H, MOMENT_SECONDS, MOMENT_W, paintMoment, STILL_AT, type Moment } from "./pixel/moments";
+import { MOMENT_H, MOMENT_SHARP, MOMENT_SECONDS, MOMENT_W, paintMoment, STILL_AT, type Moment } from "./pixel/moments";
 
 /** Moments that belong to the whole household; the others star the people they name. */
 const EVERYONE: Spectacle["kind"][] = ["newYear", "quake", "move"];
@@ -106,5 +106,5 @@ function Stage({ scene }: { scene: Scene }) {
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [scene]);
-  return <canvas ref={canvas} className="spectacle-stage" width={MOMENT_W} height={MOMENT_H} aria-hidden />;
+  return <canvas ref={canvas} className="spectacle-stage" width={MOMENT_W * MOMENT_SHARP} height={MOMENT_H * MOMENT_SHARP} aria-hidden />;
 }
