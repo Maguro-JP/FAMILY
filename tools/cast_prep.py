@@ -17,6 +17,28 @@ CAST = {
 }
 # name: (stage, where the fur is, as parts of width and height). The red mask is the fur, the green one the collar.
 ANIMALS = {'dog': ('dog', (0.42, 0.6)), 'cat': ('cat', (0.42, 0.62)), 'dog-asleep': ('dog-asleep', (0.35, 0.3)), 'cat-asleep': ('cat-asleep', (0.25, 0.4)), 'robot': ('robot', None)}
+# White that hair or legs close in, out of reach from the edge: a point inside each gap, in the finished picture.
+GAPS = {
+ 'girl-pigtails': [(108, 126), (55, 130), (18, 76), (142, 75), (8, 142), (159, 146)],
+ 'teen-girl': [(86, 128), (96, 140), (130, 142), (133, 155), (108, 160)],
+ 'mother': [(8, 80), (4, 125), (149, 95)], 'teen-girl-bob': [(6, 85), (137, 90)], 'woman-bob': [(5, 85), (152, 90)], 'girl': [(13, 80), (153, 90)],
+ 'woman-long': [(61, 355), (4, 145), (119, 145), (117, 155)],
+}
+def open_gaps(im, points):
+    px = np.array(im); h, w = px.shape[:2]
+    white = (px[..., :3].min(axis=2) >= 236) & (px[..., 3] > 0)
+    gap = np.zeros((h, w), bool)
+    for x, y in points:
+        near = [(ny, nx) for ny in range(y - 4, y + 5) for nx in range(x - 4, x + 5) if 0 <= ny < h and 0 <= nx < w and white[ny, nx]]
+        q = deque(near)
+        while q:
+            cy, cx = q.popleft()
+            if not (0 <= cy < h and 0 <= cx < w) or gap[cy, cx] or not white[cy, cx]: continue
+            gap[cy, cx] = True
+            q.extend(((cy + 1, cx), (cy - 1, cx), (cy, cx + 1), (cy, cx - 1)))
+    wide = Image.fromarray((gap * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(0.6))
+    im.putalpha(ImageChops.darker(im.getchannel('A'), ImageChops.invert(wide)))
+    return im
 def cut(name):
     raw = Image.open(f'{RAW}/{name}.png').convert('RGBA')
     im = Image.new('RGBA', raw.size, 'white'); im.alpha_composite(raw); im = im.convert('RGB')
@@ -30,7 +52,7 @@ def cut(name):
     rgba = im.convert('RGBA'); rgba.putalpha(alpha)
     rgba = rgba.crop(alpha.point(lambda v: 255 if v > 24 else 0).getbbox())
     H = 250 if name == 'baby' or name in ANIMALS else 380
-    return rgba.resize((round(rgba.width * H / rgba.height), H), Image.LANCZOS)
+    return open_gaps(rgba.resize((round(rgba.width * H / rgba.height), H), Image.LANCZOS), GAPS.get(name, []))
 def grow(px, alpha, seeds, tol):
     h, w = alpha.shape
     pts = [(y, x) for y, x in seeds if 0 <= y < h and 0 <= x < w and alpha[y, x] > 200]
