@@ -221,6 +221,21 @@ function shadow(ctx: Ctx, x: number, base: number): void {
 /** Draws what a person wears for the day, on someone whose feet are at `x`, `foot`. */
 type Wear = (ctx: Ctx, m: Member, x: number, foot: number) => void;
 
+/** A round bunch of flowers held in both hands. */
+function bouquet(ctx: Ctx, hx: number, hy: number): void {
+  for (const [dx, dy] of [[-2.6, 1], [2.6, 1], [0, 2.6]]) dot(ctx, hx + dx, hy + dy, 1.5, "#5b8a4a");
+  for (const [dx, dy, c] of [[-1.7, 0, "#ffffff"], [1.7, 0, "#ffffff"], [0, -1.3, "#f7a8b8"], [0, 1.2, "#e8627a"]] as const) {
+    dot(ctx, hx + dx, hy + dy, 1.75, tone(c, 0.25));
+    dot(ctx, hx + dx, hy + dy, 1.5, c);
+  }
+}
+
+/** The one who made it holds the flowers the family brought. */
+const congratulated: Wear = (ctx, m, x, foot) => {
+  const neck = neckOf(m);
+  if (neck) bouquet(ctx, x + neck.x, foot - neck.up + 8.6);
+};
+
 /** A veil, flowers in the hair and a bouquet for her; a bow tie and a flower at the chest for him. */
 const weddingWear: Wear = (ctx, m, x, foot) => {
   const [brow, neck] = [browOf(m), neckOf(m)];
@@ -263,12 +278,7 @@ const weddingWear: Wear = (ctx, m, x, foot) => {
     dot(ctx, fx, fy, 1.05, c);
     dot(ctx, fx, fy, 0.35, "#f2c14e");
   }
-  const [hx, hy] = [x + neck.x, ny + 8.6];
-  for (const [dx, dy] of [[-2.6, 1], [2.6, 1], [0, 2.6]]) dot(ctx, hx + dx, hy + dy, 1.5, "#5b8a4a");
-  for (const [dx, dy, c] of [[-1.7, 0, "#ffffff"], [1.7, 0, "#ffffff"], [0, -1.3, "#f7a8b8"], [0, 1.2, "#e8627a"]] as const) {
-    dot(ctx, hx + dx, hy + dy, 1.75, tone(c, 0.25));
-    dot(ctx, hx + dx, hy + dy, 1.5, c);
-  }
+  bouquet(ctx, x + neck.x, ny + 8.6);
 };
 
 /** A paper cone for everyone at a birthday. */
@@ -678,15 +688,19 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
         }
       }
       backdrop(ctx, m, "office", MOMENT_W, 78, (_, g) => {
-        for (const x of [0, 112]) paintTown(g, "office", { x, y: 0, w: 64, h: 78 }, m.area, m.season, m.weather);
+        for (const x of [0, 112]) paintTown(g, "office", { x, y: -8, w: 64, h: 78 }, m.area, m.season, m.weather);
       });
-      px(0, 68, MOMENT_W, 16, "#cfc6b8");
+      px(0, 60, MOMENT_W, 24, "#cfc6b8");
+      px(0, 60, MOMENT_W, 1, "#a39a8a");
+      // The family waits with flowers on both sides; the middle is for the one who comes from work.
+      const [star, family] = [cast.slice(0, 1), cast.slice(1)];
+      around(ctx, family, t, t < there ? "calm" : "hop", 34);
       if (t < there) {
+        star.forEach((p) => walk(ctx, p, -12, mid, t, there));
         dim();
-        cast.slice(0, 1).forEach((p) => walk(ctx, p, -12, mid, t, there));
         break;
       }
-      row(ctx, cast, mid, t, "hop");
+      row(ctx, star, mid, t, "hold", 20, FLOOR, congratulated);
       sparkle(ctx, mid, FLOOR - 16, t - there);
       rain(ctx, t - there, 22, PARTY, 24, 2, 2);
       break;

@@ -266,7 +266,9 @@ function Host({ initial }: { initial: World }) {
 
   const startNewFamily = async () => {
     if (!confirm("いまの家族は「ひとつ前の家族」として保存され、ファイルにもバックアップを残してから新しい家族が生まれます。よろしいですか？")) return;
-    await archiveWorld(world);
+    if (!(await archiveWorld(world))) {
+      return setNotice({ text: "いまの家族をファイルに残せなかったので、新しい家族は始めていません。", retry: startNewFamily });
+    }
     await saveNow(); // a named backup of the current family before it is replaced
     setWorld(generateWorld(randomSeed()));
   };
@@ -560,7 +562,8 @@ function Viewer({ viewKey }: { viewKey: string }) {
       if (r.status === 204) return "PC 側で家族がまだ動いていません。";
       if (!r.ok) return "見られませんでした。PC の画面に出た番地を開き直してください。";
       const w = migrateWorld(await r.json());
-      if (w) setWorld(w);
+      if (!w) return "PC から届いた家族を表示できませんでした。PC の画面を確かめてください。";
+      setWorld(w);
       return null;
     };
     const load = () =>

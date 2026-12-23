@@ -35,6 +35,13 @@ class SaveStoreTest(unittest.TestCase):
             self.store.save(b"{broken")
         self.assertEqual(json.loads(self.store.load())["n"], 1)
 
+    def test_rejects_a_world_the_window_could_not_read(self):
+        self.store.save(saved_world())
+        for unreadable in ({"members": [{"name": "役割なし"}]}, {"members": [None]}, {"version": None}, {"version": 0}):
+            with self.subTest(unreadable), self.assertRaises(ValueError):
+                self.store.save(saved_world(**unreadable))
+        self.assertEqual(self.store.load(), saved_world())
+
     def test_hourly_backups_are_capped_and_manual_ones_kept(self):
         for i in range(AUTO_BACKUPS_KEPT + 5):
             self.clock.now += 3600
