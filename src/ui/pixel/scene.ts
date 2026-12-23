@@ -9,7 +9,8 @@ import { seasonOf } from "../../sim/lifecycle";
 import type { Member, World } from "../../sim/types";
 import { placeOf } from "../../sim/world";
 import { areasFor, dayPhase, layout, ROAD_BAND, TOWN_BAND } from "../layout";
-import { heightOf, INK, sprite, widthOf } from "./art";
+import { heightOf, INK, widthOf } from "./art";
+import { built } from "./builder";
 import { framesFor, type CharacterFrames } from "./characters";
 import { loadCast } from "./people";
 import { DOOR_AT, doorTextures, ENTRANCE_AT, ENTRANCE_ROOM, entranceTextures, HOME_ROOMS, type Door } from "./doors";
@@ -157,11 +158,7 @@ export class FamilyScene {
     this.app.stage.addChild(this.root, this.ui);
     this.people.sortableChildren = true;
     this.buildSky();
-    this.arrow.texture = tex(sprite(5, 4, (px) => {
-      px(0, 0, 5, 1, "#e8452c");
-      px(1, 1, 3, 1, "#e8452c");
-      px(2, 2, 1, 1, "#e8452c");
-    }, false));
+    this.arrow.texture = tex(built(5, 4, (px) => px.shape([[0.2, 0.2], [4.8, 0.2], [2.5, 3.4]], "#e8452c"), false));
     this.arrow.visible = false;
     this.people.addChild(this.arrow);
     this.arrow.zIndex = 10000;
@@ -523,9 +520,8 @@ export class FamilyScene {
   private createActor(m: Member, at: { x: number; y: number }): Actor {
     const frames = framesFor(m);
     const body = new Container();
-    const shadow = new Sprite(tex(sprite(12, 3, (px) => {
-      px(2, 0, 8, 3, "rgba(0,0,0,0.25)");
-      px(0, 1, 12, 1, "rgba(0,0,0,0.25)");
+    const shadow = new Sprite(tex(built(12, 3, (px) => {
+      for (const k of [1, 0.8, 0.6]) px.oval(6, 1.5, 6 * k, 1.5 * k, "rgba(0,0,0,0.12)");
     }, false)));
     shadow.anchor.set(0.5, 0.5);
     const s = new Sprite(tex(frames.front[0]));

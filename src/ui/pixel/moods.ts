@@ -1,6 +1,6 @@
 /** Little thought clouds over people's heads, so a glance at the map tells how everyone feels. */
 import type { Member } from "../../sim/types";
-import { sprite, type Paint } from "./art";
+import { built, type Pen } from "./builder";
 
 export type Mood = "sick" | "sad" | "worried" | "hungry" | "sleepy" | "lonely" | "happy";
 
@@ -31,65 +31,51 @@ export function moodSize(clock: number): number {
   return t > SHOWN - 0.12 ? 0.6 : 1;
 }
 
-const PICTURES: Record<Mood, (px: Paint) => void> = {
+const PICTURES: Record<Mood, (px: Pen) => void> = {
   // a thermometer
   sick: (px) => {
-    px(6, 1, 2, 5, "#d5dbe0");
-    px(6, 3, 2, 3, "#e8452c");
-    px(5, 6, 4, 2, "#e8452c");
-    px(9, 2, 1, 1, "#1f1a17");
-    px(9, 4, 1, 1, "#1f1a17");
+    px.round(6, 0.9, 2, 6, 1, "#d5dbe0");
+    px.disc(7, 6.6, 1.6, "#e8452c");
+    px.round(6.5, 3, 1, 4, 0.5, "#e8452c");
+    for (const y of [2, 3.4, 4.8]) px.round(8.6, y, 1.3, 0.4, 0.2, "#1f1a17");
   },
   // a falling tear
   sad: (px) => {
-    px(6, 1, 2, 2, "#4a90c2");
-    px(5, 3, 4, 4, "#4a90c2");
-    px(6, 7, 2, 1, "#4a90c2");
-    px(6, 4, 1, 2, "#c8ecf7");
+    px.shape([[7, 0.8], [8.9, 4.6], [7, 6], [5.1, 4.6]], "#4a90c2");
+    px.disc(7, 5.4, 2.1, "#4a90c2");
+    px.oval(6.2, 5.4, 0.5, 0.9, "#c8ecf7");
   },
   // a tangle
   worried: (px) => {
-    px(4, 1, 6, 1, "#4b3f5c");
-    px(9, 2, 1, 5, "#4b3f5c");
-    px(4, 7, 5, 1, "#4b3f5c");
-    px(4, 3, 1, 4, "#4b3f5c");
-    px(5, 3, 3, 1, "#4b3f5c");
-    px(7, 4, 1, 2, "#4b3f5c");
-    px(6, 5, 1, 1, "#4b3f5c");
+    const turns: [number, number][] = [];
+    for (let i = 0; i <= 40; i++) turns.push([7 + Math.cos(i * 0.37) * (0.4 + i * 0.075), 4.5 + Math.sin(i * 0.37) * (0.4 + i * 0.075)]);
+    px.line(turns, 0.6, "#4b3f5c");
   },
   // a rice ball
   hungry: (px) => {
-    px(6, 1, 2, 1, "#8f9aa4");
-    px(5, 2, 4, 2, "#c1cad1");
-    px(4, 4, 6, 3, "#c1cad1");
-    px(5, 3, 3, 1, "#eef1f3");
-    px(6, 5, 2, 3, "#1f1a17");
-    px(4, 7, 2, 1, "#8f9aa4");
-    px(8, 7, 2, 1, "#8f9aa4");
+    px.shape([[7, 1], [10, 6.4], [9.4, 7.4], [4.6, 7.4], [4, 6.4]], "#eef1f3");
+    px.line([[7, 1.6], [9.6, 6.7], [4.4, 6.7], [7, 1.6]], 1, "#c1cad1");
+    px.shape([[7, 2], [9.2, 6.4], [4.8, 6.4]], "#ffffff");
+    px.round(5.9, 4.9, 2.2, 2.9, 0.2, "#1f1a17");
   },
   // a pillow under the moon
   sleepy: (px) => {
-    px(3, 5, 8, 3, "#7b93c4");
-    px(4, 5, 6, 1, "#b9c8e6");
-    px(8, 1, 2, 3, "#f2c14e");
-    px(7, 3, 2, 1, "#f2c14e");
+    px.disc(9.4, 2.6, 1.8, "#f2c14e");
+    px.disc(8.5, 2.1, 1.6, "#ffffff");
+    px.round(2.8, 4.8, 8.4, 3.2, 1.5, "#7b93c4");
+    px.round(3.8, 5.2, 6, 0.8, 0.4, "#b9c8e6");
   },
   // two heads together
   lonely: (px) => {
-    px(3, 2, 3, 3, "#f08a24");
-    px(2, 6, 5, 2, "#f08a24");
-    px(9, 2, 2, 3, "#c1cad1");
-    px(8, 6, 4, 2, "#c1cad1");
+    for (const [x, size, c] of [[9.8, 0.85, "#c1cad1"], [4.6, 1, "#f08a24"]] as const) {
+      px.round(x - 2.3 * size, 8.1 - 2.8 * size, 4.6 * size, 2.8 * size, 1.2, c);
+      px.disc(x, 3.4 + (1 - size) * 5, 1.7 * size, c);
+    }
   },
   // a flower in bloom
   happy: (px) => {
-    px(6, 1, 2, 7, "#f08a24");
-    px(3, 4, 8, 2, "#f08a24");
-    px(4, 2, 2, 2, "#f2c14e");
-    px(8, 2, 2, 2, "#f2c14e");
-    px(4, 6, 2, 2, "#f2c14e");
-    px(8, 6, 2, 2, "#f2c14e");
-    px(6, 4, 2, 2, "#ffffff");
+    for (let i = 0; i < 6; i++) px.disc(7 + Math.cos(i * 1.047) * 2.3, 4.5 + Math.sin(i * 1.047) * 2.3, 1.45, i % 2 ? "#f2a53c" : "#f08a24");
+    px.disc(7, 4.5, 1.4, "#fff3c4");
   },
 };
 
@@ -98,11 +84,10 @@ const clouds = new Map<Mood, HTMLCanvasElement>();
 export function moodCloud(mood: Mood): HTMLCanvasElement {
   let cloud = clouds.get(mood);
   if (!cloud) {
-    cloud = sprite(14, 13, (px) => {
-      px(1, 0, 12, 9, "#ffffff");
-      px(0, 1, 14, 7, "#ffffff");
-      px(6, 9, 3, 1, "#ffffff");
-      px(6, 11, 2, 1, "#ffffff");
+    cloud = built(14, 13, (px) => {
+      px.round(0, 0, 14, 9, 3.4, "#ffffff");
+      px.oval(7.2, 9.7, 1.6, 0.9, "#ffffff");
+      px.oval(6.8, 11.9, 0.9, 0.6, "#ffffff");
       PICTURES[mood](px);
     });
     clouds.set(mood, cloud);

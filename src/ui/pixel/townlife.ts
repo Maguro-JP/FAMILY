@@ -2,7 +2,8 @@
 import { Container, Sprite, type Texture } from "pixi.js";
 import type { Look, World } from "../../sim/types";
 import { dayPhase } from "../layout";
-import { heightOf, sprite } from "./art";
+import { heightOf, tone } from "./art";
+import { built } from "./builder";
 import { framesFor, type CharacterFrames, type Person } from "./characters";
 import { VIEW_W } from "./scenery";
 import { overcast, townLight } from "./sky";
@@ -30,23 +31,21 @@ const DOG = person(4, "male", { skin: "#ffffff", hair: "#c9a06a", hairStyle: "sh
 export const UMBRELLAS = ["#c9584a", "#5a7f9c", "#8a9a5a", "#e0b45c"];
 
 const umbrella = (color: string) =>
-  sprite(19, 15, (px) => {
-    px(9, 0, 1, 1, "#3b4048");
-    px(6, 1, 7, 1, color);
-    px(3, 2, 13, 2, color);
-    px(1, 4, 17, 2, color);
-    px(0, 6, 19, 1, color);
-    px(5, 2, 4, 1, "#ffffff");
-    for (const x of [3, 8, 14]) px(x, 6, 2, 1, "#ffffff");
-    px(16, 7, 1, 8, "#3b4048");
+  built(19, 15, (px) => {
+    px.line([[16.4, 6], [16.4, 14], [15.6, 14.8], [14.8, 14]], 0.7, "#3b4048");
+    px.round(9.1, -0.4, 0.8, 2, 0.4, "#3b4048");
+    const rim: [number, number][] = [];
+    for (let i = 0; i <= 20; i++) rim.push([9.5 - Math.cos((i / 20) * Math.PI) * 9.5, 7 - Math.sin((i / 20) * Math.PI) * 6.4]);
+    for (const x of [15.8, 12.7, 9.5, 6.3, 3.2]) rim.push([x, 6], [x - 1.6, 6.9]);
+    px.shape(rim, color);
+    px.shape([[9.5, 0.7], [6.6, 1.6], [4.2, 4], [3.2, 6], [6.3, 6], [7.2, 3.4]], tone(color, -0.25));
+    for (const x of [3.2, 6.3, 12.7, 15.8]) px.line([[9.5, 0.8], [(9.5 + x * 2) / 3, 2.7], [x, 6]], 0.25, tone(color, 0.22));
   });
 const bird = (up: boolean, color: string) =>
-  sprite(7, 3, (px) => {
-    px(3, 1, 1, 1, color);
-    px(1, up ? 0 : 1, 2, 1, color);
-    px(4, up ? 0 : 1, 2, 1, color);
-    px(0, up ? 0 : 2, 1, 1, color);
-    px(6, up ? 0 : 2, 1, 1, color);
+  built(7, 3, (px) => {
+    const [mid, tip] = up ? [0.4, 0.2] : [1, 2.6];
+    px.line([[0.2, tip], [1.8, mid], [3.5, 1.7], [5.2, mid], [6.8, tip]], 0.7, color);
+    px.oval(3.5, 1.7, 0.9, 0.55, color);
   }, false);
 
 /** How many neighbours are out at that hour. */

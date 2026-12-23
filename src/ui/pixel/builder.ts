@@ -20,6 +20,9 @@ export interface Pen {
   fade: (x: number, y: number, w: number, h: number, colors: string[]) => void;
   shape: (points: [number, number][], color: string) => void;
   disc: (x: number, y: number, r: number, color: string) => void;
+  oval: (x: number, y: number, rx: number, ry: number, color: string) => void;
+  /** A line with round ends through the points. */
+  line: (points: [number, number][], width: number, color: string) => void;
   /** A window pane. Some are lit in the evening, always the same ones. */
   pane: (x: number, y: number, w: number, h: number) => void;
 }
@@ -52,8 +55,8 @@ function glass(g: G, x: number, y: number, w: number, h: number, [top, bottom, s
   g.restore();
 }
 
-/** Paints something of w×h scene pixels, with a one-pixel margin that holds its outline. */
-export function built(w: number, h: number, draw: (px: Pen) => void): HTMLCanvasElement {
+/** Paints something of w×h scene pixels, with a one-pixel margin that holds its outline. Without one, the colours stay as given. */
+export function built(w: number, h: number, draw: (px: Pen) => void, outline = true): HTMLCanvasElement {
   const plain = sizedCanvas(w + 2, h + 2, SHARP, () => {});
   const lit = sizedCanvas(w + 2, h + 2, SHARP, () => {});
   const [g, l] = [plain.getContext("2d")!, lit.getContext("2d")!];
@@ -77,12 +80,26 @@ export function built(w: number, h: number, draw: (px: Pen) => void): HTMLCanvas
   };
   px.shape = (points, color) => both(color, (c) => points.forEach(([x, y]) => c.lineTo(x, y)));
   px.disc = (x, y, r, color) => both(color, (c) => c.arc(x, y, r, 0, Math.PI * 2));
+  px.oval = (x, y, rx, ry, color) => both(color, (c) => c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2));
+  px.line = (points, width, color) => {
+    l.globalCompositeOperation = "destination-out";
+    for (const c of [g, l]) {
+      c.strokeStyle = c === l ? "#000000" : color;
+      c.lineWidth = width;
+      c.lineCap = c.lineJoin = "round";
+      c.beginPath();
+      points.forEach(([x, y]) => c.lineTo(x, y));
+      c.stroke();
+    }
+    l.globalCompositeOperation = "source-over";
+  };
   px.pane = (x, y, ww, hh) => {
     px(x - 0.35, y - 0.35, ww + 0.7, hh + 0.7, "rgba(52,44,40,0.55)");
     glass(g, x, y, ww, hh, ["#86bfe4", "#bfe2f6", "rgba(255,255,255,0.5)"]);
     if (isLit(x, y)) glass(l, x, y, ww, hh, ["#ffe6a0", "#ffc65c", "rgba(255,250,225,0.45)"]);
   };
   draw(px);
+  if (!outline) return plain;
   // Light from above: the picture is a little brighter at the top than at the foot.
   const shade = g.createLinearGradient(0, 0, 0, h);
   shade.addColorStop(0, "rgba(255,255,255,0.14)");
