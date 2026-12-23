@@ -20,6 +20,15 @@ describe("家具の席", () => {
     }
   });
 
+  it("冬のリビングでは、2 人がこたつに入り、続く人はソファーに座る", () => {
+    for (const r of rooms) {
+      const seats = [0, 1, 2, 3, 4].map((n) => seatFor("living", n % 2 ? "idle" : "tv", n, "human", r, true)!);
+      expect(new Set(seats.map((s) => `${s.x},${s.y}`)).size).toBe(5);
+      expect(seats.slice(0, 2).every((s) => s.y > seats[2].y)).toBe(true);
+      expect(seats.every((s) => s.pose === "sit" && s.x > r.x && s.x < r.x + r.w)).toBe(true);
+    }
+  });
+
   it("具合が悪い人もベッドで休む", () => {
     expect(seatFor("bedroom", "rest", 0, "human", rooms[2])?.pose).toBe("sleep");
   });

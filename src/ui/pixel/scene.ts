@@ -451,10 +451,12 @@ export class FamilyScene {
       const box = spot && areas[spot.area as keyof typeof areas];
       if (!spot || !box || isTown(spot.area)) continue;
       const kind = m.role === "ロボット" ? "robot" : m.role === "犬" || m.role === "猫" ? "pet" : "human";
-      const group = `${spot.area}|${m.action === "rest" ? "sleep" : m.action}|${kind}`;
+      const warm = seasonOf(world.minutes) === "冬" && spot.area === "living";
+      const shared = m.action === "rest" ? "sleep" : warm && m.action === "idle" ? "tv" : m.action;
+      const group = `${spot.area}|${shared}|${kind}`;
       const n = seated.get(group) ?? 0;
       seated.set(group, n + 1);
-      const seat = seatFor(spot.area, m.action, n, kind, toPx(box));
+      const seat = seatFor(spot.area, m.action, n, kind, toPx(box), warm);
       if (!seat) continue;
       seats.set(m.id, seat);
       taken.set(spot.area, [...(taken.get(spot.area) ?? []), seat]);
