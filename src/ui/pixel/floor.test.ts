@@ -36,6 +36,11 @@ describe("部屋の中の歩き方", () => {
     expect(wayAround({ x: 65, y: 20 }, { x: 85, y: 30 }, living)).toEqual([]);
   });
 
+  it("扉から出る人も入る人も、壁ぎわを横へ歩かず、壁の家具の後ろを通らない", () => {
+    const [door, spot] = [{ x: 170, y: 3 }, { x: 130, y: 30 }]; // nothing on the floor between them
+    for (const way of [walk(door, spot), walk(spot, door)]) expect(way.filter((p) => p.y < living.area.y && Math.abs(p.x - door.x) > 1)).toEqual([]);
+  });
+
   it("家の中の区間だけを回り道にし、扉と町の道順は変えない", () => {
     const path = [{ x: 170, y: 25, enter: true, door: "living" }, { x: 5, y: 80, jump: true, place: "street" }, { x: 300, y: 80 }];
     const out = aroundFurniture({ x: 10, y: 25 }, "living", path, new Map([["living", living]]));

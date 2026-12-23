@@ -67,8 +67,18 @@ function clear(f: Floor, a: Point, b: Point): boolean {
   });
 }
 
-/** The corners to walk by from `from` to `to` without crossing furniture. Seats may lie inside it. */
+/**
+ * The corners to walk by from `from` to `to` without crossing furniture. Seats may lie inside it.
+ * Between a door and the open floor people walk straight out, or they would pass behind what stands against the wall.
+ */
 export function wayAround(from: Point, to: Point, f: Floor): Point[] {
+  if (Math.abs(to.x - from.x) < 2) return corners(from, to, f);
+  const off = (p: Point): Point[] => (p.y < f.area.y ? [{ x: p.x, y: f.area.y }] : []);
+  const [out, back] = [off(from), off(to)];
+  return [...out, ...corners(out[0] ?? from, back[0] ?? to, f), ...back];
+}
+
+function corners(from: Point, to: Point, f: Floor): Point[] {
   if (distance(from, to) < 1 || clear(f, from, to)) return [];
   const spots = squares(f);
   if (!spots.length) return [];
@@ -96,9 +106,9 @@ export function wayAround(from: Point, to: Point, f: Floor): Point[] {
   const steps = [goal];
   while (back.has(steps[0])) steps.unshift(back.get(steps[0])!);
   // Keep only the corners.
-  const corners = [steps[0]];
-  for (let i = 1; i < steps.length; i++) if (i === steps.length - 1 || !clear(f, corners[corners.length - 1], steps[i + 1])) corners.push(steps[i]);
-  return corners;
+  const turns = [steps[0]];
+  for (let i = 1; i < steps.length; i++) if (i === steps.length - 1 || !clear(f, turns[turns.length - 1], steps[i + 1])) turns.push(steps[i]);
+  return turns;
 }
 
 /** Adds the corners around furniture to every stretch of a walk that is inside the home. */
