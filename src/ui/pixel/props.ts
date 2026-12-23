@@ -75,6 +75,17 @@ export interface Held {
   aside?: number;
 }
 
+/** A low stool with a cushion, for whoever finds every chair taken. */
+export const stool = once(() =>
+  built(15, 9, (px) => {
+    px.round(2, 3, 2, 6, 0.8, "#7a4a28");
+    px.round(11, 3, 2, 6, 0.8, "#7a4a28");
+    px.round(1, 2.4, 13, 2.4, 1, "#a86c3c");
+    px.round(1.4, 0.2, 12.2, 2.8, 1.4, "#e08a3a");
+    px.round(2.4, 0.6, 8, 0.8, 0.4, "#f3b26a");
+  }),
+);
+
 /** What a person has in hand for an action, if anything. */
 export function heldFor(action: ActionId): Held | null {
   switch (action) {

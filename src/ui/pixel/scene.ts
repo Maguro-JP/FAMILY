@@ -17,7 +17,7 @@ import { DOOR_AT, doorTextures, ENTRANCE_AT, ENTRANCE_ROOM, entranceTextures, HO
 import { MOOD_EVERY, moodCloud, moodMark, moodSize, type Mood } from "./moods";
 import { furnitureIn, seatFor, stoveFrame, tvFrame, type PoseKind, type Seat } from "./furniture";
 import { lampsIn, paintLighting } from "./lighting";
-import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
+import { carImage, heldFor, PARTICLES, stool, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
 import { HOME_STYLE } from "./homeStyle";
 import { flecked, LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, sheets, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
@@ -75,6 +75,7 @@ interface Actor {
   speakUntil: number;
   prop: Sprite;
   umbrella: Sprite;
+  stool: Sprite;
   /** Pose and depth once the walk is over; null means standing on the floor. */
   seat: Seat | null;
   /** At work, at school or on the train: once there they go in, and only the name stays outside, at this spot. */
@@ -535,7 +536,11 @@ export class FamilyScene {
     const umbrella = new Sprite(tex(umbrellaOf([...m.id].reduce((n, c) => n + c.charCodeAt(0), 0) % UMBRELLAS.length)));
     umbrella.anchor.set(0.5, 1);
     umbrella.visible = false;
-    body.addChild(shadow, s, prop, umbrella);
+    const seat = new Sprite(tex(stool()));
+    seat.anchor.set(0.5, 1);
+    seat.y = -1;
+    seat.visible = false;
+    body.addChild(shadow, seat, s, prop, umbrella);
     this.people.addChild(body);
     const label = new Text({ text: m.name, style: { fontFamily: "BIZ UDGothic, Hiragino Sans, Noto Sans JP, sans-serif", fontSize: 11, fill: 0x1f1a17, fontWeight: "bold", padding: 2 } });
     label.anchor.set(0.5, 0);
@@ -554,7 +559,7 @@ export class FamilyScene {
     cloud.anchor.set(0.5, 1);
     cloud.visible = false;
     this.ui.addChildAt(cloud, 0); // over the evening light, under names and talk
-    return { id: m.id, body, prop, umbrella, seat: null, indoors: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
+    return { id: m.id, body, prop, umbrella, stool: seat, seat: null, indoors: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
   }
 
   /* -------------------------- per-frame -------------------------- */
@@ -660,7 +665,8 @@ export class FamilyScene {
       const breathe = settled && pose === "stand" && !pet && Math.sin(a.clock * 2.2) > 0.75 ? 1 : 0;
       a.body.position.set(Math.round(a.x), Math.round(a.y) + breathe);
       a.body.zIndex = settled && a.seat ? a.seat.z : a.y;
-      a.shadow.visible = pose === "stand";
+      a.stool.visible = pose === "sit" && !!a.seat?.stool && m.age >= 3; // babies sit on the floor
+      a.shadow.visible = pose === "stand" || a.stool.visible;
       a.shadow.y = -breathe;
       a.prop.visible = !!carrying && !asleep;
       // In the rain and snow people put up umbrellas in town; children at play do not care, and pets have none.
@@ -676,7 +682,9 @@ export class FamilyScene {
         // From the side the hand is in the middle of the body.
         const reach = moving && a.heading === "walk" && m.role !== "ロボット" ? 0.3 : 1;
         a.prop.x = Math.round(carrying.dx * reach) * side + (carrying.motion === "sweep" ? Math.round(wave * 2) : 0);
-        a.prop.y = carrying.dy + (carrying.motion === "toss" ? -Math.round(Math.max(0, wave) * 4) : carrying.motion === "bounce" ? -Math.round(Math.max(0, wave) * 2) : 0);
+        // What is held in front of the chest would hide the face of a baby.
+        const low = carrying.dx === 0 && m.age < 3 ? 4 : 0;
+        a.prop.y = carrying.dy + low + (carrying.motion === "toss" ? -Math.round(Math.max(0, wave) * 4) : carrying.motion === "bounce" ? -Math.round(Math.max(0, wave) * 2) : 0);
         a.prop.rotation = carrying.motion === "sweep" ? wave * 0.22 : 0;
         if (settled && carrying.particle && a.clock > a.nextParticle) {
           a.nextParticle = a.clock + (carrying.every ?? 1);

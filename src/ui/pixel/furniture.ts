@@ -505,12 +505,15 @@ export interface Seat {
   /** Draw depth, when it differs from y (lying on a bed, sitting on a sofa). */
   z: number;
   pose: PoseKind;
+  /** Nothing in the room to sit on here, so the person brings a stool. */
+  stool?: boolean;
 }
 
 /** Where the n-th person doing `action` in `room` should be, or null to stand anywhere. */
 export function seatFor(room: string, action: ActionId, n: number, kind: "human" | "robot" | "pet", r: Rect): Seat | null {
   const floor = r.y + wallHeight(r);
   const seat = (frac: number, depth: number, pose: PoseKind, z = 0, dx = 0): Seat => ({ x: Math.round(r.x + r.w * frac + dx), y: floor + depth, z: floor + depth + z, pose });
+  const onStool = (frac: number, depth: number, dx: number): Seat => ({ ...seat(frac, depth, "sit", 0, dx), stool: true });
   if (kind === "robot") {
     if (action === "sleep") return seat(0.58, 9, "sleep");
     if (action === "cook") return seat(0.12, 12, "stand", 0, n * 12);
@@ -531,17 +534,17 @@ export function seatFor(room: string, action: ActionId, n: number, kind: "human"
   if (action === "cook") return seat(0.12, 12, "stand", 0, 2 + n * 12);
   if (action === "eat") {
     if (n < 3) return seat(0.5, 20, "sit", 0, [-13, 13, 0][n]);
-    return seat(0.5, 37, "sit", 0, [-24, 24, -8, 8][(n - 3) % 4]);
+    return onStool(0.5, 37, [-24, 24, -8, 8][(n - 3) % 4]);
   }
   if (action === "tv") {
     const x = Math.max(r.x + 24, r.x + r.w * SOFA);
     if (n < 3) return { x: Math.round(x + [-12, 12, 0][n]), y: floor + 13, z: floor + 14, pose: "sit" };
-    return seat(0.5, 24, "sit", 0, (n - 3) * 16);
+    return onStool(0.5, 24, (n - 3) * 16);
   }
   if (action === "hobby") {
-    if (room === "bedroom") return seat(0.7, 31, "sit", 0, n * 16);
+    if (room === "bedroom") return onStool(0.7, 31, n * 16);
     if (room === "study") return n === 0 ? seat(0.5, 22, "sit", 1) : seat(0.2, 14, "stand", 0, (n - 1) * 14);
-    if (room === "kids") return n === 0 ? seat(0.38, 13, "stand") : seat(0.6, 31, "sit", 0, (n - 1) * 15);
+    if (room === "kids") return n === 0 ? seat(0.38, 13, "stand") : onStool(0.6, 31, (n - 1) * 15);
   }
   if (action === "garden") return seat(0.3, 22, "stand", 0, n * 16 - 6);
   return null;
