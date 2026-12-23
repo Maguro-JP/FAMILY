@@ -1,7 +1,7 @@
 /** What the weather does in front of the town and the garden: rain, snow, a typhoon, heat. */
 import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import type { World } from "../../sim/types";
-import { sprite, type Paint } from "./art";
+import { built, type Pen } from "./builder";
 import { VIEW_W, type Rect } from "./scenery";
 import { tex } from "./textures";
 
@@ -9,18 +9,18 @@ type Weather = World["weather"];
 interface Drop { s: Sprite; region: Rect; vx: number; vy: number }
 interface Splash { s: Sprite; ground: Rect; left: number }
 
-const image = (w: number, h: number, draw: (px: Paint) => void) => {
+const image = (w: number, h: number, draw: (px: Pen) => void) => {
   let made: Texture | null = null;
-  return () => (made ??= tex(sprite(w, h, draw, false)));
+  return () => (made ??= tex(built(w, h, draw, false)));
 };
-const flake = image(2, 2, (px) => px(0, 0, 2, 2, "#ffffff"));
-const smallFlake = image(1, 1, (px) => px(0, 0, 1, 1, "#ffffff"));
-const nearRain = image(2, 6, (px) => { px(0, 0, 1, 3, "#cfe4f6"); px(1, 3, 1, 3, "#cfe4f6"); });
-const farRain = image(1, 4, (px) => px(0, 0, 1, 4, "#8fb0cc"));
-const gust = image(9, 3, (px) => { px(0, 0, 3, 1, "#d5e2ec"); px(3, 1, 3, 1, "#d5e2ec"); px(6, 2, 3, 1, "#d5e2ec"); });
-const splash = image(5, 2, (px) => { px(0, 0, 1, 1, "#e4f1fb"); px(4, 0, 1, 1, "#e4f1fb"); px(1, 1, 3, 1, "#e4f1fb"); });
-const leaf = image(3, 2, (px) => { px(0, 0, 2, 1, "#6fa53a"); px(1, 1, 2, 1, "#4c7a2a"); });
-const paper = image(4, 3, (px) => { px(0, 0, 3, 2, "#ffffff"); px(1, 2, 3, 1, "#cfd8df"); });
+const flake = image(2, 2, (px) => px.disc(1, 1, 1, "#ffffff"));
+const smallFlake = image(1, 1, (px) => px.disc(0.5, 0.5, 0.55, "#ffffff"));
+const nearRain = image(2, 6, (px) => px.line([[0.4, 0.3], [1.6, 5.7]], 0.6, "#cfe4f6"));
+const farRain = image(1, 4, (px) => px.line([[0.3, 0.3], [0.7, 3.7]], 0.5, "#8fb0cc"));
+const gust = image(9, 3, (px) => px.line([[0.4, 0.4], [8.6, 2.6]], 0.6, "#d5e2ec"));
+const splash = image(5, 2, (px) => { px.line([[0.4, 0.3], [1.4, 1.6], [3.6, 1.6], [4.6, 0.3]], 0.5, "#e4f1fb"); });
+const leaf = image(3, 2, (px) => { px.shape([[0, 0.8], [1.2, 0], [3, 1.4], [1.4, 1.9]], "#6fa53a"); px.line([[0.2, 0.8], [2.8, 1.4]], 0.2, "#4c7a2a"); });
+const paper = image(4, 3, (px) => { px.shape([[0, 0.4], [3, 0], [4, 2.4], [1, 3]], "#ffffff"); px.shape([[1, 3], [0.7, 2.1], [3.7, 1.6], [4, 2.4]], "#cfd8df"); });
 const shimmer = image(VIEW_W + 8, 1, (px) => { for (let x = 0; x < VIEW_W + 8; x += 7) px(x, 0, 4, 1, "#ffffff"); });
 
 /** How each falling thing moves: across and down in pixels a second. */

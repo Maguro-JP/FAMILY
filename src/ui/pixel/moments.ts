@@ -5,7 +5,8 @@
 import type { Spectacle } from "../../sim/spectacle";
 import type { AreaKind, HomeKind, Member, World } from "../../sim/types";
 import type { dayPhase } from "../layout";
-import { densityOf, heightOf, type Paint, refined, sprite, widthOf } from "./art";
+import { densityOf, heightOf, type Paint, refined, tone, widthOf } from "./art";
+import { built, type Pen } from "./builder";
 import { framesFor } from "./characters";
 import { tree } from "./nature";
 import { paintRoom, paintTown, sheets, type Layers } from "./scenery";
@@ -61,19 +62,101 @@ const lazy = (make: () => HTMLCanvasElement) => {
   return () => (c ??= make());
 };
 
-const crib = lazy(() => sprite(30, 17, (px) => { px(0, 0, 2, 17, "#b98a5a"); px(28, 0, 2, 17, "#b98a5a"); px(2, 3, 26, 2, "#d9ad78"); px(2, 13, 26, 2, "#b98a5a"); for (let x = 5; x < 27; x += 4) px(x, 5, 1, 8, "#d9ad78"); px(2, 9, 26, 4, "#fff4e8"); }));
-const cake = lazy(() => sprite(22, 15, (px) => { px(1, 7, 20, 8, "#fff4e8"); px(1, 7, 20, 2, "#f7a8b8"); px(3, 9, 2, 2, "#f7a8b8"); px(9, 9, 2, 3, "#f7a8b8"); px(16, 9, 2, 2, "#f7a8b8"); px(0, 14, 22, 1, "#c9ced6"); for (const x of [5, 10, 15]) { px(x, 3, 1, 4, "#4a90c2"); px(x - 1, 6, 3, 1, "#e8452c"); } }));
-const table = lazy(() => sprite(44, 13, (px) => { px(0, 0, 44, 4, "#c98d55"); px(0, 3, 44, 1, "#9a6536"); px(3, 4, 3, 9, "#9a6536"); px(38, 4, 3, 9, "#9a6536"); }));
-const arch = lazy(() => sprite(66, 58, (px) => {
-  px(2, 10, 3, 48, "#ffffff"); px(61, 10, 3, 48, "#ffffff"); px(6, 3, 54, 3, "#ffffff"); px(3, 6, 6, 5, "#ffffff"); px(57, 6, 6, 5, "#ffffff");
-  for (let i = 0; i < 15; i++) { const x = 3 + i * 4; const y = i < 2 || i > 12 ? 7 : 1 + (i % 2) * 2; px(x, y, 4, 4, i % 3 === 0 ? "#f7a8b8" : i % 3 === 1 ? "#e8452c" : "#6fa35a"); }
-  for (let y = 14; y < 54; y += 7) { px(1, y, 3, 3, "#6fa35a"); px(62, y + 3, 3, 3, "#6fa35a"); px(2, y + 3, 2, 2, "#f7a8b8"); px(63, y, 2, 2, "#f7a8b8"); }
+const crib = lazy(() => built(30, 17, (px) => {
+  px.round(2, 8.4, 26, 6, 1, "#fff4e8");
+  px.round(2, 8.4, 26, 1.6, 0.8, "#f7c6d0");
+  for (let x = 4.6; x < 27; x += 3.6) px.round(x, 4, 1.1, 10, 0.4, "#d9ad78");
+  px.round(1, 2.6, 28, 2, 0.9, "#d9ad78");
+  px.round(1, 13, 28, 2, 0.8, "#b98a5a");
+  for (const x of [0, 27.6]) {
+    px.round(x, 0.6, 2.4, 16.4, 0.8, "#b98a5a");
+    px.disc(x + 1.2, 0.8, 1.4, "#d9ad78");
+  }
 }));
-const candle = lazy(() => sprite(5, 12, (px) => { px(1, 0, 3, 10, "#fff4e8"); px(0, 10, 5, 2, "#8a5a2b"); }));
-const lilies = lazy(() => sprite(16, 16, (px) => { px(5, 9, 6, 7, "#9fb6cc"); for (const [x, y] of [[1, 3], [6, 0], [11, 3], [4, 5], [9, 5]]) { px(x, y, 4, 4, "#ffffff"); px(x + 1, y + 1, 2, 2, "#ffe08a"); } px(7, 7, 2, 2, "#4c9a2a"); }));
-const boxes = lazy(() => sprite(26, 20, (px) => { px(0, 8, 15, 12, "#c98d55"); px(6, 8, 3, 12, "#e8d2a8"); px(14, 11, 12, 9, "#b57a45"); px(19, 11, 2, 9, "#e8d2a8"); px(3, 0, 10, 8, "#d9a066"); px(7, 0, 2, 8, "#e8d2a8"); }));
+const cake = lazy(() => built(22, 15, (px) => {
+  px.oval(11, 14.1, 11, 0.9, "#c9ced6");
+  px.round(1.4, 7, 19.2, 7, 1, "#fff4e8");
+  px(1.4, 11.2, 19.2, 0.5, "#f3d9c4");
+  px.round(1.2, 6.4, 19.6, 2.6, 1.1, "#f7a8b8");
+  for (const [x, h] of [[2.4, 2.4], [5.4, 1.4], [8.4, 3], [11.6, 1.6], [14.8, 2.6], [17.8, 1.6]]) px.round(x, 7.4, 1.9, h + 1, 0.95, "#f7a8b8");
+  for (const x of [5.5, 10.5, 15.5]) {
+    px.round(x - 0.45, 2.4, 0.9, 4.4, 0.3, "#4a90c2");
+    for (const y of [3.4, 4.8]) px(x - 0.45, y, 0.9, 0.5, "#ffffff");
+  }
+  for (const x of [3.4, 8, 13, 17.8]) {
+    px.shape([[x - 1.1, 5.2], [x + 1.1, 5.2], [x, 7]], "#e8452c");
+    px.oval(x, 5.1, 0.9, 0.35, "#4c9a2a");
+  }
+}));
+const table = lazy(() => built(44, 13, (px) => {
+  for (const x of [3, 37.6]) px.shape([[x, 3], [x + 3.4, 3], [x + 2.8, 13], [x + 0.6, 13]], "#9a6536");
+  px.round(0, 0, 44, 3.6, 1.3, "#c98d55");
+  px.round(0.6, 3, 42.8, 1, 0.5, "#9a6536");
+}));
+const arch = lazy(() => built(66, 58, (px) => {
+  // a round arch on two posts, wound with leaves and roses
+  const at = (k: number, r = 29): [number, number] => [33 - Math.cos(k * Math.PI) * r, 32 - Math.sin(k * Math.PI) * r];
+  const curve: [number, number][] = [[4, 58]];
+  for (let i = 0; i <= 24; i++) curve.push(at(i / 24));
+  curve.push([62, 58]);
+  px.line(curve, 2.4, "#ffffff");
+  px.line(curve.map(([x, y]) => [x - 0.5, y - 0.4]), 0.5, "#e3e8ec");
+  const spots: [number, number][] = [];
+  for (let y = 54; y > 33; y -= 4.6) spots.push([4, y], [62, y - 1.4]);
+  for (let i = 0; i <= 17; i++) spots.push(at(i / 17));
+  spots.forEach(([x, y], i) => {
+    for (const [dx, dy] of [[-1.7, 0.9], [1.6, 1], [0.2, -1.8]]) px.oval(x + dx, y + dy, 1.8, 1.1, i % 2 ? "#6fa35a" : "#588a46");
+  });
+  spots.forEach(([x, y], i) => {
+    if (i < 10 && i % 2) return;
+    const c = ["#f7a8b8", "#e8452c", "#ffffff"][i % 3];
+    px.disc(x, y, 1.9, c);
+    px.disc(x + 0.2, y + 0.1, 1.1, tone(c, 0.14));
+    px.disc(x, y - 0.1, 0.55, tone(c, -0.35));
+  });
+}));
+const candle = lazy(() => built(5, 12, (px) => {
+  px.fade(1.3, 0, 2.4, 10, ["#fff9ee", "#f1dfc6"]);
+  px.oval(2.5, 0.3, 1.2, 0.4, "#ffffff");
+  px.round(3.1, 0.2, 0.7, 2.6, 0.35, "#fffaf0");
+  px.round(0, 9.8, 5, 1, 0.5, "#c08a4a");
+  px.round(1, 10.6, 3, 1.4, 0.4, "#8a5a2b");
+}));
+const lilies = lazy(() => built(16, 16, (px) => {
+  for (const x of [3.6, 8, 12.4]) px.line([[8, 10.5], [x, 5]], 0.6, "#4c9a2a");
+  for (const x of [3, 13]) px.shape([[8, 10], [x, 7.4], [x + (x < 8 ? 2 : -2), 9.8]], "#5fa843");
+  px.shape([[5, 9.4], [11, 9.4], [11.4, 12], [10, 16], [6, 16], [4.6, 12]], "#9fb6cc");
+  px.round(5.7, 10.4, 0.9, 4, 0.4, "#c9d8e6");
+  for (const [x, y] of [[8, 2.4], [3, 4.6], [13, 4.6], [5.8, 7], [10.4, 7]]) {
+    for (let p = 0; p < 6; p++) {
+      const [dx, dy] = [Math.cos(p * 1.047 + 0.5), Math.sin(p * 1.047 + 0.5)];
+      px.shape([[x, y], [x + dx * 1.4 - dy * 0.75, y + dy * 1.4 + dx * 0.75], [x + dx * 2.6, y + dy * 2.6], [x + dx * 1.4 + dy * 0.75, y + dy * 1.4 - dx * 0.75]], p % 2 ? "#ffffff" : "#f1f0ea");
+    }
+    px.disc(x, y, 0.65, "#ffd76a");
+  }
+}));
+const boxes = lazy(() => built(26, 20, (px) => {
+  // cardboard with tape over the lid
+  for (const [x, y, w, h, c] of [[0, 8, 15, 12, "#c98d55"], [14, 11, 12, 9, "#b57a45"], [3, 0, 10, 8, "#d9a066"]] as const) {
+    px.round(x, y, w, h, 0.5, c);
+    px(x, y + 1.9, w, 0.3, tone(c, 0.25));
+    px(x + w / 2 - 1, y, 2, h * 0.55, "#ecdcb8");
+    px.round(x + 1, y + h - 2.4, w * 0.28, 1.4, 0.2, tone(c, 0.2));
+  }
+}));
 const blossom = lazy(() => tree(true, "春"));
-const drum = lazy(() => sprite(32, 34, (px) => { px(4, 0, 22, 24, "#e8452c"); px(1, 3, 28, 18, "#e8452c"); px(6, 3, 18, 18, "#fff4e8"); px(14, 1, 2, 22, "#f2c14e"); px(4, 11, 22, 2, "#f2c14e"); px(3, 24, 3, 10, "#8a5a2b"); px(25, 24, 3, 10, "#8a5a2b"); px(29, 11, 3, 2, "#8a5a2b"); }));
+const drum = lazy(() => built(32, 34, (px) => {
+  // a lottery drum on a stand, with a crank
+  for (const x of [5, 25]) px.shape([[15, 12], [17, 12], [x + 2.6, 34], [x - 0.6, 34]], "#8a5a2b");
+  px.round(3, 32.4, 26, 1.6, 0.6, "#6b4526");
+  const eight = (r: number): [number, number][] => Array.from({ length: 8 }, (_, i) => [15 + Math.cos((i + 0.5) * 0.7854) * r, 12 + Math.sin((i + 0.5) * 0.7854) * r]);
+  px.shape(eight(13), "#e8452c");
+  px.shape(eight(9.6), "#fff4e8");
+  for (const [x, y] of eight(12.4)) px.line([[15, 12], [x, y]], 0.8, "#f2c14e");
+  px.disc(15, 12, 2.2, "#c43a24");
+  px.line([[15, 12], [27.6, 12], [27.6, 15.4]], 1.1, "#8a5a2b");
+  px.disc(27.6, 16.2, 1.5, "#f2c14e");
+}));
 
 /** Falling bits of paper, petals or coins: the same path every time, only the look differs. */
 function rain(ctx: Ctx, t: number, n: number, colors: string[], speed: number, w = 2, h = 1): void {
@@ -421,20 +504,20 @@ function heart(ctx: Ctx, x: number, y: number, c = "#e8452c"): void {
 }
 
 /** Small marks for the same moments, for lists. */
-const ICONS: Record<Kind, (px: Paint) => void> = {
-  birth: (px) => { px(4, 0, 3, 2, "#e8d2a8"); px(3, 2, 5, 8, "#ffffff"); px(3, 5, 5, 3, "#f7a8b8"); },
-  death: (px) => { px(5, 0, 1, 3, "#ffd274"); px(4, 3, 3, 6, "#fff4e8"); px(2, 9, 7, 2, "#8a5a2b"); },
-  wedding: (px) => { px(1, 4, 6, 6, "#f2c14e"); px(3, 6, 2, 2, "#ffffff"); px(5, 4, 6, 6, "#f2c14e"); px(7, 6, 2, 2, "#ffffff"); px(7, 1, 2, 2, "#9fd3f0"); },
-  newYear: (px) => { px(4, 0, 3, 11, "#ffc4d2"); px(0, 4, 11, 3, "#ffc4d2"); px(4, 4, 3, 3, "#f2c14e"); },
-  quake: (px) => { px(5, 1, 1, 2, "#f2c14e"); px(4, 3, 3, 3, "#f2c14e"); px(3, 6, 5, 2, "#f2c14e"); px(2, 8, 7, 2, "#f2c14e"); px(5, 4, 1, 3, "#1f1a17"); px(5, 8, 1, 1, "#1f1a17"); },
-  birthday: (px) => { px(5, 0, 1, 3, "#ffd274"); px(1, 4, 9, 6, "#ffffff"); px(1, 4, 9, 2, "#f7a8b8"); },
-  move: (px) => { px(4, 0, 3, 2, "#c43a24"); px(2, 2, 7, 2, "#c43a24"); px(0, 4, 11, 1, "#c43a24"); px(1, 5, 9, 5, "#fff4e8"); px(5, 6, 2, 4, "#8a5a2b"); },
-  career: (px) => { px(4, 1, 3, 2, "#3b2a1c"); px(0, 3, 11, 7, "#8a5a2b"); px(5, 5, 1, 2, "#f2c14e"); },
-  fortune: (px) => { px(3, 0, 5, 10, "#f2c14e"); px(1, 2, 9, 6, "#f2c14e"); px(5, 3, 1, 4, "#a8741a"); },
+const ICONS: Record<Kind, (px: Pen) => void> = {
+  birth: (px) => { px.oval(5.5, 0.9, 1.4, 0.9, "#e8a25a"); px.round(4.4, 1.4, 2.2, 1.4, 0.4, "#ffffff"); px.round(3, 2.6, 5, 7.8, 1.2, "#ffffff"); px(3, 5.4, 5, 2.6, "#f7a8b8"); },
+  death: (px) => { px.shape([[5.5, -0.2], [6.5, 2], [5.5, 3], [4.5, 2]], "#ffb23e"); px.round(4.2, 3.2, 2.6, 6, 0.4, "#fff4e8"); px.round(2, 9, 7, 1.6, 0.7, "#8a5a2b"); },
+  wedding: (px) => { for (const [x, y] of [[3.8, 7.2], [7.2, 6.8]]) px.line(Array.from({ length: 17 }, (_, i): [number, number] => [x + Math.cos(i * 0.393) * 2.7, y + Math.sin(i * 0.393) * 2.7]), 1.1, "#f2c14e"); px.shape([[7.4, 3.6], [5.8, 1.6], [6.6, 0.4], [8.2, 0.4], [9, 1.6]], "#9fd3f0"); },
+  newYear: (px) => { for (let i = 0; i < 5; i++) px.disc(5.5 + Math.sin(i * 1.257) * 3, 5.5 - Math.cos(i * 1.257) * 3, 2.1, "#ffc4d2"); px.disc(5.5, 5.5, 1.5, "#f2c14e"); },
+  quake: (px) => { px.shape([[5.5, 0.6], [10.6, 10], [0.4, 10]], "#f2c14e"); px.round(5, 3.6, 1, 3.6, 0.4, "#1f1a17"); px.disc(5.5, 8.5, 0.6, "#1f1a17"); },
+  birthday: (px) => { px.round(5, 1.8, 1, 3, 0.3, "#4a90c2"); px.oval(5.5, 0.9, 0.6, 1, "#ffb23e"); px.round(1, 4.4, 9, 6, 0.8, "#ffffff"); px.round(1, 4.2, 9, 2.4, 1, "#f7a8b8"); },
+  move: (px) => { px.round(1.4, 4.6, 8.2, 5.8, 0.3, "#fff4e8"); px.shape([[5.5, 0], [11, 5], [0, 5]], "#c43a24"); px.round(4.5, 6.4, 2, 4, 0.3, "#8a5a2b"); },
+  career: (px) => { px.line([[3.8, 3], [3.8, 1.4], [7.2, 1.4], [7.2, 3]], 0.9, "#3b2a1c"); px.round(0, 3, 11, 7, 1, "#8a5a2b"); px(0, 5.8, 11, 0.5, "#6b4320"); px.round(4.8, 5.2, 1.4, 1.8, 0.3, "#f2c14e"); },
+  fortune: (px) => { px.disc(5.5, 5.4, 4.9, "#f2c14e"); px.disc(5.5, 5.4, 3.7, "#f8d984"); px.round(5, 3, 1, 4.8, 0.4, "#a8741a"); },
 };
 const iconUrls = new Map<Kind, string>();
 export function momentIcon(kind: Kind): string {
-  const url = iconUrls.get(kind) ?? refined(sprite(11, 11, ICONS[kind]), 3, true).toDataURL();
+  const url = iconUrls.get(kind) ?? built(11, 11, ICONS[kind]).toDataURL();
   iconUrls.set(kind, url);
   return url;
 }
