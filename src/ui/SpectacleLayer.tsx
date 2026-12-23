@@ -20,7 +20,7 @@ function castFor(s: Spectacle, now: Member[], before: Member[]): Member[] {
   const named = [...gone, ...now].filter((m) => s.text.includes(m.name)).sort((a, b) => s.text.indexOf(a.name) - s.text.indexOf(b.name));
   if (EVERYONE.includes(s.kind)) return now;
   const others = now.filter((m) => !named.includes(m));
-  return s.kind === "career" ? named : [...named, ...others];
+  return [...named, ...others];
 }
 
 /** A line of our own under the record, for the moments that call for one. */

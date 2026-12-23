@@ -77,6 +77,8 @@ npm install && npm run build
 | 環境変数 | 用途 | 必須 |
 |---|---|---|
 | `FAMILY_MODEL` | 使う Qwen3 互換モデル（Hugging Face 名か手元のフォルダー）。既定は `Qwen/Qwen3-0.6B` | 任意 |
+| `FAMILY_HOME` | 保存先のフォルダー。既定は Windows なら `%LOCALAPPDATA%\AIFamily`、ほかは `~/.local/share/ai-family` | 任意 |
+| `FAMILY_NEWS_RSS` | ニュースの見出しを読む RSS の番地。`off` で実際のニュースを使わない | 任意 |
 
 ## ディレクトリ構成
 

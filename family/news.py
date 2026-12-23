@@ -1,6 +1,7 @@
 """Real news headlines for the family's evening TV.
 
 Only headlines (titles) are read from a public RSS feed, cached for 30 minutes.
+When a fetch fails, the headlines already here stay and the next try comes sooner.
 Nothing is sent except the request itself. Set FAMILY_NEWS_RSS=off to disable;
 without network the family simply watches the made-up news of their own world.
 """
@@ -12,6 +13,7 @@ import xml.etree.ElementTree as ET
 
 DEFAULT_FEED = "https://www.nhk.or.jp/rss/news/cat0.xml"
 CACHE_SECONDS = 30 * 60
+RETRY_SECONDS = 5 * 60  # after a failed fetch
 MAX_TITLES = 10
 
 
@@ -27,7 +29,7 @@ class NewsFeed:
         self._fetch = fetch or self._download
         self._lock = threading.Lock()
         self._titles = []
-        self._fetched_at = 0.0
+        self._next_fetch = 0.0
 
     @property
     def enabled(self):
@@ -42,11 +44,12 @@ class NewsFeed:
         if not self.enabled:
             return []
         with self._lock:
-            if time.time() - self._fetched_at < CACHE_SECONDS:
+            now = time.time()
+            if now < self._next_fetch:
                 return list(self._titles)
-            self._fetched_at = time.time()  # also limits retries when offline
             try:
                 self._titles = parse_titles(self._fetch(self.url))
+                self._next_fetch = now + CACHE_SECONDS
             except Exception:
-                self._titles = []
+                self._next_fetch = now + RETRY_SECONDS
             return list(self._titles)
