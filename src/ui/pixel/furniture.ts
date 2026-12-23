@@ -474,7 +474,8 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
         at(style.floorLiving ? floorChairs(style.sofa) : sofa(w, style.sofa), SOFA, 13),
         at(tvFrame("off", w), 0.72, 6, { id: "tv" }),
         at(plant(), 0.97, 6),
-        season === "冬" ? at(warmTable(style.quilt, w), SOFA, 35) : at(lowTable(w), SOFA, 26),
+        at(lowTable(w), SOFA, 26),
+        ...(season === "冬" ? [at(warmTable(style.quilt, w), (tableX(r) - r.x) / r.w, 35)] : []),
         ...(season === "夏" ? [at(fanFrame("off"), 0.95, 21, { id: "fan" })] : []),
       ]);
     case "kitchen":
@@ -501,6 +502,8 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
 
 const BEDS = [0.14, 0.46];
 const SOFA = 0.2;
+/** The middle of the heated table, beside the sofa so that nobody sits in front of anybody. */
+const tableX = (r: Rect) => Math.round(Math.max(r.x + 24, r.x + r.w * SOFA) + 41);
 
 export type PoseKind = "stand" | "sit" | "sleep";
 export interface Seat {
@@ -513,8 +516,8 @@ export interface Seat {
   stool?: boolean;
 }
 
-/** Where the n-th person doing `action` in `room` should be, or null to stand anywhere. */
-export function seatFor(room: string, action: ActionId, n: number, kind: "human" | "robot" | "pet", r: Rect): Seat | null {
+/** Where the n-th person doing `action` in `room` should be, or null to stand anywhere. In winter `warm` is set: they gather at the heated table. */
+export function seatFor(room: string, action: ActionId, n: number, kind: "human" | "robot" | "pet", r: Rect, warm = false): Seat | null {
   const floor = r.y + wallHeight(r);
   const seat = (frac: number, depth: number, pose: PoseKind, z = 0, dx = 0): Seat => ({ x: Math.round(r.x + r.w * frac + dx), y: floor + depth, z: floor + depth + z, pose });
   const onStool = (frac: number, depth: number, dx: number): Seat => ({ ...seat(frac, depth, "sit", 0, dx), stool: true });
@@ -539,6 +542,12 @@ export function seatFor(room: string, action: ActionId, n: number, kind: "human"
   if (action === "eat") {
     if (n < 3) return seat(0.5, 20, "sit", 0, [-13, 13, 0][n]);
     return onStool(0.5, 37, [-24, 24, -8, 8][(n - 3) % 4]);
+  }
+  if (warm && room === "living" && (action === "tv" || action === "idle")) {
+    // Two with their legs under the quilt, three on the sofa beside them. The table is drawn over their legs.
+    if (n < 2) return { x: tableX(r) + [-9, 9][n], y: floor + 31, z: floor + 32, pose: "sit" };
+    if (n >= 5) return action === "idle" ? null : { x: r.x + r.w - 10 - (n - 5) * 14, y: floor + 24, z: floor + 24, pose: "sit", stool: true };
+    return seatFor(room, "tv", n - 2, kind, r);
   }
   if (action === "tv") {
     const x = Math.max(r.x + 24, r.x + r.w * SOFA);
