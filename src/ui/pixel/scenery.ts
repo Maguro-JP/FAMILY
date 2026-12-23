@@ -4,7 +4,7 @@
  * transparent so the moving sky shows behind it. Furniture is in furniture.ts.
  */
 import type { AreaKind, HomeKind, PlaceId, RoomId } from "../../sim/types";
-import { dither, heightOf, refined, sizedCanvas, tone, widthOf, type Paint } from "./art";
+import { heightOf, refined, sizedCanvas, tone, widthOf, type Paint } from "./art";
 import { built, isLit, lightsOf } from "./builder";
 import { buildingFor } from "./buildings";
 import { HOME_STYLE, type HomeStyle } from "./homeStyle";
@@ -77,6 +77,33 @@ const lamp = () =>
     px.shape([[0.8, 32], [1.6, 29.5], [3.4, 29.5], [4.2, 32]], "#4a5058");
     px.shape([[0, 1], [5, 1], [4.2, 5.4], [0.8, 5.4]], "#ffe9b0");
     px.shape([[-0.2, 1.2], [1.4, -0.4], [3.6, -0.4], [5.2, 1.2]], "#4a5058");
+  });
+
+/* ------------------------------ on the beach ------------------------------ */
+
+const parasol = () =>
+  built(22, 20, (px) => {
+    px.round(10.6, 1, 0.8, 19, 0.4, "#8a5a2b");
+    // the seams run from the tip to the rim, closer together towards the sides
+    const seam = (side: number): [number, number][] =>
+      Array.from({ length: 9 }, (_, i): [number, number] => [11 + side * 11 * Math.sin((i / 16) * Math.PI), 8 - 7 * Math.cos((i / 16) * Math.PI)]);
+    const sides = [-1, -0.75, -0.3, 0.3, 0.75, 1];
+    for (let i = 0; i < 5; i++) px.shape([...seam(sides[i]), ...seam(sides[i + 1]).reverse()], i % 2 ? "#ffffff" : "#e8452c");
+    px.disc(11, 0.7, 0.8, "#8a5a2b");
+  });
+/** Pulled up on the sand for the winter. */
+const rowingBoat = (snow: boolean) =>
+  built(22, 7, (px) => {
+    px.shape([[0, 1], [22, 1], [19, 5.6], [17, 6.6], [5, 6.6], [3, 5.6]], "#a86a3c");
+    px.line([[2, 3.6], [20, 3.6]], 0.3, "#7d4c28");
+    px.round(-0.2, 0.4, 22.4, 1.4, 0.7, snow ? "#ffffff" : "#d8a070");
+    px.line([[7, 1], [15.6, 5.6]], 0.7, "#e3c08c");
+  });
+const driftwood = () =>
+  built(15, 5, (px) => {
+    px.line([[1.2, 3.8], [6, 3.2], [13.6, 3.7]], 2, "#a08a72");
+    px.line([[9.6, 3], [11.6, 0.8]], 1.1, "#a08a72");
+    px.line([[2, 3.5], [6, 2.9], [12, 3.3]], 0.3, "#c4b199");
   });
 
 /* ------------------------------ on the walls ------------------------------ */
@@ -202,6 +229,52 @@ function brush(ctx: CanvasRenderingContext2D): Paint {
   };
 }
 
+/** Ground or carpet: one colour with small flecks of another, never two alike side by side. */
+export function flecked(ctx: CanvasRenderingContext2D, r: Rect, base: string, fleck: string, many: number): void {
+  ctx.fillStyle = base;
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(r.x, r.y, r.w, r.h);
+  ctx.clip();
+  ctx.fillStyle = fleck;
+  ctx.beginPath();
+  const count = Math.round(r.w * r.h * many);
+  for (let i = 0; i < count; i++) {
+    const [x, y, size] = [r.x + ((i * 0.618034 + r.x * 0.01) % 1) * r.w, r.y + ((i * 0.754878 + 0.3) % 1) * r.h, 0.25 + ((i * 7) % 5) * 0.09];
+    ctx.moveTo(x + size * 1.5, y);
+    ctx.ellipse(x, y, size * 1.5, size, 0, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Open water, deeper towards the viewer, with rows of rounded ripples that shorten into the distance. */
+function water(ctx: CanvasRenderingContext2D, r: Rect, [far, near]: [string, string], ripple: string, rough = false): void {
+  const deep = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+  deep.addColorStop(0, far);
+  deep.addColorStop(1, near);
+  ctx.fillStyle = deep;
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(r.x, r.y, r.w, r.h);
+  ctx.clip();
+  ctx.strokeStyle = ripple;
+  ctx.lineCap = "round";
+  for (let y = 1.6, i = 0; y < r.h; y += 1.5 + y * 0.08, i++) {
+    const long = (rough ? 4 : 2.4) + y * 0.22;
+    ctx.lineWidth = (rough ? 0.7 : 0.35) + y * 0.02;
+    for (let x = ((i * 17) % 13) - 6; x < r.w; x += 13 + ((i * 5 + Math.round(x)) % 4) * 3) {
+      ctx.beginPath();
+      ctx.moveTo(r.x + x, r.y + y);
+      ctx.quadraticCurveTo(r.x + x + long / 2, r.y + y - (rough ? 1.7 : 0.7), r.x + x + long, r.y + y);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 /** Stands something in the town: it hides the lights behind it and brings its own. */
 function stand({ over, glow }: Layers, img: HTMLCanvasElement, x: number, y: number): void {
   blit(over, img, x, y);
@@ -259,7 +332,7 @@ function paintFloor(ctx: CanvasRenderingContext2D, f: Rect, how: HomeStyle["floo
         px(x, y, 0.4, 4, tone(base, 0.14));
       }
   } else if (how === "carpet") {
-    dither(px, f.x, f.y, f.w, f.h, base, tone(base, 0.06), 0.3);
+    flecked(ctx, f, base, tone(base, 0.09), 0.16);
   } else {
     // straw mats: woven lines, cloth edges, laid in shifted rows
     const h = Math.ceil(f.h / 2);
@@ -374,30 +447,34 @@ export function paintTown(layers: Layers, place: PlaceId, r: Rect, area: AreaKin
   const [g1, g2] = grass(season, snow);
   if (place === "park" && area === "海辺の町") {
     const rough = weather === "台風";
-    px(r.x, ground - 14, r.w, 14, rough ? "#4a7f9c" : "#5fa8d6");
-    for (let i = 0; i < (rough ? 14 : 9); i++) px(r.x + ((i * 23) % (r.w - 9)), ground - 13 + ((i * 5) % 11), rough ? 8 : 5, rough ? 2 : 1, rough ? "#ffffff" : "#d6ecf7");
-    dither(px, r.x, ground - 2, r.w, 12, snow ? "#eef3f7" : "#ecdcab", snow ? "#d5e0ea" : "#dcc78e", 0.3);
+    water(under, { x: r.x, y: ground - 14, w: r.w, h: 15 }, rough ? ["#5b8aa3", "#3f718e"] : ["#7fc0e4", "#4d9ccf"], rough ? "#ffffff" : "#e2f3fb", rough);
+    flecked(under, { x: r.x, y: ground, w: r.w, h: 10 }, snow ? "#eef3f7" : "#ecdcab", snow ? "#d5e0ea" : "#d2bb7e", 0.12);
+    // wet sand and foam where the water ends
+    for (const [y, tall, color] of [[0.6, 1.8, snow ? "#cfdbe4" : "#d9c48c"], [-0.5, 1, "#ffffff"]] as const) {
+      under.fillStyle = color;
+      under.beginPath();
+      for (let x = 0; x <= r.w; x += 0.5) under.lineTo(r.x + x, ground + y + Math.sin(x * 0.33) * 0.7 + tall);
+      for (let x = r.w; x >= 0; x -= 0.5) under.lineTo(r.x + x, ground + y + Math.sin(x * 0.33) * 0.7);
+      under.fill();
+    }
     const fine = ["晴れ", "くもり", "猛暑"].includes(weather);
     if (season === "夏" && fine) {
-      // parasol
-      px(r.x + 44, ground - 14, 1, 16, "#8a5a2b");
-      for (let i = 0; i < 4; i++) px(r.x + 38 - i + 1, ground - 17 + i, 11 + i * 2, 1, i % 2 ? "#ffffff" : "#e8452c");
+      stand(layers, parasol(), r.x + 33, ground - 18);
     } else if (season === "冬") {
-      // a rowing boat pulled up on the sand
-      px(r.x + 34, ground - 3, 20, 1, "#d8a070");
-      px(r.x + 35, ground - 2, 18, 3, "#a86a3c");
-      px(r.x + 37, ground + 1, 14, 1, "#6e4526");
-      if (snow) px(r.x + 35, ground - 4, 18, 1, "#ffffff");
+      stand(layers, rowingBoat(snow), r.x + 33, ground - 5);
     } else {
-      // driftwood and shells
-      px(r.x + 38, ground, 13, 2, "#a08a72");
-      px(r.x + 47, ground - 2, 2, 2, "#a08a72");
-      for (const [x, y, c] of [[14, 2, "#ffffff"], [25, 4, "#f7b7a8"], [56, 3, "#ffffff"]] as const) px(r.x + x, ground + y, 2, 1, c);
+      stand(layers, driftwood(), r.x + 37, ground - 3);
+      for (const [x, y, c] of [[14, 3, "#ffffff"], [25, 5, "#f7b7a8"], [58, 4, "#ffffff"]] as const) {
+        over.fillStyle = c;
+        over.beginPath();
+        over.ellipse(r.x + x, ground + y, 1, 0.7, 0.3, 0, Math.PI * 2);
+        over.fill();
+      }
     }
   } else if (place === "park") {
     lawn(under, r.x, ground - 3, r.w, 13, [g1, g2], season, snow);
     const river = area === "下町" || area === "山あいの村";
-    if (river) paintRiver(px, r, ground, g1, g2, weather, area === "山あいの村");
+    if (river) paintRiver(under, r, ground, weather, area === "山あいの村");
     const big = tree(true, season, snow);
     const small = tree(false, season, snow);
     stand(layers, big, r.x + 2, ground - heightOf(big) + 3);
@@ -411,28 +488,33 @@ export function paintTown(layers: Layers, place: PlaceId, r: Rect, area: AreaKin
       stand(layers, snowman(), r.x + 14, ground - 8);
     }
   } else {
-    dither(px, r.x, ground, r.w, 10, snow ? "#e9eef2" : "#cdc4b4", snow ? "#cfd9e2" : "#bdb4a3", 0.2);
-    px(r.x, ground, r.w, 1, snow ? "#ffffff" : "#a59c8b");
+    flecked(under, { x: r.x, y: ground, w: r.w, h: 10 }, snow ? "#e9eef2" : "#cdc4b4", snow ? "#cfd9e2" : "#b5ab99", 0.12);
+    brush(under)(r.x, ground, r.w, 0.7, snow ? "#ffffff" : "#a59c8b");
     const b = buildingFor(place, area)(snow);
     stand(layers, b, r.x + r.w / 2 - widthOf(b) / 2, ground - heightOf(b) + 3);
     if (place === "shop" && weather === "猛暑") stand(layers, iceFlag(), r.x + 1, ground - 14);
   }
   // kerb and paving joints
   px(r.x, r.y + r.h - 2, r.w, 2, "#8f887a");
-  if (place !== "park") for (let x = r.x + 6; x < r.x + r.w; x += 12) px(x, ground + 4, 1, 4, "rgba(90,80,68,0.35)");
+  if (place !== "park") for (let x = r.x + 6; x < r.x + r.w; x += 12) {
+    brush(under)(x, ground + 0.7, 0.4, 7.3, "rgba(90,80,68,0.35)");
+    brush(under)(x - 6, ground + 4.4, 12, 0.3, "rgba(90,80,68,0.22)");
+  }
 }
 
 /** Water between two banks: a wide slow river in the old town, a stream among stones in the village. */
-function paintRiver(px: Paint, r: Rect, ground: number, g1: string, g2: string, weather: World["weather"], stream: boolean): void {
+function paintRiver(ctx: CanvasRenderingContext2D, r: Rect, ground: number, weather: World["weather"], stream: boolean): void {
   const full = weather === "雨" || weather === "台風"; // rain makes it high and brown
   const top = ground - (stream ? 9 : 13);
-  dither(px, r.x, top - 4, r.w, 4, g1, g2, 0.28);
-  px(r.x, top, r.w, ground - 3 - top, full ? "#8a8468" : "#5fa8d6");
-  px(r.x, top, r.w, 1, full ? "#6f6a52" : "#4a8db8");
-  for (let i = 0; i < 9; i++) px(r.x + ((i * 23) % (r.w - 7)), top + 2 + ((i * 3) % Math.max(1, ground - 6 - top)), 5, 1, full ? "#b3ad92" : "#d6ecf7");
+  water(ctx, { x: r.x, y: top, w: r.w, h: ground - 3 - top }, full ? ["#99937a", "#7d775c"] : ["#7fc0e4", "#4d9ccf"], full ? "#c9c3a8" : "#e2f3fb");
+  brush(ctx)(r.x, top, r.w, 0.7, full ? "#6f6a52" : "#4a8db8");
   if (stream) for (const [x, y, w] of [[6, 3, 6], [27, 2, 5], [36, 5, 7], [55, 3, 5]] as const) {
-    px(r.x + x, top + y - 1, w - 2, 1, "#c3c6c4");
-    px(r.x + x - 1, top + y, w, 2, "#9a9f9e");
+    for (const [lift, size, color] of [[0.5, 1, "#7b8180"], [0, 0.94, "#a5aaa9"], [-0.45, 0.6, "#cdd0ce"]] as const) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(r.x + x + w / 2 - 1, top + y + 0.6 + lift, (w / 2) * size, 1.5 * size, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }
 
