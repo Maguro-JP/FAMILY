@@ -38,6 +38,15 @@ describe("家具の席", () => {
     }
   });
 
+  it("雪だるまを作る子は、雪だるまの両側に分かれて立つ", () => {
+    for (const r of rooms) {
+      const seats = [0, 1, 2].map((n) => seatFor("garden", "snowman", n, "human", r)!);
+      expect(seats[1].x - seats[0].x).toBeGreaterThan(26);
+      expect(seats[0].x - seats[2].x).toBeGreaterThan(12);
+      expect(seats[2].x).toBeGreaterThan(r.x);
+    }
+  });
+
   it("プールには 2 人が入り、続く子は、重ならずに横に立つ", () => {
     for (const r of rooms) {
       const seats = [0, 1, 2].map((n) => seatFor("garden", "splash", n, "human", r)!);

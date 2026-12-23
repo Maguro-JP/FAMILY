@@ -116,4 +116,19 @@ describe("毎日の暮らし", () => {
     const words = [0, 1, 2, 3].map((day) => actionLabel("garden", day * 1440 + noon));
     expect(words.filter((w) => w.includes("落ち葉"))).toEqual([words[2]]);
   });
+
+  it("雪だるまは、雪の日に、庭のある家の子どもが 1 日に 1 回だけ作る", () => {
+    const world = generateWorld(1);
+    const child = world.members.find((m) => !isPet(m) && m.role !== "ロボット")!;
+    Object.assign(child, { age: 4, sickDays: 0, job: undefined, snowman: undefined });
+    world.home = { ...world.home, rooms: ["bedroom", "kitchen", "living", "garden"] };
+    world.minutes = 3 * 1440 + 14 * 60;
+    const score = (more: Partial<World>) => scoreActions({ ...world, weather: "雪", ...more }, child).snowman;
+    expect(score({})).toBeGreaterThan(0);
+    expect(score({ weather: "晴れ" })).toBeUndefined();
+    expect(score({ home: { ...world.home, rooms: ["bedroom", "kitchen", "living"] } })).toBeUndefined();
+    child.snowman = dayOf(world.minutes);
+    expect(score({})).toBeUndefined();
+    expect(score({ minutes: world.minutes + 1440 })).toBeGreaterThan(0);
+  });
 });

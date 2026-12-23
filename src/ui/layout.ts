@@ -46,7 +46,7 @@ export function areasFor(world: World): Partial<Record<AreaId, Area>> {
 }
 
 /** Where in a room each action happens (0..1 across the room), so people walk to the bed, table or TV. */
-const SPOT: Partial<Record<ActionId, number>> = { sleep: 0.2, rest: 0.2, eat: 0.3, cook: 0.15, tv: 0.75, hobby: 0.45, garden: 0.35, splash: 0.74 };
+const SPOT: Partial<Record<ActionId, number>> = { sleep: 0.2, rest: 0.2, eat: 0.3, cook: 0.15, tv: 0.75, hobby: 0.45, garden: 0.35, splash: 0.74, snowman: 0.74 };
 /** A person with a little air around them, in percent of the map (about 19 of 384 pixels). */
 const PERSON_WIDTH = 5;
 const WANDERS: ActionId[] = ["idle", "clean", "play", "walk", "talk"];

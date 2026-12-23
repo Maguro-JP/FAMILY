@@ -8,7 +8,7 @@ import { built, type Pen } from "./builder";
 import { HOME_STYLE, type Wood } from "./homeStyle";
 import { tree } from "./nature";
 import { wallHeight, type Rect } from "./scenery";
-import { fanFrame, leafHeap, paddlingPool, poolFront, warmTable } from "./seasonal";
+import { fanFrame, gardenSnowman, leafHeap, paddlingPool, poolFront, warmTable } from "./seasonal";
 
 /* ------------------------------ pictures ------------------------------ */
 
@@ -417,7 +417,7 @@ const flowerBed = (season: string) =>
 
 export interface Furniture {
   /** Set for furniture the scene animates. */
-  id?: "tv" | "stove" | "windy" | "fan";
+  id?: "tv" | "stove" | "windy" | "fan" | "snowman";
   img: HTMLCanvasElement;
   x: number; // centre
   base: number; // floor contact; also the depth
@@ -497,6 +497,7 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
         at(tree(true, season, snow), 0.87, 10, { id: "windy" }),
         at(flowerBed(season), 0.3, 32),
         ...(season === "夏" && ["晴れ", "くもり", "猛暑"].includes(weather) ? [at(paddlingPool(), POOL, 33, { front: poolFront() })] : []),
+        ...(snow ? [at(gardenSnowman(2), POOL, 33, { id: "snowman" })] : []),
         ...(season === "秋" && weather !== "台風" ? [at(leafHeap(), HEAP, 32)] : []),
       ]);
   }
@@ -506,7 +507,7 @@ const BEDS = [0.14, 0.46];
 const SOFA = 0.2;
 /** Where the heap of leaves is across the garden. */
 const HEAP = 0.76;
-/** Where the middle of the paddling pool is across the garden. */
+/** Where the paddling pool, or the snowman, is across the garden. */
 const POOL = 0.74;
 /** The middle of the heated table, beside the sofa so that nobody sits in front of anybody. */
 const tableX = (r: Rect) => Math.round(Math.max(r.x + 24, r.x + r.w * SOFA) + 41);
@@ -570,8 +571,9 @@ export function seatFor(room: string, action: ActionId, n: number, kind: "human"
     if (n < 2) return { x: x + [-10, 10][n], y: floor + 31, z: floor + 31, pose: "sit" };
     return { x: x - 28 - (n - 2) * 14, y: floor + 30, z: floor + 30, pose: "stand" };
   }
+  if (action === "snowman") return seat(POOL, 31, "stand", 0, [-19, 17][n] ?? -19 - (n - 1) * 16);
   // Beside the heap, each a little further from it, so that the leaves fly towards it.
-  if (action === "garden" && season === "秋") return seat(HEAP, 30, "stand", 0, -26 - n * 17);
+  if (action === "garden" && season === "秋") return seat(HEAP, n === 0 ? 30 : 33, "stand", 0, -26 - n * 17); // in front of the flowers
   if (action === "garden") return seat(0.3, 22, "stand", 0, n * 16 - 6);
   return null;
 }

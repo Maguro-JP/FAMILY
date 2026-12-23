@@ -7,7 +7,7 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import { seasonOf } from "../../sim/lifecycle";
 import type { Member, World } from "../../sim/types";
-import { placeOf } from "../../sim/world";
+import { dayOf, placeOf } from "../../sim/world";
 import { areasFor, dayPhase, layout, ROAD_BAND, TOWN_BAND } from "../layout";
 import { heightOf, INK, widthOf } from "./art";
 import { built } from "./builder";
@@ -15,7 +15,7 @@ import { framesFor, type CharacterFrames } from "./characters";
 import { loadCast } from "./people";
 import { DOOR_AT, doorTextures, ENTRANCE_AT, ENTRANCE_ROOM, entranceTextures, HOME_ROOMS, type Door } from "./doors";
 import { MOOD_EVERY, moodCloud, moodMark, moodSize, type Mood } from "./moods";
-import { fanFrame } from "./seasonal";
+import { fanFrame, gardenSnowman } from "./seasonal";
 import { furnitureIn, seatFor, stoveFrame, tvFrame, type PoseKind, type Seat } from "./furniture";
 import { lampsIn, paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, stool, type ParticleKind } from "./props";
@@ -86,7 +86,7 @@ interface Actor {
 
 /** Pictures per second. */
 const FRAME_RATE = { tv: 0.9, cook: 6, fan: 14 };
-type Animated = { sprite: Sprite; frames: { off: Texture; on: Texture[] }; use: "tv" | "cook" | "fan" };
+type Animated = { sprite: Sprite; frames: { off: Texture; on: Texture[] }; use: "tv" | "cook" | "fan" | "snowman" };
 
 /** Whether people in this place are inside the building (or on the train). Work and school empty out at noon. */
 function goesIn(place: string, minutes: number): boolean {
@@ -249,7 +249,7 @@ export class FamilyScene {
         s.anchor.set(0.5, 1);
         s.position.set(f.x, f.base + 1);
         s.zIndex = f.flat ? 0 : f.front ? f.base - 9 : f.base;
-        if (!f.flat) {
+        if (!f.flat && f.id !== "snowman") {
           // Its shadow lies on the floor, a little to the right, with rounded ends.
           const wide = widthOf(f.img);
           rooms.over.fillStyle = "rgba(60,35,20,0.24)";
@@ -275,6 +275,7 @@ export class FamilyScene {
         if (f.id === "windy") this.windy.push(s);
         if (f.id === "tv") this.animated.push({ sprite: s, use: "tv", frames: { off: tex(f.img), on: [tex(tvFrame(0, HOME_STYLE[world.home.kind].wood)), tex(tvFrame(1, HOME_STYLE[world.home.kind].wood))] } });
         if (f.id === "stove") this.animated.push({ sprite: s, use: "cook", frames: { off: tex(f.img), on: [tex(stoveFrame(0)), tex(stoveFrame(1))] } });
+        if (f.id === "snowman") this.animated.push({ sprite: s, use: "snowman", frames: { off: tex(f.img), on: [tex(gardenSnowman(0)), tex(gardenSnowman(1))] } });
         if (f.id === "fan") this.animated.push({ sprite: s, use: "fan", frames: { off: tex(f.img), on: [tex(fanFrame(0)), tex(fanFrame(1))] } });
       }
     }
@@ -780,6 +781,14 @@ export class FamilyScene {
   private stepScenery(dt: number): void {
     const world = this.world!;
     for (const f of this.animated) {
+      if (f.use === "snowman") {
+        // It grows while somebody is at it, and stands there for the rest of the day.
+        const maker = [...this.actors.values()].find((a) => a.member.action === "snowman" && a.path.length === 0)?.member;
+        const world = this.world;
+        f.sprite.visible = !!maker || !!world?.members.some((m) => m.snowman === dayOf(world.minutes) && m.action !== "snowman");
+        f.sprite.texture = maker ? f.frames.on[maker.remaining > 20 ? 0 : 1] : f.frames.off;
+        continue;
+      }
       const used = [...this.actors.values()].some((a) => (f.use === "fan" ? a.here === "living" : a.member.action === f.use && a.path.length === 0));
       f.sprite.texture = used ? f.frames.on[Math.floor(this.clock * FRAME_RATE[f.use]) % 2] : f.frames.off;
     }
