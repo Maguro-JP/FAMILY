@@ -33,11 +33,12 @@ describe("illustrated cast", () => {
   it("knows where the face of every person is, so all of them blink, talk and cry", () => {
     const people = Object.entries(cast).filter(([, c]) => ["baby", "child", "teen", "adult", "senior"].includes(c.stage));
     for (const [name] of people) {
-      const face = (faces as Record<string, { eyes?: number[][]; mouth?: number[] }>)[name];
+      const face = (faces as Record<string, { eyes?: number[][]; mouth?: number[]; hem?: number | null; hand?: number }>)[name];
       expect(face?.eyes, name).toHaveLength(2);
       const [left, right] = face.eyes!;
       expect(left[0], `${name}: left eye before the right`).toBeLessThan(right[0]);
       expect(face.mouth![1], `${name}: mouth below the eyes`).toBeGreaterThan(Math.max(left[1], right[1]));
+      if (face.hem) expect(face.hand, `${name}: whoever walks swings the arms`).toBeGreaterThan(0.6);
     }
   });
 });
