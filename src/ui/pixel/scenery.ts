@@ -1,11 +1,12 @@
 /**
- * Pixel-art scenery: the shell of each room (wall, floor, window) and the town with
+ * Scenery: the shell of each room (wall, floor, window) and the town with
  * its faraway view. Painted once per home, season and snow. The town leaves the sky
  * transparent so the moving sky shows behind it. Furniture is in furniture.ts.
  */
 import type { AreaKind, HomeKind, PlaceId, RoomId } from "../../sim/types";
-import { dither, heightOf, refined, sizedCanvas, sprite, tone, widthOf, type Paint } from "./art";
-import { buildingFor, GLASS } from "./buildings";
+import { dither, heightOf, refined, sizedCanvas, tone, widthOf, type Paint } from "./art";
+import { built, isLit, lightsOf } from "./builder";
+import { buildingFor } from "./buildings";
 import { HOME_STYLE, type HomeStyle } from "./homeStyle";
 import { hedge, hills, lawn, tree } from "./nature";
 import { skyColors, underSky } from "./sky";
@@ -37,48 +38,45 @@ export const LAMP_XS = [64, 128, 192, 256, 320];
 /* ------------------------------ small things in town ------------------------------ */
 
 const snowman = () =>
-  sprite(9, 14, (px) => {
-    px(2, 0, 5, 2, "#e8452c");
-    px(2, 2, 5, 4, "#ffffff");
-    px(3, 3, 1, 1, "#1f1a17");
-    px(5, 3, 1, 1, "#1f1a17");
-    px(4, 4, 1, 1, "#f08a24");
-    px(1, 6, 7, 7, "#ffffff");
-    px(0, 7, 9, 5, "#ffffff");
-    px(1, 12, 7, 1, "#cfdbe6");
-    px(4, 8, 1, 1, "#1f1a17");
-    px(4, 10, 1, 1, "#1f1a17");
+  built(9, 14, (px) => {
+    px.disc(4.5, 9.4, 4.4, "#ffffff");
+    px.disc(4.5, 4, 2.9, "#ffffff");
+    px(2.2, 0, 4.6, 2, "#e8452c");
+    px(1.5, 1.7, 6, 0.8, "#c43a24");
+    for (const x of [3.4, 5.6]) px.disc(x, 3.7, 0.4, "#1f1a17");
+    px.shape([[4.3, 4.3], [7, 4.9], [4.3, 5.3]], "#f08a24");
+    for (const y of [8.4, 10.6]) px.disc(4.5, y, 0.45, "#1f1a17");
   });
 /** The banner of a shaved-ice stall. */
 const iceFlag = () =>
-  sprite(9, 15, (px) => {
-    px(0, 0, 1, 15, "#8a5a2b");
+  built(9, 15, (px) => {
+    px(0, 0, 0.8, 15, "#8a5a2b");
     px(1, 1, 8, 9, "#ffffff");
-    px(3, 2, 4, 4, "#e8452c");
-    px(4, 3, 2, 2, "#ffffff");
-    for (let x = 1; x < 9; x++) px(x, x % 4 < 2 ? 7 : 8, 1, 10 - (x % 4 < 2 ? 7 : 8), "#3f9ad0");
+    px.disc(5, 4, 2, "#e8452c");
+    px.disc(5, 4, 1, "#ffffff");
+    px(1, 7.6, 8, 2.4, "#3f9ad0");
+    for (const x of [2, 4, 6, 8]) px.disc(x, 7.6, 0.9, x % 4 ? "#3f9ad0" : "#ffffff");
   });
 const bench = () =>
-  sprite(18, 9, (px) => {
-    px(0, 0, 18, 2, "#b07a45");
-    px(0, 4, 18, 2, "#cf9a62");
-    px(2, 2, 2, 7, "#3b4048");
-    px(14, 2, 2, 7, "#3b4048");
+  built(18, 9, (px) => {
+    for (const x of [2.5, 14.3]) px(x, 1.5, 1.2, 7.5, "#3b4048");
+    px(0, 0, 18, 1.8, "#b07a45");
+    px(0, 4, 18, 1.8, "#cf9a62");
   });
 const slide = () =>
-  sprite(20, 17, (px) => {
-    px(3, 0, 1, 17, "#4a90c2");
-    px(8, 3, 1, 14, "#4a90c2");
-    for (let y = 4; y < 16; y += 3) px(3, y, 6, 1, "#7fb8e0");
-    px(3, 2, 7, 2, "#f2c14e");
-    for (let i = 0; i < 11; i++) px(9 + i, 3 + i * 1.2, 3, 2, "#e8452c");
+  built(22, 17, (px) => {
+    for (let y = 5; y < 16; y += 3) px(3, y, 6, 0.8, "#7fb8e0");
+    for (const x of [3, 8.2]) px(x, 0, 0.9, 17, "#4a90c2");
+    px(2.4, 2.6, 7.4, 1.4, "#f2c14e");
+    px.shape([[9.4, 2.6], [11, 2.6], [18.6, 14.4], [21.6, 14.8], [21.6, 16.6], [17.4, 16.2]], "#e8452c");
+    px.shape([[9.4, 2.6], [10.2, 2.6], [18, 15], [17.4, 16.2]], "#f58a72");
   });
 const lamp = () =>
-  sprite(5, 32, (px) => {
-    px(0, 1, 5, 4, "#ffe9b0");
-    px(0, 0, 5, 1, "#3b4048");
-    px(2, 5, 1, 25, "#3b4048");
-    px(1, 30, 3, 2, "#3b4048");
+  built(5, 32, (px) => {
+    px(2.05, 5, 0.9, 26, "#4a5058");
+    px.shape([[0.8, 32], [1.6, 29.5], [3.4, 29.5], [4.2, 32]], "#4a5058");
+    px.shape([[0, 1], [5, 1], [4.2, 5.4], [0.8, 5.4]], "#ffe9b0");
+    px.shape([[-0.2, 1.2], [1.4, -0.4], [3.6, -0.4], [5.2, 1.2]], "#4a5058");
   });
 
 /* ------------------------------ painting ------------------------------ */
@@ -88,6 +86,8 @@ export interface Layers {
   under: CanvasRenderingContext2D;
   plain: CanvasRenderingContext2D;
   over: CanvasRenderingContext2D;
+  /** Only the windows with a light on, shown when it is dark. */
+  glow: CanvasRenderingContext2D;
 }
 
 /** Empty sheets of w×h scene pixels; `flat` lays them on top of each other at 2^doublings times the resolution. */
@@ -95,11 +95,12 @@ export function sheets(w: number, h: number, doublings: number): Layers & { flat
   const sharp = 2 ** doublings;
   const plain = document.createElement("canvas");
   [plain.width, plain.height] = [w, h];
-  const [under, over] = [0, 1].map(() => sizedCanvas(w, h, sharp, () => {}));
+  const [under, over, glow] = [0, 1, 2].map(() => sizedCanvas(w, h, sharp, () => {}));
   return {
     under: under.getContext("2d")!,
     plain: plain.getContext("2d", { willReadFrequently: true })!,
     over: over.getContext("2d")!,
+    glow: glow.getContext("2d")!,
     flat: () => sizedCanvas(w, h, sharp, (g) => [under, refined(plain, doublings, false), over].forEach((sheet) => g.drawImage(sheet, 0, 0, w, h))),
   };
 }
@@ -113,6 +114,24 @@ function painter(ctx: CanvasRenderingContext2D): Paint {
 
 function blit(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, x: number, y: number): void {
   ctx.drawImage(img, Math.round(x), Math.round(y), widthOf(img), heightOf(img));
+}
+
+/** The same for shapes that may lie between pixels. */
+function brush(ctx: CanvasRenderingContext2D): Paint {
+  return (x, y, w, h, c) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+}
+
+/** Stands something in the town: it hides the lights behind it and brings its own. */
+function stand({ over, glow }: Layers, img: HTMLCanvasElement, x: number, y: number): void {
+  blit(over, img, x, y);
+  glow.globalCompositeOperation = "destination-out";
+  blit(glow, img, x, y);
+  glow.globalCompositeOperation = "source-over";
+  const lit = lightsOf(img);
+  if (lit) blit(glow, lit, x, y);
 }
 
 /** Grass by season; white under snow. */
@@ -307,7 +326,8 @@ export function paintRoom({ under, plain: ctx }: Layers, room: Exclude<RoomId, "
   px(r.x, r.y + r.h - 1, r.w, 1, "#1f1a17");
 }
 
-export function paintTown({ under, plain: ctx, over }: Layers, place: PlaceId, r: Rect, area: AreaKind, season: string, weather: World["weather"]): void {
+export function paintTown(layers: Layers, place: PlaceId, r: Rect, area: AreaKind, season: string, weather: World["weather"]): void {
+  const { under, plain: ctx, over } = layers;
   const snow = weather === "雪";
   const px = painter(ctx);
   const ground = r.y + r.h - 10;
@@ -340,23 +360,22 @@ export function paintTown({ under, plain: ctx, over }: Layers, place: PlaceId, r
     if (river) paintRiver(px, r, ground, g1, g2, weather, area === "山あいの村");
     const big = tree(true, season, snow);
     const small = tree(false, season, snow);
-    blit(over, big, r.x + 2, ground - heightOf(big) + 3);
-    blit(over, small, r.x + r.w - widthOf(small) - 3, ground - heightOf(small) + 1);
+    stand(layers, big, r.x + 2, ground - heightOf(big) + 3);
+    stand(layers, small, r.x + r.w - widthOf(small) - 3, ground - heightOf(small) + 1);
     // The things to play and sit on stand in front of the trees.
-    const front = (img: HTMLCanvasElement, x: number, y: number) => blit(over, refined(img, 2, true), x, y);
-    if (!river) front(slide(), r.x + 24, ground - 16);
-    front(bench(), r.x + 44, ground - 5);
+    if (!river) stand(layers, slide(), r.x + 24, ground - 16);
+    stand(layers, bench(), r.x + 44, ground - 5);
     if (snow) {
       over.fillStyle = "#ffffff";
       over.fillRect(r.x + 44, ground - 6, 18, 1);
-      front(snowman(), r.x + 14, ground - 8);
+      stand(layers, snowman(), r.x + 14, ground - 8);
     }
   } else {
     dither(px, r.x, ground, r.w, 10, snow ? "#e9eef2" : "#cdc4b4", snow ? "#cfd9e2" : "#bdb4a3", 0.2);
     px(r.x, ground, r.w, 1, snow ? "#ffffff" : "#a59c8b");
     const b = buildingFor(place, area)(snow);
-    blit(ctx, b, r.x + r.w / 2 - b.width / 2, ground - b.height + 3);
-    if (place === "shop" && weather === "猛暑") blit(ctx, iceFlag(), r.x + 1, ground - 14);
+    stand(layers, b, r.x + r.w / 2 - widthOf(b) / 2, ground - heightOf(b) + 3);
+    if (place === "shop" && weather === "猛暑") stand(layers, iceFlag(), r.x + 1, ground - 14);
   }
   // kerb and paving joints
   px(r.x, r.y + r.h - 2, r.w, 2, "#8f887a");
@@ -377,15 +396,21 @@ function paintRiver(px: Paint, r: Rect, ground: number, g1: string, g2: string, 
   }
 }
 
-export function paintLamps(ctx: CanvasRenderingContext2D, groundY: number): void {
-  for (const x of LAMP_XS) blit(ctx, lamp(), x - 3, groundY - 34);
+export function paintLamps(layers: Layers, groundY: number): void {
+  for (const x of LAMP_XS) stand(layers, lamp(), x - 3, groundY - 34);
 }
 
 /** Faraway scenery behind the town, by the family's area: a pale far layer and a nearer one. */
-export function paintBackdrop({ under, plain: ctx }: Layers, ground: number, area: AreaKind, season: string, weather: World["weather"]): void {
+export function paintBackdrop({ under, glow }: Layers, ground: number, area: AreaKind, season: string, weather: World["weather"]): void {
   const snow = weather === "雪";
   const rough = weather === "台風";
-  const px = painter(ctx);
+  const px = brush(under);
+  const shape = (points: [number, number][], color: string) => {
+    under.fillStyle = color;
+    under.beginPath();
+    for (const [x, y] of points) under.lineTo(x, y);
+    under.fill();
+  };
   const far = "#a9c3d8";
   const near = snow ? "#dbe5ec" : season === "秋" ? "#b98f5c" : season === "冬" ? "#93a08f" : season === "春" ? "#8fb98a" : "#6fa572";
   const ridge = (top: (x: number) => number, color: string, woods = false) => hills(under, VIEW_W, ground, top, color, woods);
@@ -396,8 +421,14 @@ export function paintBackdrop({ under, plain: ctx }: Layers, ground: number, are
         const w = 12 + ((i * 7) % 10);
         const h = (layer ? 20 : 34) + ((i * 29) % 22);
         px(x, ground - h, w, h, color);
+        glow.clearRect(x, ground - h, w, h);
         if (i % 3 === 0) px(x + w / 2, ground - h - 4, 1, 4, color);
-        if (layer) for (let y = ground - h + 3; y < ground - 4; y += 5) for (let wx = x + 2; wx < x + w - 2; wx += 4) px(wx, y, 2, 2, GLASS);
+        if (layer) for (let y = ground - h + 3; y < ground - 4; y += 5) for (let wx = x + 2; wx < x + w - 2; wx += 4) {
+          px(wx, y, 2, 2, "#a9d2ea");
+          if (!isLit(wx, y)) continue;
+          glow.fillStyle = "#ffd98a";
+          glow.fillRect(wx, y, 2, 2);
+        }
         x += w + (layer ? 3 : 0);
       }
     }
@@ -422,21 +453,29 @@ export function paintBackdrop({ under, plain: ctx }: Layers, ground: number, are
     if (!["晴れ", "くもり", "猛暑"].includes(weather) || season === "冬") return;
     // a sailing boat
     px(212, ground - 38, 1, 13, "#7a5230");
-    for (let i = 0; i < 9; i++) px(213, ground - 37 + i, 1 + i * 0.8, 1, "#ffffff");
-    px(207, ground - 26, 14, 3, "#e8452c");
+    shape([[213, ground - 38], [221, ground - 28], [213, ground - 28]], "#ffffff");
+    shape([[211.6, ground - 35], [211.6, ground - 28], [207, ground - 28]], "#f4e3d0");
+    shape([[205.5, ground - 26.5], [222, ground - 26.5], [219, ground - 23], [208, ground - 23]], "#e8452c");
   } else if (area === "下町") {
     for (let layer = 0; layer < 2; layer++) {
       const color = layer ? "#93a5b3" : "#b4c8d6";
       const h = layer ? 18 : 28;
       for (let x = layer ? -6 : 0; x < VIEW_W; x += 20) {
         px(x, ground - h, 18, h, color);
-        for (let i = 0; i < 6; i++) px(x - 1 + i, ground - h - i, 20 - i * 2, 1, layer ? "#7d8f9d" : "#a3b8c8");
+        shape([[x - 1.5, ground - h + 1], [x + 5, ground - h - 5.5], [x + 13, ground - h - 5.5], [x + 19.5, ground - h + 1]], layer ? "#7d8f9d" : "#a3b8c8");
       }
     }
     // the old bathhouse chimney and overhead wires
     px(292, ground - 58, 6, 58, "#c4a89a");
     px(292, ground - 58, 6, 3, "#b0705a");
-    for (let x = 0; x < VIEW_W; x++) px(x, ground - 50 + Math.sin(((x % 96) / 96) * Math.PI) * 5, 1, 1, "#7d8f9d");
+    under.strokeStyle = "#7d8f9d";
+    for (const [lift, width] of [[0, 0.7], [4, 0.45]]) {
+      under.lineWidth = width;
+      under.beginPath();
+      under.moveTo(0, ground - 50 - lift);
+      for (let x = 0; x < VIEW_W; x += 96) under.quadraticCurveTo(x + 48, ground - 40 - lift, x + 96, ground - 50 - lift);
+      under.stroke();
+    }
   } else {
     ridge((x) => 36 + Math.sin(x / 38) * 8, far);
     ridge((x) => 20 + Math.sin(x / 24 + 2) * 6, near, true);

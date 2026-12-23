@@ -18,7 +18,6 @@ import { furnitureIn, seatFor, stoveFrame, tvFrame, type PoseKind, type Seat } f
 import { lampsIn, paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
-import { GLASS, GLASS_SHINE } from "./buildings";
 import { HOME_STYLE } from "./homeStyle";
 import { LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, sheets, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
 import { clouds, moon, star, sun } from "./nature";
@@ -269,7 +268,7 @@ export class FamilyScene {
         if (f.id === "stove") this.animated.push({ sprite: s, use: "cook", frames: { off: tex(f.img), on: [tex(stoveFrame(0)), tex(stoveFrame(1))] } });
       }
     }
-    paintLamps(town.plain, road.y);
+    paintLamps(town, road.y);
 
     ctx.fillStyle = snow ? "#c3ccd4" : "#45464b";
     ctx.fillRect(0, road.y, VIEW_W, road.h);
@@ -299,7 +298,7 @@ export class FamilyScene {
     this.placeDoors(areas);
 
     replace(this.town, town.flat());
-    replace(this.townGlow, litWindows(town.plain));
+    replace(this.townGlow, town.glow.canvas);
     replace(this.background, rooms.flat());
   }
 
@@ -816,13 +815,6 @@ export class FamilyScene {
   }
 }
 
-function blank(): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = VIEW_W;
-  c.height = VIEW_H;
-  return c;
-}
-
 /** Swaps a layer's painting and frees the old one. */
 function replace(layer: Sprite, canvas: HTMLCanvasElement): void {
   const old = layer.texture;
@@ -831,33 +823,3 @@ function replace(layer: Sprite, canvas: HTMLCanvasElement): void {
   if (old && old !== Texture.EMPTY) old.destroy(true);
 }
 
-/** A canvas holding only the town's windows, lit for the night: whole panes, about two in three. */
-function litWindows(ctx: CanvasRenderingContext2D): HTMLCanvasElement {
-  const { data } = ctx.getImageData(0, 0, VIEW_W, VIEW_H);
-  const out = blank();
-  const octx = out.getContext("2d")!;
-  const [glass, shine] = [GLASS, GLASS_SHINE].map((c) => parseInt(c.slice(1), 16));
-  const colorAt = (i: number) => (data[i * 4 + 3] ? (data[i * 4] << 16) | (data[i * 4 + 1] << 8) | data[i * 4 + 2] : -1);
-  const isGlass = (i: number) => colorAt(i) === glass || colorAt(i) === shine;
-  const seen = new Uint8Array(VIEW_W * VIEW_H);
-  for (let start = 0; start < seen.length; start++) {
-    if (seen[start] || !isGlass(start)) continue;
-    // Everything that touches is one pane; where it begins decides whether someone is in.
-    const lit = (Math.floor((start % VIEW_W) / 5) * 7 + Math.floor(start / VIEW_W / 5) * 5) % 3 !== 0;
-    const pane = [start];
-    seen[start] = 1;
-    for (const i of pane) {
-      const x = i % VIEW_W;
-      if (lit) {
-        octx.fillStyle = colorAt(i) === shine ? "#fff0b8" : "#ffd274";
-        octx.fillRect(x, Math.floor(i / VIEW_W), 1, 1);
-      }
-      for (const next of [x > 0 ? i - 1 : -1, x < VIEW_W - 1 ? i + 1 : -1, i - VIEW_W, i + VIEW_W])
-        if (next >= 0 && next < seen.length && !seen[next] && isGlass(next)) {
-          seen[next] = 1;
-          pane.push(next);
-        }
-    }
-  }
-  return out;
-}
