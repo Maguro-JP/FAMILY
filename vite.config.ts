@@ -7,5 +7,6 @@ export default defineConfig({
   plugins: [react()],
   server: { proxy: { "/llm": "http://127.0.0.1:8765" } },
   // Helpers work in git worktrees under .claude/; the copies of the tests there are not this checkout's tests.
-  test: { exclude: [...configDefaults.exclude, ".claude/**"] },
+  // Tests that live through simulated weeks need a second or two, and several times that on a busy computer.
+  test: { exclude: [...configDefaults.exclude, ".claude/**"], testTimeout: 20_000 },
 });
