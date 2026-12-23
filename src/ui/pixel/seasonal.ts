@@ -84,3 +84,29 @@ export const leafHeap = () =>
     }
     for (let i = 0; i < 5; i++) px.line([[18.2, 13], [15.8 + i * 1.3, 16.6]], 0.45, "#6b7278");
   });
+
+/** The snowman in the garden as it grows: 0 a big ball, 1 a head on top, 2 dressed. All the same size. */
+export const gardenSnowman = (step: 0 | 1 | 2) =>
+  built(26, 27, (px) => {
+    const ball = (x: number, y: number, r: number) => {
+      px.disc(x, y, r, "#cfdde8");
+      px.disc(x - r * 0.12, y - r * 0.14, r * 0.86, "#ffffff");
+    };
+    if (step === 2) {
+      for (const side of [-1, 1]) {
+        px.line([[13 + side * 6, 16], [13 + side * 11.6, 11.4]], 0.8, "#7a4a28");
+        px.line([[13 + side * 9.4, 13.2], [13 + side * 11.8, 13.6]], 0.6, "#7a4a28");
+      }
+    }
+    ball(13, 19.4, 7.4);
+    if (step === 0) return;
+    ball(13, 9.2, 5);
+    if (step === 1) return;
+    px.shape([[9, 4.6], [17, 4.6], [16, 0.2], [10, 0.2]], "#3f8fc4");
+    px.round(8, 4, 10, 1.4, 0.6, "#2f6f9c");
+    for (const x of [11.2, 14.8]) px.disc(x, 8.4, 0.6, "#1f1a17");
+    px.shape([[12.7, 9.4], [17, 10.3], [12.7, 11]], "#f08a24");
+    px.round(8.6, 12.6, 8.8, 2, 1, "#e8452c");
+    px.round(14.4, 13.6, 2, 4.6, 0.7, "#c43a24");
+    for (const y of [18, 21]) px.disc(12.4, y, 0.6, "#1f1a17");
+  });

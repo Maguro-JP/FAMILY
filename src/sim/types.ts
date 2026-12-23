@@ -121,6 +121,7 @@ export type ActionId =
   | "shop"
   | "play"
   | "splash"
+  | "snowman"
   | "friends"
   | "idle";
 
@@ -165,6 +166,8 @@ export interface Member {
   attended?: { work?: number; school?: number; shop?: number; friends?: number };
   /** The day of the last walk: one a day is enough. */
   strolled?: number;
+  /** The day this member last made a snowman. */
+  snowman?: number;
   /** How often the member has cleaned on that day. */
   cleaned?: { day: number; times: number };
   /** Latest short line shown in a speech bubble. */

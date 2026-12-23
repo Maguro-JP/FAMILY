@@ -29,6 +29,10 @@ const besom = once(() => built(9, 20, (px) => {
   for (const x of [1.2, 2.8, 4.5, 6.2, 7.8]) px.line([[4.5 + (x - 4.5) * 0.4, 13], [x, 19.6]], 0.35, "#6e4a26");
   px.round(3, 11.4, 3, 1.4, 0.5, "#e8452c");
 }));
+const snowball = once(() => built(6, 6, (px) => {
+  px.disc(3, 3, 2.9, "#cfdde8");
+  px.disc(2.7, 2.6, 2.4, "#ffffff");
+}));
 const book = once(() => built(9, 6, (px) => {
   px.round(0, 0.4, 9, 5.6, 0.7, "#3d6fa8");
   px.shape([[4.5, 0.8], [2.6, 0], [0.7, 0.5], [0.7, 4.8], [2.6, 4.4], [4.5, 5.2]], "#ffffff");
@@ -115,6 +119,8 @@ export function heldFor(action: ActionId, season = ""): Held | null {
       return { img: bag(), dx: 8, dy: -4, motion: "still" };
     case "play":
       return { img: ball(), dx: 9, dy: -8, motion: "toss" };
+    case "snowman":
+      return { img: snowball(), dx: 0, dy: -8, motion: "bounce" };
     case "splash":
       return { img: ball(), dx: 0, dy: -9, motion: "bounce", particle: "splash", every: 0.3, aside: 7 };
     default:

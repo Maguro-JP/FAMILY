@@ -39,6 +39,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   shop: { label: "買い物に出かけている", room: () => "outside", minutes: [40, 70], effect: { fun: 0.3, social: 0.3 } },
   play: { label: "公園で遊んでいる", room: () => "outside", minutes: [50, 90], effect: { fun: 1.8, social: 1.0, energy: -0.1 } },
   splash: { label: "庭のプールで遊んでいる", room: () => "garden", minutes: [30, 60], effect: { fun: 1.8, social: 0.8, energy: -0.1 } },
+  snowman: { label: "庭で雪だるまを作っている", room: () => "garden", minutes: [35, 55], effect: { fun: 1.8, social: 0.8, energy: -0.1 } },
   friends: { label: "友だちと会っている", room: () => "outside", minutes: [60, 120], effect: { social: 2.2, fun: 1.0 } },
   idle: { label: "ぼんやりしている", room: () => "living", minutes: [10, 20], effect: { energy: 0.05 } },
 };
@@ -72,6 +73,11 @@ export function dayOf(minutes: number): number {
 /** The paddling pool is out in the garden on summer days without rain. */
 export function poolIsOut(world: Pick<World, "minutes" | "weather" | "home">): boolean {
   return world.home.rooms.includes("garden") && seasonOf(world.minutes) === "夏" && ["晴れ", "くもり", "猛暑"].includes(world.weather);
+}
+
+/** Snow lies in the garden, enough for a snowman. */
+export function snowLies(world: Pick<World, "weather" | "home">): boolean {
+  return world.home.rooms.includes("garden") && world.weather === "雪";
 }
 
 export function isWeekend(minutes: number): boolean {
@@ -149,7 +155,7 @@ function tickInPlace(next: World, rng: Rng, step: number, events: WorldEvent[]):
     member.remaining -= step;
   }
   for (const member of next.members) {
-    if (member.remaining <= 0 || (member.action === "splash" && !poolIsOut(next))) startNextAction(next, member, rng, events);
+    if (member.remaining <= 0 || (member.action === "splash" && !poolIsOut(next)) || (member.action === "snowman" && !snowLies(next))) startNextAction(next, member, rng, events);
   }
 
   // One diary per day, written at 22:00 by a member chosen in turn.
@@ -224,6 +230,7 @@ function startNextAction(world: World, member: Member, rng: Rng, events: WorldEv
     return;
   }
   if (action === "work" || action === "school" || action === "shop" || action === "friends") member.attended = { ...member.attended, [action]: dayOf(world.minutes) };
+  if (action === "snowman") member.snowman = dayOf(world.minutes);
   if (action === "walk" && !isPet(member)) member.strolled = dayOf(world.minutes);
   if (action === "clean") {
     const day = dayOf(world.minutes);
@@ -331,10 +338,14 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
     if (strollHour && !wet && !heat && member.strolled !== today)
       scores.walk = (100 - fun) * 0.4 + (isElder(member) ? 30 : 10) + { 春: 18, 夏: 6, 秋: 16, 冬: -8 }[season];
   }
-  // A paddling pool in the garden: the hotter it is, the better. School children get there after school.
+  // Play in the garden. School children get there after school.
+  // A paddling pool: the hotter it is, the better.
   const free = !isChild(member) || !weekday || hour >= 15;
-  if (isHuman(member) && member.age >= 3 && member.age <= 12 && daytime && hour >= 10 && free && poolIsOut(world))
-    scores.splash = (100 - fun) * 0.8 + (world.weather === "猛暑" ? 40 : 28);
+  if (isHuman(member) && member.age >= 3 && member.age <= 12 && daytime && hour >= 10 && free) {
+    if (poolIsOut(world)) scores.splash = (100 - fun) * 0.8 + (world.weather === "猛暑" ? 40 : 28);
+    // One snowman a day.
+    if (snowLies(world) && member.snowman !== today) scores.snowman = (100 - fun) * 0.8 + 38;
+  }
   // Money shows in how the day is spent: free pleasures when it is short, shops and visits when there is plenty.
   const comfort = world.money.comfort;
   if (comfort === "節約") {
