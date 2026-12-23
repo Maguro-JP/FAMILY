@@ -841,20 +841,33 @@ function replace(layer: Sprite, canvas: HTMLCanvasElement): void {
   if (old && old !== Texture.EMPTY) old.destroy(true);
 }
 
-/** A canvas holding only the town's windows, lit for the night (about two in three). */
+/** A canvas holding only the town's windows, lit for the night: whole panes, about two in three. */
 function litWindows(ctx: CanvasRenderingContext2D): HTMLCanvasElement {
-  const src = ctx.getImageData(0, 0, VIEW_W, VIEW_H);
+  const { data } = ctx.getImageData(0, 0, VIEW_W, VIEW_H);
   const out = blank();
   const octx = out.getContext("2d")!;
-  const rgb = [GLASS, GLASS_SHINE].map((c) => parseInt(c.slice(1), 16));
-  for (let y = 0; y < VIEW_H; y++)
-    for (let x = 0; x < VIEW_W; x++) {
-      const i = (y * VIEW_W + x) * 4;
-      if (!src.data[i + 3]) continue;
-      const c = (src.data[i] << 16) | (src.data[i + 1] << 8) | src.data[i + 2];
-      if (!rgb.includes(c) || (Math.floor(x / 6) * 7 + Math.floor(y / 7) * 5) % 3 === 0) continue;
-      octx.fillStyle = c === rgb[1] ? "#fff0b8" : "#ffd274";
-      octx.fillRect(x, y, 1, 1);
+  const [glass, shine] = [GLASS, GLASS_SHINE].map((c) => parseInt(c.slice(1), 16));
+  const colorAt = (i: number) => (data[i * 4 + 3] ? (data[i * 4] << 16) | (data[i * 4 + 1] << 8) | data[i * 4 + 2] : -1);
+  const isGlass = (i: number) => colorAt(i) === glass || colorAt(i) === shine;
+  const seen = new Uint8Array(VIEW_W * VIEW_H);
+  for (let start = 0; start < seen.length; start++) {
+    if (seen[start] || !isGlass(start)) continue;
+    // Everything that touches is one pane; where it begins decides whether someone is in.
+    const lit = (Math.floor((start % VIEW_W) / 5) * 7 + Math.floor(start / VIEW_W / 5) * 5) % 3 !== 0;
+    const pane = [start];
+    seen[start] = 1;
+    for (const i of pane) {
+      const x = i % VIEW_W;
+      if (lit) {
+        octx.fillStyle = colorAt(i) === shine ? "#fff0b8" : "#ffd274";
+        octx.fillRect(x, Math.floor(i / VIEW_W), 1, 1);
+      }
+      for (const next of [x > 0 ? i - 1 : -1, x < VIEW_W - 1 ? i + 1 : -1, i - VIEW_W, i + VIEW_W])
+        if (next >= 0 && next < seen.length && !seen[next] && isGlass(next)) {
+          seen[next] = 1;
+          pane.push(next);
+        }
     }
+  }
   return out;
 }

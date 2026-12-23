@@ -103,31 +103,32 @@ export function paintLighting({ phase, overcast, rooms, road, lampXs }: LightInp
   return canvas;
 }
 
-/** Steps of brightness around a lamp, from its middle outward: rings of pixels, not a smooth fade. */
-const RINGS = [1, 0.8, 0.55, 0.28, 0];
-const DOT = 2;
-
-/** Covers a room in the dark and lifts it around each lamp. */
+/** Covers a room in the dark and lifts it around each lamp, fading evenly from its middle outward. */
 function paintLamplight(ctx: CanvasRenderingContext2D, r: Rect, lamps: Lamp[], dark: string, depth: number): void {
-  for (let y = r.y; y < r.y + r.h; y += DOT)
-    for (let x = r.x; x < r.x + r.w; x += DOT) {
+  const cover = document.createElement("canvas");
+  [cover.width, cover.height] = [Math.round(r.w), Math.round(r.h)];
+  const g = cover.getContext("2d")!;
+  const img = g.createImageData(cover.width, cover.height);
+  const channels = (c: string) => c.split(",").map(Number);
+  const shade = channels(dark);
+  const lit = lamps.map((l) => ({ ...l, rgb: channels(l.color) }));
+  for (let y = 0; y < cover.height; y++)
+    for (let x = 0; x < cover.width; x++) {
       let level = 0;
-      let color = WARM;
-      for (const l of lamps) {
+      let rgb = shade;
+      for (const l of lit) {
         // Light spreads wider than it falls.
-        const far = Math.hypot((x - l.x) * 0.8, y - l.y) / l.radius;
-        const ring = RINGS[Math.min(RINGS.length - 1, Math.floor(far * RINGS.length))];
-        if (ring > level) [level, color] = [ring, l.color];
+        const far = Math.min(1, Math.hypot((r.x + x - l.x) * 0.8, r.y + y - l.y) / l.radius);
+        const near = 1 - far * far * (3 - 2 * far);
+        if (near > level) [level, rgb] = [near, l.rgb];
       }
-      const w = Math.min(DOT, r.x + r.w - x);
-      const h = Math.min(DOT, r.y + r.h - y);
-      if (level < 1) {
-        ctx.fillStyle = `rgba(${dark},${(depth * (1 - level)).toFixed(3)})`;
-        ctx.fillRect(x, y, w, h);
-      }
-      if (level > 0) {
-        ctx.fillStyle = `rgba(${color},${(0.17 * level).toFixed(3)})`;
-        ctx.fillRect(x, y, w, h);
-      }
+      // The lamp's colour lies over what is left of the dark.
+      const warm = 0.17 * level;
+      const rest = depth * (1 - level) * (1 - warm);
+      const i = (y * cover.width + x) * 4;
+      for (let c = 0; c < 3; c++) img.data[i + c] = (rgb[c] * warm + shade[c] * rest) / (warm + rest || 1);
+      img.data[i + 3] = (warm + rest) * 255;
     }
+  g.putImageData(img, 0, 0);
+  ctx.drawImage(cover, Math.round(r.x), Math.round(r.y));
 }
