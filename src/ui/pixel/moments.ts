@@ -9,6 +9,7 @@ import { densityOf, heightOf, type Paint, refined, tone, widthOf } from "./art";
 import { built, type Pen } from "./builder";
 import { framesFor } from "./characters";
 import { tree } from "./nature";
+import { browOf, neckOf } from "./people";
 import { paintRoom, paintTown, sheets, type Layers } from "./scenery";
 import { skyColors } from "./sky";
 
@@ -217,15 +218,94 @@ function shadow(ctx: Ctx, x: number, base: number): void {
   ctx.fill();
 }
 
+/** Draws what a person wears for the day, on someone whose feet are at `x`, `foot`. */
+type Wear = (ctx: Ctx, m: Member, x: number, foot: number) => void;
+
+/** A veil, flowers in the hair and a bouquet for her; a bow tie and a flower at the chest for him. */
+const weddingWear: Wear = (ctx, m, x, foot) => {
+  const [brow, neck] = [browOf(m), neckOf(m)];
+  if (!brow || !neck) return;
+  const [bx, by, ny] = [x + brow.x, foot - brow.up, foot - neck.up];
+  if (m.sex === "male") {
+    ctx.fillStyle = "#f6f3ea";
+    ctx.strokeStyle = "#2b2430";
+    ctx.lineWidth = 0.35;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(x + neck.x, ny + 1.6);
+      ctx.lineTo(x + neck.x + s * 2.2, ny + 0.4);
+      ctx.lineTo(x + neck.x + s * 2.2, ny + 2.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    dot(ctx, x + neck.x, ny + 1.6, 0.6, "#d9d2c2");
+    dot(ctx, x + neck.x + 3.1, ny + 5, 1, "#ffffff");
+    dot(ctx, x + neck.x + 3.1, ny + 5, 0.4, "#f2c14e");
+    return;
+  }
+  const half = neck.wide / 2;
+  ctx.fillStyle = "rgba(255,255,255,0.72)";
+  for (const s of [-1, 1]) {
+    // The veil falls beside the face, down to the elbows.
+    ctx.beginPath();
+    ctx.moveTo(bx, by - brow.crown * 0.92);
+    ctx.bezierCurveTo(bx + s * half * 1.5, by - brow.crown, bx + s * half * 1.75, by + 4, bx + s * half * 1.7, ny + 8);
+    ctx.quadraticCurveTo(bx + s * half * 1.3, ny + 9.4, bx + s * half * 1.02, ny + 7);
+    ctx.bezierCurveTo(bx + s * half * 1.15, ny, bx + s * half * 1.2, by, bx, by - brow.crown * 0.6);
+    ctx.closePath();
+    ctx.fill();
+  }
+  for (const [i, c] of ["#ffffff", "#f7a8b8", "#ffffff", "#f7a8b8", "#ffffff"].entries()) {
+    const a = (i - 2) * 0.42;
+    const [fx, fy] = [bx + Math.sin(a) * half * 1.05, by - brow.crown * 0.62 + (1 - Math.cos(a)) * 5];
+    dot(ctx, fx, fy, 1.25, "#5b7a4a");
+    dot(ctx, fx, fy, 1.05, c);
+    dot(ctx, fx, fy, 0.35, "#f2c14e");
+  }
+  const [hx, hy] = [x + neck.x, ny + 8.6];
+  for (const [dx, dy] of [[-2.6, 1], [2.6, 1], [0, 2.6]]) dot(ctx, hx + dx, hy + dy, 1.5, "#5b8a4a");
+  for (const [dx, dy, c] of [[-1.7, 0, "#ffffff"], [1.7, 0, "#ffffff"], [0, -1.3, "#f7a8b8"], [0, 1.2, "#e8627a"]] as const) {
+    dot(ctx, hx + dx, hy + dy, 1.75, tone(c, 0.25));
+    dot(ctx, hx + dx, hy + dy, 1.5, c);
+  }
+};
+
+/** A paper cone for everyone at a birthday. */
+const partyHat: Wear = (ctx, m, x, foot) => {
+  const brow = browOf(m);
+  if (!brow) return;
+  const color = PARTY[[...m.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 3];
+  const [bx, top, wide] = [x + brow.x, foot - brow.up - brow.crown, brow.wide * 0.36];
+  const foot2 = top + brow.crown * 0.42;
+  ctx.beginPath();
+  ctx.moveTo(bx, top - 6.5);
+  ctx.lineTo(bx + wide, foot2);
+  ctx.quadraticCurveTo(bx, foot2 + 1.3, bx - wide, foot2);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = "#fff6e0";
+  for (const y of [0.35, 0.72]) ctx.fillRect(bx - wide, top - 6.5 + (foot2 - top + 6.5) * y, wide * 2, 1.2);
+  ctx.restore();
+  ctx.strokeStyle = "#2b2430";
+  ctx.lineWidth = 0.5;
+  ctx.stroke();
+  dot(ctx, bx, top - 6.6, 1.4, "#2b2430");
+  dot(ctx, bx, top - 6.6, 1, "#f2c14e");
+};
+
 /** More people than this stand in two rows. */
 const FRONT_ROW = 7;
 
 /** The people in a row, each with the frame for this instant. `x` is the middle of the row. */
-function row(ctx: Ctx, cast: Member[], x: number, t: number, how: "calm" | "hop" | "talk" | "hold", gap = 20, base = FLOOR): void {
+function row(ctx: Ctx, cast: Member[], x: number, t: number, how: "calm" | "hop" | "talk" | "hold", gap = 20, base = FLOOR, wear?: Wear, raised?: { id: string; by: number }): void {
   if (cast.length > FRONT_ROW) {
     const front = Math.ceil(cast.length / 2);
-    row(ctx, cast.slice(front), x + gap / 2, t, how, gap, base - 11); // seen between the shoulders
-    return row(ctx, cast.slice(0, front), x, t, how, gap, base);
+    row(ctx, cast.slice(front), x + gap / 2, t, how, gap, base - 11, wear, raised); // seen between the shoulders
+    return row(ctx, cast.slice(0, front), x, t, how, gap, base, wear, raised);
   }
   cast.forEach((m, i) => {
     const f = framesFor(m);
@@ -233,9 +313,11 @@ function row(ctx: Ctx, cast: Member[], x: number, t: number, how: "calm" | "hop"
     const beat = Math.floor(t * 5 + i) % 2;
     const img = how === "talk" ? f.talk[beat] : how === "hold" ? f.hold[blink] : f.front[blink];
     const hop = how === "hop" ? Math.round(Math.abs(Math.sin(t * 5 + i * 0.9)) * 5) : 0;
+    const foot = base + 1 - hop - (m.id === raised?.id ? raised.by : 0);
     const cx = x + (i - (cast.length - 1) / 2) * gap;
     shadow(ctx, cx, base);
-    blit(ctx, img, cx, base + 1 - hop);
+    blit(ctx, img, cx, foot);
+    wear?.(ctx, m, Math.round(cx - widthOf(img) / 2) + widthOf(img) / 2, Math.round(foot - heightOf(img)) + heightOf(img));
   });
 }
 
@@ -326,10 +408,10 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       blit(ctx, arch(), mid, FLOOR + 1);
       around(ctx, guests, t, t < meet ? "calm" : "hop", 72);
       if (t < meet) {
-        pair.forEach((p, i) => walk(ctx, p, i ? MOMENT_W + 10 : -10, mid + (i ? 9.5 : -9.5), t, meet));
+        pair.forEach((p, i) => walk(ctx, p, i ? MOMENT_W + 10 : -10, mid + (i ? 9.5 : -9.5), t, meet, weddingWear));
         break;
       }
-      row(ctx, pair, mid, t, "calm", 19);
+      row(ctx, pair, mid, t, "calm", 19, FLOOR, weddingWear);
       sparkle(ctx, mid, 34, t - meet);
       heart(ctx, mid - 2, 30 + Math.sin(t * 3) * 2);
       rain(ctx, t - meet, 34, ["#ffffff", "#ffc4d2", "#f7a8b8"], 22);
@@ -351,7 +433,13 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
         ctx.beginPath();
         ctx.rect(mid - 15, 14, 30, 38);
         ctx.clip();
-        blit(ctx, framesFor(g).front[0], mid, 50);
+        // The face fills the frame, as in a real portrait: from a good day, not from the last one.
+        const img = framesFor({ ...g, sickDays: 0, feelings: { ...g.feelings, joy: 80, sorrow: 0 } }).front[0];
+        const neck = neckOf(g);
+        const grow = neck ? 15 / neck.wide : 1.3;
+        const foot = neck ? 39 + neck.up * grow : 51;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, mid - (widthOf(img) / 2 + (neck?.x ?? 0)) * grow, foot - heightOf(img) * grow, widthOf(img) * grow, heightOf(img) * grow);
         ctx.restore();
       }
       blit(ctx, altar(), mid, 75);
@@ -409,7 +497,11 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       const blow = 2.8;
       room("kitchen");
       if (t < blow) px(0, 0, MOMENT_W, MOMENT_H, "rgba(30,18,40,0.4)");
-      row(ctx, centred(cast), mid, t, t < blow ? "calm" : "hop");
+      // The one whose day it is stands on a stool behind the table, so the cake does not hide a small face.
+      const [star] = cast;
+      const lift = star ? Math.max(0, 19 - (neckOf(star)?.up ?? 19)) : 0;
+      const shown = cast.length > FRONT_ROW ? Math.ceil(cast.length / 2) : cast.length;
+      row(ctx, centred(cast), shown % 2 ? mid : mid + 10, t, t < blow ? "calm" : "hop", 20, FLOOR, partyHat, star && { id: star.id, by: lift });
       blit(ctx, table(), mid, FLOOR + 9);
       blit(ctx, cake(), mid, FLOOR - 2);
       for (const x of [-6, -1, 4]) {
@@ -527,7 +619,7 @@ function dots(ctx: Ctx, x: number, y: number, t: number): void {
 }
 
 /** One person walking from `from` to `to`, arriving after `seconds`. */
-function walk(ctx: Ctx, m: Member, from: number, to: number, t: number, seconds: number): void {
+function walk(ctx: Ctx, m: Member, from: number, to: number, t: number, seconds: number, wear?: Wear): void {
   const x = from + (to - from) * Math.min(1, t / seconds);
   const frames = framesFor(m).walk;
   const img = frames[Math.floor(t * 8) % frames.length];
@@ -536,6 +628,7 @@ function walk(ctx: Ctx, m: Member, from: number, to: number, t: number, seconds:
   ctx.translate(Math.round(x), 0);
   ctx.scale(to < from ? -1 : 1, 1);
   blit(ctx, img, 0, FLOOR + 1);
+  wear?.(ctx, m, 0, FLOOR + 1);
   ctx.restore();
 }
 
