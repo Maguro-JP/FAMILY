@@ -7,7 +7,7 @@
 import { moodValue } from "../../sim/mind";
 import type { Member } from "../../sim/types";
 import { INK, sprite, tone } from "./art";
-import { castLoaded, companionFrames, humanFrames, sleepingPicture } from "./people";
+import { castLoaded, companionFrames, humanFrames, lazily, sleepingPicture } from "./people";
 
 export interface CharacterFrames {
   front: HTMLCanvasElement[]; // idle: 0 normal, 1 blink
@@ -51,7 +51,19 @@ export function framesFor(m: Person): CharacterFrames {
 /* ------------------------------ humans ------------------------------ */
 
 function human(m: Person): CharacterFrames {
-  return { ...humanFrames(m, moodOf(m), hairColor(m)), sleep: [sleeping(m, 0), sleeping(m, 1)] };
+  const now: Person = { ...m, look: { ...m.look } }; // the sleeping pose is drawn later, but as the person is now
+  const poses = humanFrames(now, moodOf(now), hairColor(now));
+  return lazily<CharacterFrames>({
+    front: () => poses.front,
+    talk: () => poses.talk,
+    walk: () => poses.walk,
+    walkDown: () => poses.walkDown,
+    walkUp: () => poses.walkUp,
+    hold: () => poses.hold,
+    back: () => poses.back,
+    sit: () => poses.sit,
+    sleep: () => [sleeping(now, 0), sleeping(now, 1)],
+  });
 }
 
 function sleeping(m: Person, breath: 0 | 1): HTMLCanvasElement {
