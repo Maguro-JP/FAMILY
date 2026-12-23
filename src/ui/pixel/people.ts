@@ -451,6 +451,9 @@ interface FaceInfo {
   eye?: number[]; // half width and half height of an eye
   mouth?: number[]; // centre and width
   open?: boolean; // the mouth is drawn open
+  bald?: boolean;
+  behind?: number[]; // how much wider and taller than usual the hair must reach from behind to cover the forehead
+  front?: number[]; // clothes open at the front: half width, top and bottom of the gap, closed in the view from behind
   hem: number | null;
   skirt?: boolean; // the legs go on behind the clothes above that height
 }
@@ -551,8 +554,18 @@ function skinBetween(img: HTMLCanvasElement, x: number, y: number, half: number,
   const dots: number[][] = [];
   for (let i = 0; i < data.length; i += 4) dots.push([data[i], data[i + 1], data[i + 2]]);
   dots.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]);
-  return `rgb(${dots[Math.floor(dots.length * 0.6)].join(",")})`;
+  return hex(dots[Math.floor(dots.length * 0.6)]);
 }
+
+/** The usual colour in a part of the picture, `half` to either side of `x`. */
+function usual(img: HTMLCanvasElement, x: number, half: number, from: number, to: number): string {
+  const { data } = img.getContext("2d")!.getImageData(Math.round(x - half), Math.round(from), Math.ceil(half * 2), Math.max(1, Math.ceil(to - from)));
+  const dots: number[][] = [];
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 250) dots.push([data[i], data[i + 1], data[i + 2]]);
+  dots.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]);
+  return hex(dots[Math.floor(dots.length / 2)] ?? [60, 50, 45]);
+}
+const hex = (rgb: number[]) => `#${rgb.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
 
 type Mouth = "drawn" | "smile" | "open" | "sad";
 interface Look {
@@ -641,6 +654,87 @@ function faced(img: HTMLCanvasElement, name: string, look: Look): HTMLCanvasElem
 }
 const looks = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
 
+/** Strands on the back of a head: how far from the middle, whether a shadow or a shine, and how far down they reach. */
+const STRANDS: [number, boolean, number][] = [[-0.85, true, 0.5], [-0.6, false, -0.1], [-0.42, true, 0.85], [-0.12, true, 0.6], [0.14, false, -0.2], [0.3, true, 0.8], [0.62, true, 0.4], [0.88, true, 0.6]];
+
+/**
+ * The same person seen from behind: hair over the whole face, in strands that fall from the crown.
+ * The bald keep a bare head.
+ */
+function fromBehind(img: HTMLCanvasElement, name: string): HTMLCanvasElement {
+  const { eyes, eye, mouth, bald, front, behind = [1, 0] } = FACES[name] ?? {};
+  if (!eyes || !eye || !mouth) return img;
+  const [rx, ry] = eye;
+  const middle = (eyes[0][0] + eyes[1][0]) / 2;
+  const level = (eyes[0][1] + eyes[1][1]) / 2;
+  const half = ((eyes[1][0] - eyes[0][0]) / 2 + rx * 1.55) * behind[0];
+  const crown = level - ry * ((bald ? 3 : 4.8) + behind[1]);
+  const nape = mouth[1] + ry * (bald ? 0.95 : 0.55);
+  const color = bald ? skinBetween(img, middle, level, rx * 0.6, ry) : usual(img, middle, half * 0.4, img.height * 0.035, img.height * 0.1);
+  const out = document.createElement("canvas");
+  [out.width, out.height] = [img.width, img.height];
+  const g = out.getContext("2d")!;
+  g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = "source-atop";
+  if (front) {
+    const [wide, top, bottom] = [front[0], front[1] * img.height, front[2] * img.height];
+    const cloth = usual(img, middle + wide + 5, 4, top + (bottom - top) * 0.3, bottom - 4);
+    g.save();
+    g.filter = "blur(1px)";
+    g.fillStyle = cloth;
+    g.beginPath();
+    g.roundRect(middle - wide, top, wide * 2, bottom - top, 5);
+    g.fill();
+    g.restore();
+    g.strokeStyle = tone(cloth, 0.2);
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(middle, top + 10);
+    g.lineTo(middle + 1, bottom - 6);
+    g.stroke();
+  }
+  const shape = () => {
+    g.beginPath();
+    g.moveTo(middle, crown);
+    g.bezierCurveTo(middle - half * 0.9, crown, middle - half * 1.15, level - ry * 1.4, middle - half * 1.08, level);
+    g.bezierCurveTo(middle - half * 1.05, level + ry, middle - half * 0.95, nape - ry * 0.6, middle - half * 0.66, nape - 3);
+    // The ends of the hair at the neck, in soft points.
+    const tips = 5;
+    for (let i = 1; i <= tips; i++) {
+      const x = middle - half * 0.66 + (half * 1.32 * i) / tips;
+      g.quadraticCurveTo(x - (half * 0.66) / tips, nape + (bald ? 0 : 7), x, nape - 3);
+    }
+    g.bezierCurveTo(middle + half * 0.95, nape - ry * 0.6, middle + half * 1.05, level + ry, middle + half * 1.08, level);
+    g.bezierCurveTo(middle + half * 1.15, level - ry * 1.4, middle + half * 0.9, crown, middle, crown);
+    g.closePath();
+  };
+  shape();
+  const shade = g.createLinearGradient(0, crown, 0, nape);
+  shade.addColorStop(0, color);
+  shade.addColorStop(0.6, color);
+  shade.addColorStop(1, tone(color, bald ? 0.05 : 0.2));
+  g.fillStyle = shade;
+  g.fill();
+  if (!bald) {
+    g.save();
+    shape();
+    g.clip();
+    g.lineCap = "round";
+    g.globalAlpha = 0.55;
+    for (const [at, dark, low] of STRANDS) {
+      g.strokeStyle = tone(color, dark ? 0.24 : -0.16);
+      g.lineWidth = dark ? 1.2 : 2.4;
+      const out = middle + at * half;
+      g.beginPath();
+      g.moveTo(middle + at * half * 0.45, crown + ry * (1.1 + Math.abs(at)));
+      g.quadraticCurveTo(out, level - ry, middle + at * half * 0.9, level + (nape - level) * low);
+      g.stroke();
+    }
+    g.restore();
+  }
+  return out;
+}
+
 /**
  * One step: the feet swing apart by `swing` or one leg lifts by `lift` (shares of the height, a minus swaps the sides).
  * Rows of the legs slide more the lower they are, so trousers stay in one piece; under a skirt they move behind it.
@@ -700,18 +794,19 @@ function picturedFrames(m: Person, mood: Mood, img: HTMLCanvasElement, name: str
   const look = (more: Look = {}) => faced(img, name, { mouth, mask, tears, ...more });
   const [plain, blink] = [look(), look({ closed: true })];
   const still = [pictured(plain, tall, 0, 0), pictured(blink, tall, 0, 0)];
-  const walking = (bob: number, tilt: number, swing: number, lift: number) => pictured(stepping(plain, name, swing, lift), tall, bob, tilt);
-  const ahead = [walking(0, 0, 0, 0.035), walking(-0.6, 0, 0, 0), walking(0, 0, 0, -0.035), walking(-0.6, 0, 0, 0)];
+  const behind = fromBehind(img, name);
+  const walking = (bob: number, tilt: number, swing: number, lift: number, from = plain) => pictured(stepping(from, name, swing, lift), tall, bob, tilt);
+  const straight = (from: HTMLCanvasElement) => [walking(0, 0, 0, 0.035, from), walking(-0.6, 0, 0, 0, from), walking(0, 0, 0, -0.035, from), walking(-0.6, 0, 0, 0, from)];
   const down = b.baby ? 0 : Math.min(4, b.legs - 1);
   const low = [pictured(plain, tall, down, 0), pictured(blink, tall, down, 0)];
   return {
     front: still,
     talk: [pictured(look({ mouth: "open" }), tall, 0, 0), pictured(look({ mouth: mouth === "sad" ? "sad" : "smile" }), tall, 0, 0), pictured(blink, tall, 0.6, 0)],
     walk: [walking(0, 0.03, 0.04, 0), walking(-0.8, 0, 0, 0), walking(0, 0.03, -0.025, 0), walking(-0.8, 0, 0, 0)],
-    walkDown: ahead,
-    walkUp: ahead,
+    walkDown: straight(plain),
+    walkUp: straight(behind),
     hold: still,
-    back: [still[0]],
+    back: [pictured(behind, tall, 0, 0)],
     sit: low,
   };
 }
