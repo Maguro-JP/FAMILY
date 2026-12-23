@@ -822,4 +822,3 @@ function replace(layer: Sprite, canvas: HTMLCanvasElement): void {
   layer.texture = next;
   if (old && old !== Texture.EMPTY) old.destroy(true);
 }
-
