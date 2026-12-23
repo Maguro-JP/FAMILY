@@ -3,7 +3,7 @@ import type { ActionId } from "../../sim/types";
 import { tone } from "./art";
 import { built, type Pen } from "./builder";
 
-export type ParticleKind = "steam" | "dust" | "water" | "note" | "heart" | "petal" | "leaf";
+export type ParticleKind = "splash" | "steam" | "dust" | "water" | "note" | "heart" | "petal" | "leaf";
 
 const once = <T,>(make: () => T) => {
   let value: T | undefined;
@@ -107,6 +107,8 @@ export function heldFor(action: ActionId): Held | null {
       return { img: bag(), dx: 8, dy: -4, motion: "still" };
     case "play":
       return { img: ball(), dx: 9, dy: -8, motion: "toss" };
+    case "splash":
+      return { img: ball(), dx: 0, dy: -9, motion: "bounce", particle: "splash", every: 0.3, aside: 7 };
     default:
       return null;
   }
@@ -116,6 +118,7 @@ export const PARTICLES: Record<ParticleKind, { img: () => HTMLCanvasElement; vx:
   steam: { img: once(() => built(2, 2, (px) => px.disc(1, 1, 1.1, "rgba(255,255,255,0.7)"), false)), vx: 1.5, vy: -9, life: 1.3, sway: 2 },
   dust: { img: once(() => built(2, 2, (px) => px.disc(1, 1, 1, "#e6d8bd"), false)), vx: 8, vy: -5, life: 0.7, sway: 0 },
   water: { img: once(() => built(1, 2, (px) => px.oval(0.5, 1, 0.5, 1, "#6fb8e8"), false)), vx: -8, vy: 22, life: 0.4, sway: 0 },
+  splash: { img: once(() => built(2, 2, (px) => px.disc(1, 1, 0.8, "#bfe6f7"), false)), vx: 5, vy: -12, life: 0.45, sway: 0 },
   note: { img: once(() => built(4, 5, (px) => { px.line([[2.4, 4], [2.4, 0.4], [3.9, 1.6]], 0.6, "#1f1a17"); px.oval(1.5, 4.1, 1.2, 0.9, "#1f1a17"); }, false)), vx: 2, vy: -9, life: 1.8, sway: 5 },
   heart: { img: once(() => built(5, 4, (px) => { px.disc(1.3, 1.2, 1.3, "#e8452c"); px.disc(3.7, 1.2, 1.3, "#e8452c"); px.shape([[0.2, 1.9], [2.5, 0.9], [4.8, 1.9], [2.5, 4.4]], "#e8452c"); }, false)), vx: 0, vy: -10, life: 1.5, sway: 4 },
   petal: { img: once(() => built(2, 1, (px) => px.oval(1, 0.5, 1.1, 0.6, "#ffc4d2"), false)), vx: 5, vy: 7, life: 5, sway: 6 },

@@ -90,4 +90,24 @@ describe("毎日の暮らし", () => {
     member.job = { ...member.job!, income: 0 };
     expect(chooseAction(world, member, createRng(1))).not.toBe("work");
   });
+
+  it("プールで遊ぶのは、夏の雨でない昼の、庭のある家の子どもだけで、雨が降ったらやめる", () => {
+    const world = generateWorld(1);
+    const child = world.members.find((m) => !isPet(m) && m.role !== "ロボット")!;
+    Object.assign(child, { age: 4, sickDays: 0, job: undefined });
+    world.home = { ...world.home, rooms: ["bedroom", "kitchen", "living", "garden"] };
+    world.minutes = 1440 + 14 * 60;
+    const score = (more: Partial<World>) => scoreActions({ ...world, weather: "晴れ", ...more }, child).splash;
+    expect(score({})).toBeGreaterThan(0);
+    expect(score({ weather: "猛暑" })!).toBeGreaterThan(score({})!);
+    expect(score({ weather: "雨" })).toBeUndefined();
+    expect(score({ minutes: 14 * 60 })).toBeUndefined();
+    expect(score({ home: { ...world.home, rooms: ["bedroom", "kitchen", "living"] } })).toBeUndefined();
+    child.age = 30;
+    expect(score({})).toBeUndefined();
+
+    Object.assign(child, { age: 4, action: "splash", room: "garden", remaining: 40 });
+    const after = tick({ ...world, weather: "雨" }, createRng(1), 1).world;
+    expect(after.members.find((m) => m.id === child.id)!.action).not.toBe("splash");
+  });
 });
