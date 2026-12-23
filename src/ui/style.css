@@ -229,8 +229,8 @@ button { font: inherit; cursor: pointer; }
   .pixel-tag { font-size: 8px; padding: 0 4px; border-width: 1px; top: 2px; }
 }
 
-/* ---- Portraits, family list, moments and digest in the same pixel style ---- */
-canvas.portrait, .spectacle-stage, .digest img { image-rendering: pixelated; flex: none; }
+/* ---- Portraits, family list, moments and digest in the same style ---- */
+canvas.portrait, .spectacle-stage, .digest img { flex: none; }
 canvas.portrait { display: block; border: 2px solid var(--ink); }
 .family { display: grid; gap: 6px; }
 .family button { padding: 4px; gap: 10px; border: 2px solid transparent; }

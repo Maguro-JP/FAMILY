@@ -47,6 +47,47 @@ export function sizedCanvas(w: number, h: number, sharp: number, draw: (g: Canva
   return canvas;
 }
 
+/**
+ * The same picture with smooth contours, at 2^doublings times the resolution: each pass doubles the canvas and
+ * cuts the corner of a step where two neighbours share a colour (the public Scale2x rule), so stairs of pixels
+ * become curves while single pixels and straight edges stay. `cut` also rounds corners at the canvas border.
+ */
+export function refined(canvas: HTMLCanvasElement, doublings: number, cut: boolean): HTMLCanvasElement {
+  let [w, h] = [canvas.width, canvas.height];
+  let src = new Uint32Array(canvas.getContext("2d")!.getImageData(0, 0, w, h).data.buffer);
+  for (let i = 0; i < doublings; i++) {
+    src = doubled(src, w, h, cut);
+    [w, h] = [w * 2, h * 2];
+  }
+  const out = document.createElement("canvas");
+  [out.width, out.height] = [w, h];
+  out.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(src.buffer as ArrayBuffer), w, h), 0, 0);
+  density.set(out, densityOf(canvas) * 2 ** doublings);
+  return out;
+}
+
+/** One Scale2x pass over w×h packed pixels. Beyond the border lies nothing (`cut`) or more of the same. */
+export function doubled(src: Uint32Array, w: number, h: number, cut: boolean): Uint32Array<ArrayBuffer> {
+  const out = new Uint32Array(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      const e = src[i];
+      const beyond = cut ? 0 : e;
+      const up = y ? src[i - w] : beyond;
+      const down = y < h - 1 ? src[i + w] : beyond;
+      const left = x ? src[i - 1] : beyond;
+      const right = x < w - 1 ? src[i + 1] : beyond;
+      const o = y * w * 4 + x * 2;
+      const step = up !== down && left !== right;
+      out[o] = step && left === up ? left : e;
+      out[o + 1] = step && right === up ? right : e;
+      out[o + w * 2] = step && left === down ? left : e;
+      out[o + w * 2 + 1] = step && right === down ? right : e;
+    }
+  return out;
+}
+
 /** A dark edge in the colour of whatever it borders: brown around wood, deep red around a red sofa. */
 export function addOutline(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const d = ctx.getImageData(0, 0, w, h).data;

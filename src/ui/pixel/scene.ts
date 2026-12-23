@@ -25,7 +25,7 @@ import { mix, overcast, skyColors, townLight } from "./sky";
 import { TownLife, UMBRELLAS, umbrellaOf } from "./townlife";
 import { WeatherLayer } from "./weather";
 import { aroundFurniture, standAt, type Block, type Floor } from "./floor";
-import { tex } from "./textures";
+import { sceneTexture, tex } from "./textures";
 
 /** Pixels between two people talking. */
 const TALK_GAP = 19;
@@ -353,13 +353,13 @@ export class FamilyScene {
     const g = this.skyLayer.children[0] as Graphics;
     g.clear();
     const colors = skyColors(phase, world.weather);
-    // Twelve bands blended between the four colours.
-    const steps = 12;
+    // Bands blended between the four colours, thin enough to read as one gradient.
+    const steps = 96;
     const band = this.skyBottom / steps;
     for (let i = 0; i < steps; i++) {
       const t = (i / (steps - 1)) * (colors.length - 1);
       const k = Math.min(colors.length - 2, Math.floor(t));
-      g.rect(0, Math.round(band * i), VIEW_W, Math.ceil(band) + 1).fill(mix(colors[k], colors[k + 1], t - k));
+      g.rect(0, band * i, VIEW_W, band + 0.5).fill(mix(colors[k], colors[k + 1], t - k));
     }
     const cloud = { dawn: "#ffe3d6", day: "#ffffff", dusk: "#f0a08a", night: "#50587a" }[phase];
     for (const c of this.clouds) c.tint = world.weather === "台風" ? "#4e5865" : world.weather === "雨" && phase !== "night" ? "#9aa3ad" : cloud;
@@ -836,8 +836,7 @@ function blank(): HTMLCanvasElement {
 /** Swaps a layer's painting and frees the old one. */
 function replace(layer: Sprite, canvas: HTMLCanvasElement): void {
   const old = layer.texture;
-  const next = Texture.from(canvas);
-  next.source.scaleMode = "nearest";
+  const next = sceneTexture(canvas);
   layer.texture = next;
   if (old && old !== Texture.EMPTY) old.destroy(true);
 }

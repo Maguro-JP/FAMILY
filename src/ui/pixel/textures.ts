@@ -1,20 +1,24 @@
-/** Canvases as PixiJS textures, one per canvas: crisp scaling for pixel sprites, smooth for fine ones. */
+/** Canvases as PixiJS textures, one per canvas, sized in scene pixels and scaled smoothly. */
 import { CanvasSource, Texture } from "pixi.js";
-import { densityOf } from "./art";
+import { densityOf, refined } from "./art";
+
+/** Doublings for small sprites, and for paintings as large as the whole scene. */
+const SPRITE_FINE = 3;
+const SCENE_FINE = 2;
+
+const smooth = (canvas: HTMLCanvasElement): Texture =>
+  new Texture({ source: new CanvasSource({ resource: canvas, resolution: densityOf(canvas), scaleMode: "linear", autoGenerateMipmaps: true, mipmapFilter: "linear" }) });
 
 const textures = new WeakMap<HTMLCanvasElement, Texture>();
 export function tex(canvas: HTMLCanvasElement): Texture {
   let t = textures.get(canvas);
   if (!t) {
-    const fine = densityOf(canvas);
-    if (fine > 1) {
-      // drawn at several times the scene resolution: sized in scene pixels and scaled smoothly
-      t = new Texture({ source: new CanvasSource({ resource: canvas, resolution: fine, scaleMode: "linear", autoGenerateMipmaps: true, mipmapFilter: "linear" }) });
-    } else {
-      t = Texture.from(canvas, true); // kept here, not in the global cache, which never lets go
-      t.source.scaleMode = "nearest"; // crisp pixels; text keeps smooth scaling
-    }
+    // sprites painted pixel by pixel get smooth contours; illustrations are fine already
+    t = smooth(densityOf(canvas) > 1 ? canvas : refined(canvas, SPRITE_FINE, true));
     textures.set(canvas, t);
   }
   return t;
 }
+
+/** A painting of the whole scene; the caller destroys it when it paints a new one. */
+export const sceneTexture = (canvas: HTMLCanvasElement): Texture => smooth(refined(canvas, SCENE_FINE, false));

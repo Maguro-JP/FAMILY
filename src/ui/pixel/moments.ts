@@ -5,7 +5,7 @@
 import type { Spectacle } from "../../sim/spectacle";
 import type { AreaKind, HomeKind, Member, World } from "../../sim/types";
 import type { dayPhase } from "../layout";
-import { heightOf, sprite, widthOf, type Paint } from "./art";
+import { densityOf, heightOf, type Paint, refined, sprite, widthOf } from "./art";
 import { framesFor } from "./characters";
 import { tree } from "./furniture";
 import { paintRoom, paintTown } from "./scenery";
@@ -31,7 +31,32 @@ const painter = (ctx: Ctx): Paint => (x, y, w, h, c) => {
   ctx.fillStyle = c;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 };
-const blit = (ctx: Ctx, img: HTMLCanvasElement, cx: number, base: number) => ctx.drawImage(img, Math.round(cx - widthOf(img) / 2), Math.round(base - heightOf(img)), widthOf(img), heightOf(img));
+/** Canvas pixels for each pixel of the picture; `paintMoment` scales to it, so callers keep drawing in picture pixels. */
+export const MOMENT_SHARP = 4;
+const smoothed = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+const smooth = (img: HTMLCanvasElement): HTMLCanvasElement => {
+  if (densityOf(img) > 1) return img;
+  const made = smoothed.get(img) ?? refined(img, 3, true);
+  smoothed.set(img, made);
+  return made;
+};
+const blit = (ctx: Ctx, img: HTMLCanvasElement, cx: number, base: number) =>
+  ctx.drawImage(smooth(img), Math.round(cx - widthOf(img) / 2), Math.round(base - heightOf(img)), widthOf(img), heightOf(img));
+/** A backdrop painted pixel by pixel, drawn with smooth contours; painted once for each moment. */
+const backdrops = new WeakMap<Moment, Map<string, HTMLCanvasElement>>();
+function backdrop(ctx: Ctx, m: Moment, name: string, w: number, h: number, paint: (g: Ctx) => void): void {
+  const made = backdrops.get(m) ?? new Map<string, HTMLCanvasElement>();
+  backdrops.set(m, made);
+  let img = made.get(name);
+  if (!img) {
+    const plain = document.createElement("canvas");
+    [plain.width, plain.height] = [w, h];
+    paint(plain.getContext("2d")!);
+    img = refined(plain, 3, false);
+    made.set(name, img);
+  }
+  ctx.drawImage(img, 0, 0, w, h);
+}
 const lazy = (make: () => HTMLCanvasElement) => {
   let c: HTMLCanvasElement | undefined;
   return () => (c ??= make());
@@ -121,7 +146,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
   const snow = m.weather === "雪";
   const outside = { phase: m.phase, weather: m.weather };
   const room = (id: "kids" | "garden" | "living" | "kitchen", r = full) => {
-    paintRoom(ctx, id, r, m.season, snow, m.area, outside, m.homeKind);
+    backdrop(ctx, m, id, MOMENT_W, MOMENT_H, (g) => paintRoom(g, id, r, m.season, snow, m.area, outside, m.homeKind));
     if (m.phase !== "night") return;
     // Lit rooms stay warm at night; the garden does not.
     ctx.fillStyle = id === "garden" ? "rgba(11,16,48,0.45)" : "rgba(60,36,40,0.2)";
@@ -136,7 +161,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
     ctx.fillStyle = m.phase === "night" ? "rgba(11,16,48,0.42)" : "rgba(201,85,63,0.18)";
     ctx.fillRect(0, 0, MOMENT_W, MOMENT_H);
   };
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(MOMENT_SHARP, 0, 0, MOMENT_SHARP, 0, 0);
   ctx.clearRect(0, 0, MOMENT_W, MOMENT_H);
   switch (m.kind) {
     case "birth": {
@@ -215,7 +240,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
     }
     case "newYear": {
       // The dark lifts from the garden, and the blossoms start to fall.
-      paintRoom(ctx, "garden", full, "春", false, m.area);
+      backdrop(ctx, m, "wedding", MOMENT_W, MOMENT_H, (g) => paintRoom(g, "garden", full, "春", false, m.area));
       blit(ctx, tree(true, "春"), 20, 62);
       blit(ctx, tree(true, "春"), MOMENT_W - 20, 62);
       row(ctx, cast, mid, t, t < 2.6 || t > 4.6 ? "calm" : "hop");
@@ -226,7 +251,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
     }
     case "quake": {
       const shake = t < 3 ? Math.round(Math.sin(t * 46) * 3) : 0;
-      ctx.setTransform(1, 0, 0, 1, shake, t < 3 ? Math.round(Math.cos(t * 39)) : 0);
+      ctx.setTransform(MOMENT_SHARP, 0, 0, MOMENT_SHARP, shake * MOMENT_SHARP, t < 3 ? Math.round(Math.cos(t * 39)) * MOMENT_SHARP : 0);
       room("living", { x: -4, y: -2, w: MOMENT_W + 8, h: MOMENT_H + 4 });
       // The lights go out, and come back when it is over.
       const lit = t > 4.4 || (t > 4 && Math.floor(t * 12) % 2 === 0);
@@ -258,8 +283,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       ctx.save();
       ctx.translate(mid - 48, -10);
       ctx.scale(1.5, 1.2);
-      ctx.imageSmoothingEnabled = false;
-      paintTown(ctx, "cafe", { x: 0, y: 0, w: 64, h: 66 }, m.area, m.season, m.weather);
+      backdrop(ctx, m, "cafe", 64, 66, (g) => paintTown(g, "cafe", { x: 0, y: 0, w: 64, h: 66 }, m.area, m.season, m.weather));
       ctx.restore();
       px(0, 66, MOMENT_W, 18, "#cfc6b8");
       px(0, 66, MOMENT_W, 1, "#a39a8a");
@@ -280,7 +304,9 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
             const turn = (Math.atan2(y - 60, x - mid) / Math.PI) * 8 + t * 0.5;
             if (((Math.floor(turn) % 2) + 2) % 2 === 0) px(x, y, 2, 1, "#a9d9f4");
           }
-      for (const x of [0, 112]) paintTown(ctx, "office", { x, y: 0, w: 64, h: 78 }, m.area, m.season, m.weather);
+      backdrop(ctx, m, "office", MOMENT_W, 78, (g) => {
+        for (const x of [0, 112]) paintTown(g, "office", { x, y: 0, w: 64, h: 78 }, m.area, m.season, m.weather);
+      });
       px(0, 68, MOMENT_W, 16, "#cfc6b8");
       if (t < there) {
         dim();
@@ -313,7 +339,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       break;
     }
   }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(MOMENT_SHARP, 0, 0, MOMENT_SHARP, 0, 0);
   curtain(px, Math.min(1, t / 0.6, (MOMENT_SECONDS[m.kind] - t) / 0.7));
 }
 
@@ -380,7 +406,7 @@ const ICONS: Record<Kind, (px: Paint) => void> = {
 };
 const iconUrls = new Map<Kind, string>();
 export function momentIcon(kind: Kind): string {
-  const url = iconUrls.get(kind) ?? sprite(11, 11, ICONS[kind]).toDataURL();
+  const url = iconUrls.get(kind) ?? refined(sprite(11, 11, ICONS[kind]), 3, true).toDataURL();
   iconUrls.set(kind, url);
   return url;
 }
