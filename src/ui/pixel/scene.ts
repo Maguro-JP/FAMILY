@@ -458,6 +458,8 @@ export class FamilyScene {
       seated.set(group, n + 1);
       const seat = seatFor(spot.area, m.action, n, kind, toPx(box), warm);
       if (!seat) continue;
+      // A baby at the heated table sits on a cushion, or only the hair would show above it.
+      if (warm && kind === "human" && n < 2 && m.age < 3) seat.y -= 6;
       seats.set(m.id, seat);
       taken.set(spot.area, [...(taken.get(spot.area) ?? []), seat]);
     }
