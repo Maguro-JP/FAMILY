@@ -455,6 +455,7 @@ interface FaceInfo {
   behind?: number[]; // how much wider and taller than usual the hair must reach from behind to cover the forehead
   front?: number[]; // clothes open at the front: half width, top and bottom of the gap, closed in the view from behind
   hem: number | null;
+  hand?: number; // the height (0 to 1) where the hanging hands end
   skirt?: boolean; // the legs go on behind the clothes above that height
 }
 const FACES = faceInfo as Record<string, FaceInfo>;
@@ -748,7 +749,8 @@ function stepping(img: HTMLCanvasElement, name: string, swing: number, lift: num
   const top = skirt ? cut - Math.round(h * 0.04) : cut;
   const feet = img.getContext("2d")!.getImageData(0, cut, w, h - cut).data;
   let [from, to] = [w, 0];
-  for (let i = 3; i < feet.length; i += 4)
+  // Only the lower half counts, so the hem of a skirt is not taken for a leg.
+  for (let i = 3 + w * 4 * Math.round((h - cut) / 2); i < feet.length; i += 4)
     if (feet[i] > 128) {
       const x = ((i - 3) / 4) % w;
       from = Math.min(from, x);
@@ -758,8 +760,11 @@ function stepping(img: HTMLCanvasElement, name: string, swing: number, lift: num
   const out = document.createElement("canvas");
   [out.width, out.height] = [w, h];
   const g = out.getContext("2d")!;
+  const [first, last] = skirt ? [Math.max(0, from - 3), Math.min(w, to + 4)] : [0, w];
+  if (skirt) g.drawImage(img, 0, 0);
+  g.clearRect(first, 0, last - first, h);
   for (const side of [-1, 1]) {
-    const [x, wide] = side < 0 ? [0, middle] : [middle, w - middle];
+    const [x, wide] = side < 0 ? [first, middle - first] : [middle, last - middle];
     const up = Math.sign(lift) === side ? Math.abs(lift) * h : 0;
     if (up) {
       // A lifted leg looks shorter; behind a skirt it slides up instead.
@@ -767,7 +772,7 @@ function stepping(img: HTMLCanvasElement, name: string, swing: number, lift: num
       else g.drawImage(img, x, top, wide, h - top, x, top, wide, h - top - up);
     } else for (let y = top; y < h; y++) g.drawImage(img, x, y, wide, 1, x + (side * swing * h * (y - hip)) / (h - hip), y, wide, 1);
   }
-  g.clearRect(0, 0, w, top);
+  g.clearRect(0, 0, w, cut);
   g.drawImage(img, 0, 0, w, cut, 0, 0, w, cut);
   return out;
 }
@@ -876,6 +881,62 @@ function turned(img: HTMLCanvasElement, name: string): HTMLCanvasElement {
   return out;
 }
 
+/**
+ * The arms swung away from the body, by `left` and `right` as shares of the height. They hang at the sides of every
+ * illustration, so each row between the shoulder and the hand slides outwards, more the lower it is. Where air is seen
+ * between the arm and the body only the arm moves; where they touch, the cloth in between stretches to follow.
+ */
+function swinging(img: HTMLCanvasElement, name: string, left: number, right: number): HTMLCanvasElement {
+  const { eyes, eye, mouth, skirt, hand: low } = FACES[name] ?? {};
+  if (!eyes || !eye || !mouth || !low || (!left && !right)) return img;
+  const [w, h] = [img.width, img.height];
+  const middle = Math.round((eyes[0][0] + eyes[1][0]) / 2);
+  const shoulder = Math.round(mouth[1] + eye[1] * 3);
+  const hand = Math.round((low + 0.005) * h);
+  const alpha = img.getContext("2d")!.getImageData(0, 0, w, h).data;
+  const solid = (x: number, y: number) => alpha[(y * w + x) * 4 + 3] > 100;
+  const pad = Math.ceil(Math.max(left, right) * h);
+  const out = document.createElement("canvas");
+  [out.width, out.height] = [w + pad * 2, h];
+  const g = out.getContext("2d")!;
+  g.drawImage(img, pad, 0);
+  for (const side of [-1, 1]) {
+    // A skirt reaches the hands, so they cannot go as far without pulling at it.
+    const swing = (side < 0 ? left : right) * h * (skirt ? 0.6 : 1);
+    /** How far the picture reaches from the middle on this side. */
+    const reach = (y: number) => {
+      let x = side < 0 ? 0 : w - 1;
+      while (x !== middle && !solid(x, y)) x -= side;
+      return Math.abs(x - middle);
+    };
+    const half = reach(Math.round(h * 0.6));
+    g.clearRect(side < 0 ? 0 : pad + middle, shoulder, pad + (side < 0 ? middle : w - middle), hand - shoulder);
+    for (let y = shoulder; y < hand; y++) {
+      const move = (swing * (y - shoulder)) / (hand - shoulder);
+      /** Copies what lies between `a` and `b` from the middle to `to`, `wide` across. */
+      const strip = (a: number, b: number, to: number, wide: number) => g.drawImage(img, side < 0 ? middle - b : middle + a, y, b - a, 1, pad + (side < 0 ? middle - to - wide : middle + to), y, wide, 1);
+      const edge = reach(y);
+      let gap = edge;
+      while (gap > half * 0.35 && solid(middle + side * gap, y)) gap--;
+      // Cut in the middle of the air, so the soft edges stay with what they belong to.
+      let body = gap;
+      while (body > 0 && !solid(middle + side * body, y)) body--;
+      const cut = Math.round((gap + body) / 2);
+      const all = side < 0 ? middle : w - middle;
+      if (gap > half * 0.35) {
+        strip(0, cut, 0, cut);
+        strip(cut, all, cut + move, all - cut);
+      } else {
+        const [inner, outer] = [half * 0.5, half * 0.7];
+        strip(0, inner, 0, inner);
+        strip(inner, outer, inner, outer - inner + move);
+        strip(outer, all, outer + move, all - outer);
+      }
+    }
+  }
+  return out;
+}
+
 /** Canvas pixels per scene pixel for the illustrations. */
 const SHARP = 8;
 /** The illustration standing on the bottom edge, leaning `tilt` radians around the feet and lifted by `bob` scene pixels. */
@@ -914,7 +975,7 @@ function picturedFrames(m: Person, mood: Mood, img: HTMLCanvasElement, name: str
   const look = (more: Look = {}) => faced(img, name, { mouth, mask, tears, ...more });
   const [plain, blink] = [look(), look({ closed: true })];
   const aside = (more: Look) => turned(look(more), name);
-  const walking = (bob: number, tilt: number, swing: number, lift: number, from = plain) => pictured(stepping(from, name, swing, lift), tall, bob, tilt);
+  const walking = (bob: number, tilt: number, swing: number, lift: number, from = plain) => pictured(swinging(stepping(from, name, swing, lift), name, Math.abs(swing) * 0.9 + Math.max(0, lift) * 0.5, Math.abs(swing) * 0.9 + Math.max(0, -lift) * 0.5), tall, bob, tilt);
   const straight = (from: HTMLCanvasElement) => [walking(0, 0, 0, 0.035, from), walking(-0.6, 0, 0, 0, from), walking(0, 0, 0, -0.035, from), walking(-0.6, 0, 0, 0, from)];
   const still = () => [pictured(plain, tall, 0, 0), pictured(blink, tall, 0, 0)];
   return lazily<Omit<CharacterFrames, "sleep">>({
