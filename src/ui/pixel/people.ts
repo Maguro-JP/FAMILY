@@ -660,7 +660,7 @@ const STRANDS: [number, boolean, number][] = [[-0.85, true, 0.5], [-0.6, false, 
 
 /**
  * The same person seen from behind: hair over the whole face, in strands that fall from the crown.
- * The bald keep a bare head.
+ * The bald keep a bare crown, with the hair of the sides going round below it.
  */
 function fromBehind(img: HTMLCanvasElement, name: string): HTMLCanvasElement {
   const { eyes, eye, mouth, bald, front, behind = [1, 0] } = FACES[name] ?? {};
@@ -669,7 +669,7 @@ function fromBehind(img: HTMLCanvasElement, name: string): HTMLCanvasElement {
   const middle = (eyes[0][0] + eyes[1][0]) / 2;
   const level = (eyes[0][1] + eyes[1][1]) / 2;
   const half = ((eyes[1][0] - eyes[0][0]) / 2 + rx * 1.55) * behind[0];
-  const crown = level - ry * ((bald ? 3 : 4.8) + behind[1]);
+  const crown = level - ry * ((bald ? 4.4 : 4.8) + behind[1]);
   const nape = mouth[1] + ry * (bald ? 0.95 : 0.55);
   const color = bald ? skinBetween(img, middle, level, rx * 0.6, ry) : usual(img, middle, half * 0.4, img.height * 0.035, img.height * 0.1);
   const out = document.createElement("canvas");
@@ -716,7 +716,33 @@ function fromBehind(img: HTMLCanvasElement, name: string): HTMLCanvasElement {
   shade.addColorStop(1, tone(color, bald ? 0.05 : 0.2));
   g.fillStyle = shade;
   g.fill();
-  if (!bald) {
+  if (bald) {
+    const side = usual(img, middle - half * 1.24, half * 0.06, level - ry * 1.4, level - ry * 0.4);
+    const top = (x: number) => level - ry * (0.2 + 1.5 * Math.abs(x) ** 2); // higher at the sides, from -1 to 1
+    const wide = half * 1.17;
+    g.beginPath();
+    g.moveTo(middle - wide, top(1));
+    for (let i = -8; i <= 8; i++) {
+      g.lineTo(middle + ((i - 0.4) / 8) * wide, top(i / 8) - ry * 0.12);
+      g.lineTo(middle + (i / 8) * wide, top(i / 8) + ry * 0.06);
+    }
+    g.bezierCurveTo(middle + wide, level + ry, middle + half * 1.02, nape - ry * 0.7, middle + half * 0.72, nape - ry * 0.3);
+    for (let i = 3; i >= -3; i--) g.quadraticCurveTo(middle + ((i + 0.5) / 4) * half * 0.72, nape + ry * 0.2, middle + (i / 4) * half * 0.72, nape - ry * 0.2);
+    g.bezierCurveTo(middle - half * 1.02, nape - ry * 0.7, middle - wide, level + ry, middle - wide, top(1));
+    g.closePath();
+    g.fillStyle = side;
+    g.fill();
+    g.lineCap = "round";
+    for (let i = -7; i <= 7; i++) {
+      const x = i / 7.6;
+      g.strokeStyle = tone(side, i % 2 ? 0.1 : 0.2);
+      g.lineWidth = i % 2 ? 2.2 : 1.1;
+      g.beginPath();
+      g.moveTo(middle + x * wide, top(x) + ry * (i % 2 ? 0.5 : 0.25));
+      g.quadraticCurveTo(middle + x * wide, level + ry * 0.8, middle + x * half * 0.76, nape - ry * (i % 3 ? 0.9 : 0.5));
+      g.stroke();
+    }
+  } else {
     g.save();
     shape();
     g.clip();
