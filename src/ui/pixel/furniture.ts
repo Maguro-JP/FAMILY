@@ -3,8 +3,9 @@
  * Furniture is separate from the painted room so people can pass in front of and behind it.
  */
 import type { ActionId, Comfort, HomeKind, RoomId, World } from "../../sim/types";
-import { sprite, tone, type Paint } from "./art";
+import { sprite, tone, widthOf, type Paint } from "./art";
 import { HOME_STYLE, type Wood } from "./homeStyle";
+import { tree } from "./nature";
 import { wallHeight, type Rect } from "./scenery";
 
 /* ------------------------------ sprites ------------------------------ */
@@ -359,45 +360,6 @@ const laundry = (dry: boolean) =>
     px(24, 2, 5, 9, "#4a90c2");
     px(26, 7, 1, 4, "#357099");
   });
-const LEAF: Record<string, [string, string, string]> = {
-  春: ["#f3a9bd", "#ffd3de", "#d98aa2"],
-  夏: ["#4f9a45", "#78c460", "#387a34"],
-  秋: ["#dd7a2c", "#f4a94a", "#b4541f"],
-  冬: ["#8a7a68", "#a39482", "#6e6052"],
-};
-export const tree = (big: boolean, season: string, snow = false) => {
-  const w = big ? 26 : 18;
-  const h = big ? 34 : 24;
-  const [base, light, dark] = LEAF[season] ?? LEAF["夏"];
-  return sprite(w, h, (px) => {
-    const c = w / 2;
-    const crown = h - 11;
-    px(c - 2, h - 13, 4, 13, "#7a5230");
-    px(c - 2, h - 13, 1, 13, "#99703f");
-    px(c - 3, h - 1, 6, 1, "#5e3d22");
-    if (season === "冬") {
-      for (let i = 0; i < crown - 2; i += 3) {
-        const reach = Math.round(2 + (i / crown) * (w / 2 - 3));
-        px(c - reach, i + 3, reach * 2, 1, base);
-        px(c - reach, i + 1, 1, 2, dark);
-        px(c + reach - 1, i + 1, 1, 2, dark);
-        if (snow) px(c - reach, i + 2, reach * 2, 1, "#ffffff");
-      }
-      px(c - 1, 0, 2, crown + 2, dark);
-      return;
-    }
-    // A round crown built from rows, with light on the upper left and shade on the lower right.
-    for (let y = 0; y < crown; y++) {
-      const t = (y - crown / 2 + 0.5) / (crown / 2);
-      const half = Math.max(2, Math.round(Math.sqrt(1 - t * t) * (w / 2)));
-      px(c - half, y, half * 2, 1, base);
-      if (y > crown * 0.55) px(c + half * 0.2, y, half * 0.8, 1, dark);
-    }
-    for (const [x, y] of [[0.28, 0.2], [0.5, 0.12], [0.2, 0.42], [0.45, 0.36], [0.62, 0.3]]) px(w * x, crown * y, 3, 2, light);
-    for (const [x, y] of [[0.3, 0.68], [0.55, 0.6], [0.7, 0.5]]) px(w * x, crown * y, 2, 1, base);
-    if (snow) px(c - w * 0.3, 0, w * 0.6, 2, "#ffffff");
-  });
-};
 const flowerBed = (season: string) =>
   sprite(26, 9, (px) => {
     px(0, 5, 26, 4, "#7a5230");
@@ -427,7 +389,7 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
   const floor = r.y + wallHeight(r);
   const at = (img: HTMLCanvasElement, frac: number, depth: number, more: Partial<Furniture> = {}): Furniture => ({
     img,
-    x: Math.round(Math.min(r.x + r.w - img.width / 2 - 1, Math.max(r.x + img.width / 2 + 1, r.x + r.w * frac))),
+    x: Math.round(Math.min(r.x + r.w - widthOf(img) / 2 - 1, Math.max(r.x + widthOf(img) / 2 + 1, r.x + r.w * frac))),
     base: floor + depth,
     ...more,
   });

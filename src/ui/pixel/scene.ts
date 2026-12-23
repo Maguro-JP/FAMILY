@@ -9,7 +9,7 @@ import { seasonOf } from "../../sim/lifecycle";
 import type { Member, World } from "../../sim/types";
 import { placeOf } from "../../sim/world";
 import { areasFor, dayPhase, layout, ROAD_BAND, TOWN_BAND } from "../layout";
-import { heightOf, INK, sprite } from "./art";
+import { heightOf, INK, sprite, widthOf } from "./art";
 import { framesFor, type CharacterFrames } from "./characters";
 import { loadCast } from "./people";
 import { DOOR_AT, doorTextures, ENTRANCE_AT, ENTRANCE_ROOM, entranceTextures, HOME_ROOMS, type Door } from "./doors";
@@ -20,12 +20,13 @@ import { carImage, heldFor, PARTICLES, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
 import { GLASS, GLASS_SHINE } from "./buildings";
 import { HOME_STYLE } from "./homeStyle";
-import { LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
+import { LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, sheets, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
+import { clouds, moon, star, sun } from "./nature";
 import { mix, overcast, skyColors, townLight } from "./sky";
 import { TownLife, UMBRELLAS, umbrellaOf } from "./townlife";
 import { WeatherLayer } from "./weather";
 import { aroundFurniture, standAt, type Block, type Floor } from "./floor";
-import { sceneTexture, tex } from "./textures";
+import { SCENE_FINE, sceneTexture, tex } from "./textures";
 
 /** Pixels between two people talking. */
 const TALK_GAP = 19;
@@ -219,11 +220,10 @@ export class FamilyScene {
     this.skyBottom = road.y - 10;
 
     // The town: its sky stays transparent so the real sky shows through.
-    const town = blank();
-    const tctx = town.getContext("2d", { willReadFrequently: true })!;
-    paintBackdrop(tctx, this.skyBottom, world.home.area, season, world.weather);
-    const rooms = blank();
-    const ctx = rooms.getContext("2d")!;
+    const town = sheets(VIEW_W, VIEW_H, SCENE_FINE);
+    paintBackdrop(town, this.skyBottom, world.home.area, season, world.weather);
+    const rooms = sheets(VIEW_W, VIEW_H, SCENE_FINE);
+    const ctx = rooms.plain;
     // Painted anew for every home and sky, so the old pictures go as well.
     const old = new Set([...this.furniture.map((f) => f.texture), ...this.animated.flatMap((a) => [a.frames.off, ...a.frames.on])]);
     for (const f of this.furniture) f.destroy();
@@ -236,10 +236,10 @@ export class FamilyScene {
     for (const [id, a] of Object.entries(areas)) {
       const r = toPx(a!);
       if (isTown(id)) {
-        paintTown(tctx, id as never, r, world.home.area, season, world.weather);
+        paintTown(town, id as never, r, world.home.area, season, world.weather);
         continue;
       }
-      paintRoom(ctx, id as never, r, season, snow, world.home.area, outside, world.home.kind);
+      paintRoom(rooms, id as never, r, season, snow, world.home.area, outside, world.home.kind);
       const top = r.y + wallHeight(r);
       const blocks: Block[] = [];
       this.ceilings.set(id, r.y);
@@ -250,25 +250,26 @@ export class FamilyScene {
         s.position.set(f.x, f.base + 1);
         s.zIndex = f.flat ? 0 : f.base;
         if (!f.flat) {
-          // Its shadow lies on the floor, a little to the right, with clipped ends.
-          ctx.fillStyle = "rgba(60,35,20,0.28)";
-          const left = Math.round(f.x - f.img.width / 2);
-          ctx.fillRect(left + 2, f.base, f.img.width, 2);
-          ctx.fillRect(left + 3, f.base + 2, f.img.width - 2, 1);
+          // Its shadow lies on the floor, a little to the right, with rounded ends.
+          const wide = widthOf(f.img);
+          rooms.over.fillStyle = "rgba(60,35,20,0.24)";
+          rooms.over.beginPath();
+          rooms.over.roundRect(f.x - wide / 2 + 2, f.base - 0.5, wide, 3.4, 1.7);
+          rooms.over.fill();
         }
         this.people.addChild(s);
         this.furniture.push(s);
         // Things against the wall end above the floor people use; the rest stand in the way.
         if (!f.flat && f.base > top + 11) {
-          const half = f.img.width / 2 + 4;
-          blocks.push({ left: f.x - half, right: f.x + half, top: f.base - Math.min(9, f.img.height * 0.6), bottom: f.base + 2 });
+          const half = widthOf(f.img) / 2 + 4;
+          blocks.push({ left: f.x - half, right: f.x + half, top: f.base - Math.min(9, heightOf(f.img) * 0.6), bottom: f.base + 2 });
         }
         if (f.id === "windy") this.windy.push(s);
         if (f.id === "tv") this.animated.push({ sprite: s, use: "tv", frames: { off: tex(f.img), on: [tex(tvFrame(0, HOME_STYLE[world.home.kind].wood)), tex(tvFrame(1, HOME_STYLE[world.home.kind].wood))] } });
         if (f.id === "stove") this.animated.push({ sprite: s, use: "cook", frames: { off: tex(f.img), on: [tex(stoveFrame(0)), tex(stoveFrame(1))] } });
       }
     }
-    paintLamps(tctx, road.y);
+    paintLamps(town.plain, road.y);
 
     ctx.fillStyle = snow ? "#c3ccd4" : "#45464b";
     ctx.fillRect(0, road.y, VIEW_W, road.h);
@@ -297,39 +298,28 @@ export class FamilyScene {
     ctx.fillRect(0, road.y + road.h - 1, VIEW_W, 1);
     this.placeDoors(areas);
 
-    replace(this.town, town);
-    replace(this.townGlow, litWindows(tctx));
-    replace(this.background, rooms);
+    replace(this.town, town.flat());
+    replace(this.townGlow, litWindows(town.plain));
+    replace(this.background, rooms.flat());
   }
 
   private buildSky(): void {
-    this.sun.texture = tex(sprite(10, 10, (px) => {
-      px(2, 0, 6, 10, "#ffb03a");
-      px(0, 2, 10, 6, "#ffb03a");
-      px(1, 1, 8, 8, "#ffb03a");
-      px(2, 2, 3, 3, "#ffe08a");
-    }, false));
-    this.moon.texture = tex(sprite(9, 9, (px) => {
-      px(2, 0, 5, 9, "#f4efd2");
-      px(0, 2, 9, 5, "#f4efd2");
-      px(1, 1, 7, 7, "#f4efd2");
-      px(5, 1, 3, 7, "#cfc8a6");
-    }, false));
-    const cloud = tex(sprite(22, 8, (px) => {
-      px(4, 2, 16, 6, "#ffffff");
-      px(8, 0, 8, 3, "#ffffff");
-      px(0, 4, 22, 4, "#ffffff");
-      px(0, 7, 22, 1, "#dfe7ee");
-    }, false));
-    const star = tex(sprite(1, 1, (px) => px(0, 0, 1, 1, "#ffffff"), false));
+    // Placed by the corner of the disc, not of the glow around it.
+    this.sun.texture = tex(sun());
+    this.sun.anchor.set(1 / 3);
+    this.moon.texture = tex(moon());
+    this.moon.anchor.set(1 / 3);
+    const twinkle = tex(star());
     for (let i = 0; i < 34; i++) {
-      const s = new Sprite(star);
+      const s = new Sprite(twinkle);
       s.position.set((i * 97) % VIEW_W, 2 + ((i * 23) % 56));
+      s.scale.set(0.6 + ((i * 7) % 5) * 0.12);
       this.stars.push(s);
     }
+    const shapes = clouds().map(tex);
     for (let i = 0; i < 5; i++) {
-      const c = new Sprite(cloud);
-      c.position.set(i * 83 + 20, 6 + ((i * 17) % 34));
+      const c = new Sprite(shapes[i % shapes.length]);
+      c.position.set(i * 83 + 20, 4 + ((i * 17) % 34));
       this.clouds.push(c);
     }
     this.skyLayer.addChild(new Graphics(), ...this.stars, this.sun, this.moon, ...this.clouds);

@@ -4,10 +4,10 @@
  * transparent so the moving sky shows behind it. Furniture is in furniture.ts.
  */
 import type { AreaKind, HomeKind, PlaceId, RoomId } from "../../sim/types";
-import { dither, sprite, tone, type Paint } from "./art";
+import { dither, heightOf, refined, sizedCanvas, sprite, tone, widthOf, type Paint } from "./art";
 import { buildingFor, GLASS } from "./buildings";
-import { tree } from "./furniture";
 import { HOME_STYLE, type HomeStyle } from "./homeStyle";
+import { hedge, hills, lawn, tree } from "./nature";
 import { skyColors, underSky } from "./sky";
 import type { World } from "../../sim/types";
 import type { dayPhase } from "../layout";
@@ -83,6 +83,27 @@ const lamp = () =>
 
 /* ------------------------------ painting ------------------------------ */
 
+/** One painting in three sheets: smooth shapes below and above what is painted pixel by pixel. */
+export interface Layers {
+  under: CanvasRenderingContext2D;
+  plain: CanvasRenderingContext2D;
+  over: CanvasRenderingContext2D;
+}
+
+/** Empty sheets of w×h scene pixels; `flat` lays them on top of each other at 2^doublings times the resolution. */
+export function sheets(w: number, h: number, doublings: number): Layers & { flat: () => HTMLCanvasElement } {
+  const sharp = 2 ** doublings;
+  const plain = document.createElement("canvas");
+  [plain.width, plain.height] = [w, h];
+  const [under, over] = [0, 1].map(() => sizedCanvas(w, h, sharp, () => {}));
+  return {
+    under: under.getContext("2d")!,
+    plain: plain.getContext("2d", { willReadFrequently: true })!,
+    over: over.getContext("2d")!,
+    flat: () => sizedCanvas(w, h, sharp, (g) => [under, refined(plain, doublings, false), over].forEach((sheet) => g.drawImage(sheet, 0, 0, w, h))),
+  };
+}
+
 function painter(ctx: CanvasRenderingContext2D): Paint {
   return (x, y, w, h, c) => {
     ctx.fillStyle = c;
@@ -91,7 +112,7 @@ function painter(ctx: CanvasRenderingContext2D): Paint {
 }
 
 function blit(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, x: number, y: number): void {
-  ctx.drawImage(img, Math.round(x), Math.round(y));
+  ctx.drawImage(img, Math.round(x), Math.round(y), widthOf(img), heightOf(img));
 }
 
 /** Grass by season; white under snow. */
@@ -154,19 +175,19 @@ function paintFloor(ctx: CanvasRenderingContext2D, f: Rect, how: HomeStyle["floo
   ctx.restore();
 }
 
-export function paintRoom(ctx: CanvasRenderingContext2D, room: Exclude<RoomId, "outside">, r: Rect, season: string, snow: boolean, area: AreaKind, { phase, weather }: Outside = { phase: "day", weather: "晴れ" }, kind: HomeKind = "一戸建て"): void {
+export function paintRoom({ under, plain: ctx }: Layers, room: Exclude<RoomId, "outside">, r: Rect, season: string, snow: boolean, area: AreaKind, { phase, weather }: Outside = { phase: "day", weather: "晴れ" }, kind: HomeKind = "一戸建て"): void {
   const sky = skyColors(phase, weather);
   const px = painter(ctx);
   const wh = wallHeight(r);
   const floor = r.y + wh;
   if (room === "garden") {
     // Sky and hedge behind the fence, then the lawn.
-    sky.forEach((c, i) => px(r.x, r.y + i * 3, r.w, wh - i * 3, c));
-    px(r.x, r.y + 12, r.w, wh - 12, snow ? "#c9d8d2" : "#5f8f4c");
-    for (let x = r.x; x < r.x + r.w; x += 5) px(x, r.y + 10 + ((x * 7) % 3), 5, 4, snow ? "#ffffff" : "#6fa35a");
-    const [g1, g2] = grass(season, snow);
-    dither(px, r.x, floor - 2, r.w, r.h - wh + 2, g1, g2, 0.28);
-    for (let i = 0; i < 16; i++) px(r.x + ((i * 37) % (r.w - 4)) + 2, floor + 4 + ((i * 17) % (r.h - wh - 8)), 1, 2, g2);
+    const air = under.createLinearGradient(0, r.y, 0, floor);
+    sky.forEach((c, i) => air.addColorStop(i / (sky.length - 1), c));
+    under.fillStyle = air;
+    under.fillRect(r.x, r.y, r.w, wh);
+    hedge(under, r.x, r.y + 9, r.w, wh - 9, snow ? "#e4edf0" : season === "秋" ? "#a08c4a" : season === "冬" ? "#7f9070" : "#5f9a4c");
+    lawn(under, r.x, floor - 2, r.w, r.h - wh + 2, grass(season, snow), season, snow);
     for (let x = r.x + 2; x < r.x + r.w - 2; x += 6) {
       px(x, r.y + 14, 4, wh - 14, "#f7f2e6");
       px(x + 1, r.y + 13, 2, 1, "#f7f2e6");
@@ -286,7 +307,7 @@ export function paintRoom(ctx: CanvasRenderingContext2D, room: Exclude<RoomId, "
   px(r.x, r.y + r.h - 1, r.w, 1, "#1f1a17");
 }
 
-export function paintTown(ctx: CanvasRenderingContext2D, place: PlaceId, r: Rect, area: AreaKind, season: string, weather: World["weather"]): void {
+export function paintTown({ under, plain: ctx, over }: Layers, place: PlaceId, r: Rect, area: AreaKind, season: string, weather: World["weather"]): void {
   const snow = weather === "雪";
   const px = painter(ctx);
   const ground = r.y + r.h - 10;
@@ -314,18 +335,21 @@ export function paintTown(ctx: CanvasRenderingContext2D, place: PlaceId, r: Rect
       for (const [x, y, c] of [[14, 2, "#ffffff"], [25, 4, "#f7b7a8"], [56, 3, "#ffffff"]] as const) px(r.x + x, ground + y, 2, 1, c);
     }
   } else if (place === "park") {
-    dither(px, r.x, ground - 3, r.w, 13, g1, g2, 0.28);
+    lawn(under, r.x, ground - 3, r.w, 13, [g1, g2], season, snow);
     const river = area === "下町" || area === "山あいの村";
     if (river) paintRiver(px, r, ground, g1, g2, weather, area === "山あいの村");
     const big = tree(true, season, snow);
     const small = tree(false, season, snow);
-    blit(ctx, big, r.x + 1, ground - big.height + 2);
-    blit(ctx, small, r.x + r.w - small.width - 2, ground - small.height + 1);
-    if (!river) blit(ctx, slide(), r.x + 24, ground - 16);
-    blit(ctx, bench(), r.x + 44, ground - 5);
+    blit(over, big, r.x + 2, ground - heightOf(big) + 3);
+    blit(over, small, r.x + r.w - widthOf(small) - 3, ground - heightOf(small) + 1);
+    // The things to play and sit on stand in front of the trees.
+    const front = (img: HTMLCanvasElement, x: number, y: number) => blit(over, refined(img, 2, true), x, y);
+    if (!river) front(slide(), r.x + 24, ground - 16);
+    front(bench(), r.x + 44, ground - 5);
     if (snow) {
-      px(r.x + 44, ground - 6, 18, 1, "#ffffff");
-      blit(ctx, snowman(), r.x + 14, ground - 8);
+      over.fillStyle = "#ffffff";
+      over.fillRect(r.x + 44, ground - 6, 18, 1);
+      front(snowman(), r.x + 14, ground - 8);
     }
   } else {
     dither(px, r.x, ground, r.w, 10, snow ? "#e9eef2" : "#cdc4b4", snow ? "#cfd9e2" : "#bdb4a3", 0.2);
@@ -358,18 +382,13 @@ export function paintLamps(ctx: CanvasRenderingContext2D, groundY: number): void
 }
 
 /** Faraway scenery behind the town, by the family's area: a pale far layer and a nearer one. */
-export function paintBackdrop(ctx: CanvasRenderingContext2D, ground: number, area: AreaKind, season: string, weather: World["weather"]): void {
+export function paintBackdrop({ under, plain: ctx }: Layers, ground: number, area: AreaKind, season: string, weather: World["weather"]): void {
   const snow = weather === "雪";
   const rough = weather === "台風";
   const px = painter(ctx);
   const far = "#a9c3d8";
   const near = snow ? "#dbe5ec" : season === "秋" ? "#b98f5c" : season === "冬" ? "#93a08f" : season === "春" ? "#8fb98a" : "#6fa572";
-  const ridge = (top: (x: number) => number, color: string) => {
-    for (let x = 0; x < VIEW_W; x++) {
-      const h = Math.round(top(x));
-      px(x, ground - h, 1, h, color);
-    }
-  };
+  const ridge = (top: (x: number) => number, color: string, woods = false) => hills(under, VIEW_W, ground, top, color, woods);
   if (area === "都会") {
     for (let layer = 0; layer < 2; layer++) {
       const color = layer ? "#8fa9c0" : "#b4cbdd";
@@ -385,12 +404,16 @@ export function paintBackdrop(ctx: CanvasRenderingContext2D, ground: number, are
   } else if (area === "山あいの村") {
     const peak = (x: number) => 54 - Math.abs(((x + 30) % 96) - 48) * 0.75;
     ridge(peak, far);
-    // white peaks
-    for (let x = 0; x < VIEW_W; x++) {
-      const h = peak(x);
-      if (h > 44) px(x, ground - h, 1, Math.min(h - 43, 7), "#ffffff");
+    // white peaks, with an uneven lower edge
+    under.fillStyle = "#ffffff";
+    for (let top = 18; top < VIEW_W + 48; top += 96) {
+      under.beginPath();
+      under.moveTo(top, ground - 54);
+      under.lineTo(top + 12, ground - 45);
+      for (const [dx, h] of [[7, 47], [4, 44], [0, 47], [-4, 43.5], [-8, 47], [-12, 45]]) under.lineTo(top + dx, ground - h);
+      under.fill();
     }
-    ridge((x) => 24 + Math.sin(x / 17) * 6 + Math.sin(x / 7) * 2, near);
+    ridge((x) => 24 + Math.sin(x / 17) * 6 + Math.sin(x / 7) * 2, near, true);
   } else if (area === "海辺の町") {
     ridge((x) => 26 + Math.max(0, 14 - Math.abs(x - 300) * 0.2), far);
     px(0, ground - 24, VIEW_W, 24, rough ? "#4a7f9c" : "#5fa8d6");
@@ -416,6 +439,6 @@ export function paintBackdrop(ctx: CanvasRenderingContext2D, ground: number, are
     for (let x = 0; x < VIEW_W; x++) px(x, ground - 50 + Math.sin(((x % 96) / 96) * Math.PI) * 5, 1, 1, "#7d8f9d");
   } else {
     ridge((x) => 36 + Math.sin(x / 38) * 8, far);
-    ridge((x) => 20 + Math.sin(x / 24 + 2) * 6, near);
+    ridge((x) => 20 + Math.sin(x / 24 + 2) * 6, near, true);
   }
 }

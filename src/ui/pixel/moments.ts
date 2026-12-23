@@ -7,8 +7,8 @@ import type { AreaKind, HomeKind, Member, World } from "../../sim/types";
 import type { dayPhase } from "../layout";
 import { densityOf, heightOf, type Paint, refined, sprite, widthOf } from "./art";
 import { framesFor } from "./characters";
-import { tree } from "./furniture";
-import { paintRoom, paintTown } from "./scenery";
+import { tree } from "./nature";
+import { paintRoom, paintTown, sheets, type Layers } from "./scenery";
 import { skyColors } from "./sky";
 
 export const MOMENT_W = 176;
@@ -44,15 +44,14 @@ const blit = (ctx: Ctx, img: HTMLCanvasElement, cx: number, base: number) =>
   ctx.drawImage(smooth(img), Math.round(cx - widthOf(img) / 2), Math.round(base - heightOf(img)), widthOf(img), heightOf(img));
 /** A backdrop painted pixel by pixel, drawn with smooth contours; painted once for each moment. */
 const backdrops = new WeakMap<Moment, Map<string, HTMLCanvasElement>>();
-function backdrop(ctx: Ctx, m: Moment, name: string, w: number, h: number, paint: (g: Ctx) => void): void {
+function backdrop(ctx: Ctx, m: Moment, name: string, w: number, h: number, paint: (g: Ctx, layers: Layers) => void): void {
   const made = backdrops.get(m) ?? new Map<string, HTMLCanvasElement>();
   backdrops.set(m, made);
   let img = made.get(name);
   if (!img) {
-    const plain = document.createElement("canvas");
-    [plain.width, plain.height] = [w, h];
-    paint(plain.getContext("2d")!);
-    img = refined(plain, 3, false);
+    const layers = sheets(w, h, 3);
+    paint(layers.plain, layers);
+    img = layers.flat();
     made.set(name, img);
   }
   ctx.drawImage(img, 0, 0, w, h);
@@ -73,14 +72,30 @@ const arch = lazy(() => sprite(66, 58, (px) => {
 const candle = lazy(() => sprite(5, 12, (px) => { px(1, 0, 3, 10, "#fff4e8"); px(0, 10, 5, 2, "#8a5a2b"); }));
 const lilies = lazy(() => sprite(16, 16, (px) => { px(5, 9, 6, 7, "#9fb6cc"); for (const [x, y] of [[1, 3], [6, 0], [11, 3], [4, 5], [9, 5]]) { px(x, y, 4, 4, "#ffffff"); px(x + 1, y + 1, 2, 2, "#ffe08a"); } px(7, 7, 2, 2, "#4c9a2a"); }));
 const boxes = lazy(() => sprite(26, 20, (px) => { px(0, 8, 15, 12, "#c98d55"); px(6, 8, 3, 12, "#e8d2a8"); px(14, 11, 12, 9, "#b57a45"); px(19, 11, 2, 9, "#e8d2a8"); px(3, 0, 10, 8, "#d9a066"); px(7, 0, 2, 8, "#e8d2a8"); }));
+const blossom = lazy(() => tree(true, "春"));
 const drum = lazy(() => sprite(32, 34, (px) => { px(4, 0, 22, 24, "#e8452c"); px(1, 3, 28, 18, "#e8452c"); px(6, 3, 18, 18, "#fff4e8"); px(14, 1, 2, 22, "#f2c14e"); px(4, 11, 22, 2, "#f2c14e"); px(3, 24, 3, 10, "#8a5a2b"); px(25, 24, 3, 10, "#8a5a2b"); px(29, 11, 3, 2, "#8a5a2b"); }));
 
 /** Falling bits of paper, petals or coins: the same path every time, only the look differs. */
-function rain(px: Paint, t: number, n: number, colors: string[], speed: number, w = 2, h = 1): void {
+function rain(ctx: Ctx, t: number, n: number, colors: string[], speed: number, w = 2, h = 1): void {
   for (let i = 0; i < n; i++) {
     const fall = (t * speed * (0.7 + ((i * 13) % 10) / 16) + i * 29) % (MOMENT_H + 10);
-    px(((i * 47) % MOMENT_W) + Math.sin(t * 2 + i) * 4, fall - 5, w, h, colors[i % colors.length]);
+    ctx.save();
+    ctx.translate(((i * 47) % MOMENT_W) + Math.sin(t * 2 + i) * 4, fall - 5);
+    ctx.rotate(Math.sin(t * 3 + i * 1.7) * 0.9 + i);
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.beginPath();
+    ctx.ellipse(0, 0, w * 0.62, Math.max(0.35, h * 0.62 * (0.55 + 0.45 * Math.abs(Math.cos(t * 4 + i)))), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
+}
+
+/** The soft shadow at someone's feet. */
+function shadow(ctx: Ctx, x: number, base: number): void {
+  ctx.fillStyle = "rgba(40,28,20,0.24)";
+  ctx.beginPath();
+  ctx.ellipse(x, base, 6.5, 1.5, 0, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 /** More people than this stand in two rows. */
@@ -100,8 +115,7 @@ function row(ctx: Ctx, cast: Member[], x: number, t: number, how: "calm" | "hop"
     const img = how === "talk" ? f.talk[beat] : how === "hold" ? f.hold[blink] : f.front[blink];
     const hop = how === "hop" ? Math.round(Math.abs(Math.sin(t * 5 + i * 0.9)) * 5) : 0;
     const cx = x + (i - (cast.length - 1) / 2) * gap;
-    ctx.fillStyle = "rgba(0,0,0,0.22)";
-    ctx.fillRect(Math.round(cx) - 6, base - 1, 12, 2);
+    shadow(ctx, cx, base);
     blit(ctx, img, cx, base + 1 - hop);
   });
 }
@@ -146,14 +160,17 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
   const snow = m.weather === "雪";
   const outside = { phase: m.phase, weather: m.weather };
   const room = (id: "kids" | "garden" | "living" | "kitchen", r = full) => {
-    backdrop(ctx, m, id, MOMENT_W, MOMENT_H, (g) => paintRoom(g, id, r, m.season, snow, m.area, outside, m.homeKind));
+    backdrop(ctx, m, id, MOMENT_W, MOMENT_H, (_, g) => paintRoom(g, id, r, m.season, snow, m.area, outside, m.homeKind));
     if (m.phase !== "night") return;
     // Lit rooms stay warm at night; the garden does not.
     ctx.fillStyle = id === "garden" ? "rgba(11,16,48,0.45)" : "rgba(60,36,40,0.2)";
     ctx.fillRect(r.x, r.y, r.w, r.h);
   };
   const sky = () => {
-    skyColors(m.phase, m.weather).forEach((c, i) => px(0, i * 17, MOMENT_W, 17, c));
+    const air = ctx.createLinearGradient(0, 0, 0, 68);
+    skyColors(m.phase, m.weather).forEach((c, i, all) => air.addColorStop(i / (all.length - 1), c));
+    ctx.fillStyle = air;
+    ctx.fillRect(0, 0, MOMENT_W, 68);
   };
   /** Towns are painted in daylight; this brings them to the hour. */
   const dim = () => {
@@ -177,8 +194,8 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       blit(ctx, crib(), mid, FLOOR + 3);
       if (t < born) dots(px, mid - 5, FLOOR - 24, t);
       else {
-        sparkle(px, mid, FLOOR - 16, t - born);
-        for (let i = 0; i < 4; i++) heart(px, mid - 18 + i * 11 + Math.sin(t * 2 + i) * 3, 48 - (((t - born) * 12 + i * 11) % 40));
+        sparkle(ctx, mid, FLOOR - 16, t - born);
+        for (let i = 0; i < 4; i++) heart(ctx, mid - 18 + i * 11 + Math.sin(t * 2 + i) * 3, 48 - (((t - born) * 12 + i * 11) % 40));
       }
       break;
     }
@@ -194,9 +211,9 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
         break;
       }
       row(ctx, pair, mid, t, "calm", 19);
-      sparkle(px, mid, 34, t - meet);
-      heart(px, mid - 2, 30 + Math.sin(t * 3) * 2);
-      rain(px, t - meet, 34, ["#ffffff", "#ffc4d2", "#f7a8b8"], 22);
+      sparkle(ctx, mid, 34, t - meet);
+      heart(ctx, mid - 2, 30 + Math.sin(t * 3) * 2);
+      rain(ctx, t - meet, 34, ["#ffffff", "#ffc4d2", "#f7a8b8"], 22);
       break;
     }
     case "death": {
@@ -240,13 +257,13 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
     }
     case "newYear": {
       // The dark lifts from the garden, and the blossoms start to fall.
-      backdrop(ctx, m, "wedding", MOMENT_W, MOMENT_H, (g) => paintRoom(g, "garden", full, "春", false, m.area));
-      blit(ctx, tree(true, "春"), 20, 62);
-      blit(ctx, tree(true, "春"), MOMENT_W - 20, 62);
+      backdrop(ctx, m, "wedding", MOMENT_W, MOMENT_H, (_, g) => paintRoom(g, "garden", full, "春", false, m.area));
+      blit(ctx, blossom(), 20, 62);
+      blit(ctx, blossom(), MOMENT_W - 20, 62);
       row(ctx, cast, mid, t, t < 2.6 || t > 4.6 ? "calm" : "hop");
       const dark = Math.max(0, 1 - t / 2.6);
       if (dark > 0) px(0, 0, MOMENT_W, MOMENT_H, `rgba(20,26,58,${(Math.ceil(dark * 5) / 5) * 0.7})`);
-      else rain(px, t - 2.6, 46, ["#ffc4d2", "#ffe1e8", "#f7a8b8"], 14);
+      else rain(ctx, t - 2.6, 46, ["#ffc4d2", "#ffe1e8", "#f7a8b8"], 14);
       break;
     }
     case "quake": {
@@ -257,7 +274,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       const lit = t > 4.4 || (t > 4 && Math.floor(t * 12) % 2 === 0);
       if (!lit) px(-4, -2, MOMENT_W + 8, MOMENT_H + 4, "rgba(9,14,52,0.42)");
       row(ctx, cast, mid, t, t < 4.4 ? "talk" : "calm", 17);
-      rain(px, t, t < 3 ? 22 : 6, ["#d8ccb8", "#b7aa94"], 60, 1, 2);
+      rain(ctx, t, t < 3 ? 22 : 6, ["#d8ccb8", "#b7aa94"], 60, 1, 2);
       break;
     }
     case "birthday": {
@@ -272,7 +289,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
         if (t < blow) px(mid + x, FLOOR - 17 + (Math.floor(t * 8 + x) % 2), 1, 2, "#ffd274");
         else if (t < blow + 1.2) px(mid + x + Math.sin(t * 6 + x), FLOOR - 18 - (t - blow) * 9, 1, 2, "rgba(255,255,255,0.7)");
       }
-      if (t >= blow) rain(px, t - blow, 26, PARTY, 24, 2, 2);
+      if (t >= blow) rain(ctx, t - blow, 26, PARTY, 24, 2, 2);
       break;
     }
     case "move": {
@@ -283,7 +300,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       ctx.save();
       ctx.translate(mid - 48, -10);
       ctx.scale(1.5, 1.2);
-      backdrop(ctx, m, "cafe", 64, 66, (g) => paintTown(g, "cafe", { x: 0, y: 0, w: 64, h: 66 }, m.area, m.season, m.weather));
+      backdrop(ctx, m, "cafe", 64, 66, (_, g) => paintTown(g, "cafe", { x: 0, y: 0, w: 64, h: 66 }, m.area, m.season, m.weather));
       ctx.restore();
       px(0, 66, MOMENT_W, 18, "#cfc6b8");
       px(0, 66, MOMENT_W, 1, "#a39a8a");
@@ -297,14 +314,18 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       const there = 2;
       px(0, 0, MOMENT_W, MOMENT_H, "#86c6ec");
       if (t < there) sky();
-      else
-        // Slow beams of light in the sky, drawn row by row so their edges stay on the pixel grid.
-        for (let y = 0; y < 68; y++)
-          for (let x = 0; x < MOMENT_W; x += 2) {
-            const turn = (Math.atan2(y - 60, x - mid) / Math.PI) * 8 + t * 0.5;
-            if (((Math.floor(turn) % 2) + 2) % 2 === 0) px(x, y, 2, 1, "#a9d9f4");
-          }
-      backdrop(ctx, m, "office", MOMENT_W, 78, (g) => {
+      else {
+        // Slow beams of light turn in the sky behind the one who made it.
+        ctx.fillStyle = "#a9d9f4";
+        for (let i = 0; i < 8; i++) {
+          const a = ((i * 2 - t * 0.5) / 8) * Math.PI;
+          ctx.beginPath();
+          ctx.moveTo(mid, 60);
+          for (const side of [0, 1]) ctx.lineTo(mid + Math.cos(a + (side * Math.PI) / 8) * 160, 60 + Math.sin(a + (side * Math.PI) / 8) * 160);
+          ctx.fill();
+        }
+      }
+      backdrop(ctx, m, "office", MOMENT_W, 78, (_, g) => {
         for (const x of [0, 112]) paintTown(g, "office", { x, y: 0, w: 64, h: 78 }, m.area, m.season, m.weather);
       });
       px(0, 68, MOMENT_W, 16, "#cfc6b8");
@@ -314,8 +335,8 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
         break;
       }
       row(ctx, cast, mid, t, "hop");
-      sparkle(px, mid, FLOOR - 16, t - there);
-      rain(px, t - there, 22, PARTY, 24, 2, 2);
+      sparkle(ctx, mid, FLOOR - 16, t - there);
+      rain(ctx, t - there, 22, PARTY, 24, 2, 2);
       break;
     }
     case "fortune": {
@@ -333,36 +354,43 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
         px(47, y, 1, 1, "#ffffff");
       }
       if (t >= drop) {
-        sparkle(px, 48, FLOOR, t - drop);
-        rain(px, t - drop, 30, ["#ffd274", "#f2c14e", "#fff0b8"], 40, 3, 3);
+        sparkle(ctx, 48, FLOOR, t - drop);
+        rain(ctx, t - drop, 30, ["#ffd274", "#f2c14e", "#fff0b8"], 40, 3, 3);
       }
       break;
     }
   }
   ctx.setTransform(MOMENT_SHARP, 0, 0, MOMENT_SHARP, 0, 0);
-  curtain(px, Math.min(1, t / 0.6, (MOMENT_SECONDS[m.kind] - t) / 0.7));
+  curtain(ctx, Math.min(1, t / 0.6, (MOMENT_SECONDS[m.kind] - t) / 0.7));
 }
 
 /** A round opening that grows at the start and closes at the end; `open` runs from 0 to 1. */
-function curtain(px: Paint, open: number): void {
+function curtain(ctx: Ctx, open: number): void {
   if (open >= 1) return;
-  const radius = Math.max(0, open) * 100;
-  for (let y = 0; y < MOMENT_H; y += 2) {
-    const dy = (y + 1 - MOMENT_H / 2) * 1.1;
-    const half = radius > Math.abs(dy) ? Math.round(Math.sqrt(radius * radius - dy * dy) / 2) * 2 : 0;
-    px(0, y, MOMENT_W / 2 - half, 2, "#1f1a17");
-    px(MOMENT_W / 2 + half, y, MOMENT_W / 2 - half, 2, "#1f1a17");
-  }
+  ctx.fillStyle = "#1f1a17";
+  ctx.beginPath();
+  ctx.rect(0, 0, MOMENT_W, MOMENT_H);
+  ctx.ellipse(MOMENT_W / 2, MOMENT_H / 2, Math.max(0, open) * 100, Math.max(0, open) * 91, 0, 0, Math.PI * 2);
+  ctx.fill("evenodd");
 }
 
 /** Rays that burst from a point and are gone within a second. */
-function sparkle(px: Paint, x: number, y: number, age: number): void {
+function sparkle(ctx: Ctx, x: number, y: number, age: number): void {
   if (age < 0 || age > 0.8) return;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.globalAlpha = 1 - age;
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     const far = 8 + age * 44;
-    px(x + Math.cos(a) * far, y + Math.sin(a) * far, 2, 2, i % 2 ? "#ffffff" : "#ffd274");
+    ctx.strokeStyle = i % 2 ? "#ffffff" : "#ffd274";
+    ctx.lineWidth = 1.6 - age;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * far, y + Math.sin(a) * far);
+    ctx.lineTo(x + Math.cos(a) * (far + 4), y + Math.sin(a) * (far + 4));
+    ctx.stroke();
   }
+  ctx.restore();
 }
 
 /** Three dots that come one by one: waiting. */
@@ -375,8 +403,7 @@ function walk(ctx: Ctx, m: Member, from: number, to: number, t: number, seconds:
   const x = from + (to - from) * Math.min(1, t / seconds);
   const frames = framesFor(m).walk;
   const img = frames[Math.floor(t * 8) % frames.length];
-  ctx.fillStyle = "rgba(0,0,0,0.22)";
-  ctx.fillRect(Math.round(x) - 6, FLOOR - 1, 12, 2);
+  shadow(ctx, x, FLOOR);
   ctx.save();
   ctx.translate(Math.round(x), 0);
   ctx.scale(to < from ? -1 : 1, 1);
@@ -384,12 +411,13 @@ function walk(ctx: Ctx, m: Member, from: number, to: number, t: number, seconds:
   ctx.restore();
 }
 
-function heart(px: Paint, x: number, y: number, c = "#e8452c"): void {
-  px(x, y, 2, 2, c);
-  px(x + 3, y, 2, 2, c);
-  px(x, y + 1, 5, 1, c);
-  px(x + 1, y + 2, 3, 1, c);
-  px(x + 2, y + 3, 1, 1, c);
+function heart(ctx: Ctx, x: number, y: number, c = "#e8452c"): void {
+  ctx.fillStyle = c;
+  ctx.beginPath();
+  ctx.moveTo(x + 2.5, y + 4.6);
+  ctx.bezierCurveTo(x - 1.6, y + 1.8, x + 0.2, y - 1.4, x + 2.5, y + 0.8);
+  ctx.bezierCurveTo(x + 4.8, y - 1.4, x + 6.6, y + 1.8, x + 2.5, y + 4.6);
+  ctx.fill();
 }
 
 /** Small marks for the same moments, for lists. */
