@@ -145,6 +145,23 @@ const boxes = lazy(() => built(26, 20, (px) => {
     px.round(x + 1, y + h - 2.4, w * 0.28, 1.4, 0.2, tone(c, 0.2));
   }
 }));
+/** A moving van, facing right. */
+const van = lazy(() => built(44, 27, (px) => {
+  px.round(0, 1, 29, 21, 1.4, "#f6f1e6");
+  px.fade(1, 15, 27, 6, ["#efe6d4", "#dccfb8"]);
+  px(0.6, 8, 27.8, 4, "#e8743b");
+  px.shape([[10, 13.6], [14.5, 10], [19, 13.6], [17.6, 13.6], [17.6, 17.4], [11.4, 17.4], [11.4, 13.6]], "#c8402f"); // a house on its side
+  px(13.4, 14.6, 2.2, 2.8, "#f6f1e6");
+  px.round(29.6, 7, 13.4, 15, 2.4, "#e8743b");
+  px.shape([[33, 9], [39.4, 9], [41.6, 14.2], [33, 14.2]], "#bfe2f2");
+  px(30.8, 16, 2.4, 0.7, "#8a3a1c");
+  px.oval(42.2, 18, 0.9, 1.3, "#ffe9a8");
+  px.round(0, 21, 43.6, 2, 0.8, "#4a4048");
+  for (const x of [8, 35.5]) {
+    px.disc(x, 22.8, 3.8, "#2b2430");
+    px.disc(x, 22.8, 1.7, "#c9ced6");
+  }
+}));
 const blossom = lazy(() => tree(true, "春"));
 const drum = lazy(() => built(32, 34, (px) => {
   // a lottery drum on a stand, with a crank
@@ -655,10 +672,16 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       break;
     }
     case "move": {
-      // The family arrives and looks at its new house, in its own area.
-      const there = 2.4;
+      // The van pulls up, the family follows it, and everyone looks at the new house, in its own area.
+      const [parked, there] = [1.6, 2.6];
       sky();
+      if (m.phase !== "night" && m.weather === "晴れ") {
+        for (const [x, y, r] of [[26, 15, 5], [128, 11, 4], [158, 24, 3.4]]) {
+          for (const [dx, k] of [[-1.3, 0.7], [0, 1], [1.3, 0.75]]) dot(ctx, x + t * 0.9 + dx * r, y + (1 - k) * r, r * k, "rgba(255,255,255,0.85)");
+        }
+      }
       px(0, 50, MOMENT_W, 34, snow ? "#eef3f7" : "#8fbf6a");
+      for (const [x, foot] of [[20, 60], [158, 61]]) blit(ctx, tree(false, m.season), x, foot);
       ctx.save();
       ctx.translate(mid - 48, -10);
       ctx.scale(1.5, 1.2);
@@ -667,9 +690,12 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       px(0, 66, MOMENT_W, 18, "#cfc6b8");
       px(0, 66, MOMENT_W, 1, "#a39a8a");
       dim();
-      blit(ctx, boxes(), 20, FLOOR + 3);
+      const left = 1 - Math.min(1, t / parked);
+      const jolt = left > 0 ? Math.floor(t * 12) % 2 * 0.5 : 0;
+      ctx.drawImage(van(), 1 - left * left * 60, FLOOR - 23 - jolt, 44, 27);
       if (t < there) cast.slice(0, FRONT_ROW).forEach((p, i, list) => walk(ctx, p, -14 - (list.length - i) * 20, mid + 14 + (i - (list.length - 1) / 2) * 20, t, there));
       else row(ctx, cast, mid + 14, t, t < there + 2.4 ? "hop" : "calm");
+      if (t >= there) blit(ctx, boxes(), 14, FLOOR + 9);
       break;
     }
     case "career": {

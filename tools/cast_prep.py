@@ -4,6 +4,7 @@ from collections import deque
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageChops
 # usage: npm run cast -- <folder of the generated PNGs> [output folder]
+if len(sys.argv) < 2: sys.exit("usage: npm run cast -- <folder of the generated PNGs> [output folder]")
 RAW = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), '..', 'src', 'ui', 'pixel', 'cast')
 # name: (stage, sex, hair style it suits, recolour hair?)
@@ -50,7 +51,9 @@ def cut(name):
     bg = pad.crop((1, 1, w + 1, h + 1)).point(lambda v: 255 if v == 128 else 0)
     alpha = ImageChops.invert(bg).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
     rgba = im.convert('RGBA'); rgba.putalpha(alpha)
-    rgba = rgba.crop(alpha.point(lambda v: 255 if v > 24 else 0).getbbox())
+    box = alpha.point(lambda v: 255 if v > 24 else 0).getbbox()
+    if not box: sys.exit(f'{name}.png: nothing is left once the white background is cut away')
+    rgba = rgba.crop(box)
     H = 250 if name == 'baby' or name in ANIMALS else 380
     return open_gaps(rgba.resize((round(rgba.width * H / rgba.height), H), Image.LANCZOS), GAPS.get(name, []))
 def grow(px, alpha, seeds, tol):
@@ -83,6 +86,7 @@ def opened(m, n=2):
     for _ in range(n + 1): d = d | shift(d, 1, 0) | shift(d, -1, 0) | shift(d, 0, 1) | shift(d, 0, -1)
     return d & m
 info = {}
+files = {}  # written together at the end, so a stop halfway leaves the old set whole
 os.makedirs(OUT, exist_ok=True)
 for name, (stage, sex, style, tint) in CAST.items():
     im = cut(name); a = np.array(im).astype(float); px, alpha = a[..., :3], a[..., 3]
@@ -101,8 +105,8 @@ for name, (stage, sex, style, tint) in CAST.items():
     cloth = cloth & ~hair & (alpha > 120)
     if cloth.sum() > h * w * 0.4: cloth[:] = False
     mask = np.zeros((h, w, 3), np.uint8); mask[..., 0] = hair * 255; mask[..., 1] = cloth * 255
-    Image.fromarray(mask).filter(ImageFilter.GaussianBlur(0.6)).save(f'{OUT}/{name}.mask.png', optimize=True)
-    im.save(f'{OUT}/{name}.png', optimize=True)
+    files[f'{name}.mask.png'] = Image.fromarray(mask).filter(ImageFilter.GaussianBlur(0.6))
+    files[f'{name}.png'] = im
     info[name] = {'stage': stage, 'sex': sex, 'style': style, 'hair': [int(v) for v in href] if hair.any() else None, 'cloth': [int(v) for v in cref] if cloth.any() else None}
     print(name, im.size, 'hair', int(hair.sum()), 'cloth', int(cloth.sum()))
 for name, (stage, spot) in ANIMALS.items():
@@ -121,8 +125,9 @@ for name, (stage, spot) in ANIMALS.items():
         collar = opened(collar, 1); fur &= ~collar
         if collar.any(): cref = np.median(px[collar], axis=0)
     mask = np.zeros((h, w, 3), np.uint8); mask[..., 0] = fur * 255; mask[..., 1] = collar * 255
-    Image.fromarray(mask).filter(ImageFilter.GaussianBlur(0.6)).save(f'{OUT}/{name}.mask.png', optimize=True)
-    im.save(f'{OUT}/{name}.png', optimize=True)
+    files[f'{name}.mask.png'] = Image.fromarray(mask).filter(ImageFilter.GaussianBlur(0.6))
+    files[f'{name}.png'] = im
     info[name] = {'stage': stage, 'sex': 'male', 'style': '', 'hair': [int(v) for v in fref] if fur.any() else None, 'cloth': [int(v) for v in cref] if collar.any() else None}
     print(name, im.size, 'fur', int(fur.sum()), 'collar', int(collar.sum()))
+for file, image in files.items(): image.save(f'{OUT}/{file}', optimize=True)
 json.dump(info, open(f'{OUT}/cast.json', 'w'), indent=1)
