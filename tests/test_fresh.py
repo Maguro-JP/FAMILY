@@ -20,6 +20,9 @@ class FreshTest(unittest.TestCase):
             self.assertTrue(is_fresh(tmp))
             os.utime(source, (3000, 3000))
             self.assertFalse(is_fresh(tmp))
+            os.utime(source, (1000, 1000))
+            Path(tmp, "tsconfig.json").touch()  # it changes the build too
+            self.assertFalse(is_fresh(tmp))
 
 
 if __name__ == "__main__":

@@ -53,12 +53,13 @@ export function LogPanel({ world }: { world: World }) {
 export function TodayStrip({ world }: { world: World }) {
   const diary = [...world.log].reverse().find((e) => e.kind === "diary");
   const news = world.news[world.news.length - 1];
-  const awake = world.members.filter((m) => m.action !== "sleep").length;
+  const people = world.members.filter(isHuman);
+  const awake = people.filter((m) => m.action !== "sleep").length;
   return (
     <div className="today">
       <div className="today-card">
         <h3>いまの家</h3>
-        <p className="big">{awake}<small> / {world.members.length} 人が起きています</small></p>
+        <p className="big">{awake}<small> / {people.length} 人が起きています</small></p>
       </div>
       <div className="today-card diary-card">
         <h3>最新の日記</h3>
@@ -182,16 +183,16 @@ export function MoneyPanel({ world }: { world: World }) {
   const { money, home } = world;
   const workers = world.members.filter((m) => m.job);
   const hist = [...money.history, money.savings];
-  const max = Math.max(100, ...hist.map(Math.abs));
-  const points = hist.map((v, i) => `${(i / Math.max(1, hist.length - 1)) * 100},${50 - (v / max) * 45}`).join(" ");
+  const [low, high] = [Math.min(0, ...hist), Math.max(100, ...hist)];
+  const heightOf = (v: number) => 47 - ((v - low) / (high - low)) * 44;
+  const points = hist.map((v, i) => `${(i / Math.max(1, hist.length - 1)) * 100},${heightOf(v)}`).join(" ");
   return (
     <div className="money">
       <p className={`savings ${money.savings < 0 ? "minus" : ""}`}>
         貯金 <strong>{money.savings.toLocaleString()}</strong> 万円
       </p>
       <svg viewBox="0 0 100 50" className="spark" preserveAspectRatio="none" aria-label="貯金の移り変わり">
-        <line x1="0" y1="50" x2="100" y2="50" className="axis" />
-        <line x1="0" y1="25" x2="100" y2="25" className="zero" />
+        <line x1="0" y1={heightOf(0)} x2="100" y2={heightOf(0)} className="zero" />
         <polyline points={points} />
       </svg>
       <dl>

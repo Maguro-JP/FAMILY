@@ -81,6 +81,15 @@ describe("moving house", () => {
     return { world, text: applyChoice(world, createRng(1), id) };
   };
 
+  it("keeps an added room when the family moves somewhere cheaper, but not the old garden", () => {
+    const world = choosing("一戸建て", ["study"]);
+    world.pendingChoice!.options = [{ id: "cheaper", label: "家賃の安い所へ引っ越す" }];
+    applyChoice(world, createRng(1), "cheaper");
+    expect(world.home.kind).toBe("アパート");
+    expect(world.home.rooms).toContain("study");
+    expect(world.home.rooms).not.toContain("garden");
+  });
+
   it("never swaps the largest home for a smaller one", () => {
     const { world, text } = moving("二世帯住宅", "move");
     expect(world.home.kind).toBe("二世帯住宅");

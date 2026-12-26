@@ -163,17 +163,38 @@ const van = lazy(() => built(44, 27, (px) => {
   }
 }));
 const blossom = lazy(() => tree(true, "春"));
-const drum = lazy(() => built(32, 34, (px) => {
-  // a lottery drum on a stand, with a crank
+/** The lottery drum: a stand, and a wheel that turns around its middle (15, 15). */
+const drumStand = lazy(() => built(32, 34, (px) => {
   for (const x of [5, 25]) px.shape([[15, 12], [17, 12], [x + 2.6, 34], [x - 0.6, 34]], "#8a5a2b");
   px.round(3, 32.4, 26, 1.6, 0.6, "#6b4526");
-  const eight = (r: number): [number, number][] => Array.from({ length: 8 }, (_, i) => [15 + Math.cos((i + 0.5) * 0.7854) * r, 12 + Math.sin((i + 0.5) * 0.7854) * r]);
+}));
+const drumWheel = lazy(() => built(30, 30, (px) => {
+  const eight = (r: number): [number, number][] => Array.from({ length: 8 }, (_, i) => [15 + Math.cos((i + 0.5) * 0.7854) * r, 15 + Math.sin((i + 0.5) * 0.7854) * r]);
   px.shape(eight(13), "#e8452c");
   px.shape(eight(9.6), "#fff4e8");
-  for (const [x, y] of eight(12.4)) px.line([[15, 12], [x, y]], 0.8, "#f2c14e");
-  px.disc(15, 12, 2.2, "#c43a24");
-  px.line([[15, 12], [27.6, 12], [27.6, 15.4]], 1.1, "#8a5a2b");
-  px.disc(27.6, 16.2, 1.5, "#f2c14e");
+  for (const [x, y] of eight(12.4)) px.line([[15, 15], [x, y]], 0.8, "#f2c14e");
+  px.disc(15, 15, 2.2, "#c43a24");
+}));
+/** The tray the balls roll into. */
+const tray = lazy(() => built(17, 5, (px) => {
+  px.shape([[0.6, 1], [16.4, 1], [14.6, 4.6], [2.4, 4.6]], "#a8743c");
+  px.round(0, 0.4, 17, 1.3, 0.6, "#c99a5c");
+}));
+/** A wooden floor seen from the front. */
+const boards = lazy(() => built(MOMENT_W, MOMENT_H - 68, (px) => {
+  px.fade(0, 0, MOMENT_W, MOMENT_H - 68, ["#a06c38", "#7d5128"]);
+  px(0, 0, MOMENT_W, 1, "#c99a66");
+  for (const [x, slant] of [[14, -6], [52, -3], [88, 0], [124, 3], [162, 6]]) px.line([[x, 1], [x + slant, MOMENT_H - 68]], 0.4, "#6e4520");
+}));
+/** The red and white cloth hung for good occasions, with a wavy hem. */
+const festiveCloth = lazy(() => built(MOMENT_W, 22, (px) => {
+  for (let i = 0; i < 16; i++) {
+    const c = i % 2 ? "#fbf5ea" : "#d8392a";
+    px(i * 11, 0, 11.2, 17, c);
+    px.oval(i * 11 + 5.5, 17, 5.6, 3.6, c);
+    px(i * 11 + 8.4, 0, 2.6, 17, i % 2 ? "#e6dccb" : "#b92c20");
+  }
+  px(0, 0, MOMENT_W, 2, "#8a5a2b");
 }));
 
 const frame = lazy(() => built(34, 42, (px) => {
@@ -732,23 +753,45 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
       break;
     }
     case "fortune": {
-      // The drum turns, one golden ball drops, and the coins come down.
+      // The drum turns, slows, one golden ball drops, and gold light opens behind the family.
       const drop = 2.6;
-      px(0, 0, MOMENT_W, MOMENT_H, "#c43a24");
-      for (let i = 0; i < 11; i++) px(i * 16, 0, 8, MOMENT_H, "#d94a30");
-      px(0, 68, MOMENT_W, 16, "#8a5a2b");
-      px(0, 68, MOMENT_W, 1, "#b98a5a");
-      blit(ctx, drum(), 30, FLOOR + 2 + (t < drop - 0.5 ? Math.floor(t * 8) % 2 : 0));
-      row(ctx, cast, mid + 20, t, t < drop ? "calm" : "hop");
+      const [wx, wy] = [30, FLOOR - 20];
+      const wall = ctx.createLinearGradient(0, 0, 0, 68);
+      wall.addColorStop(0, "#7d2b22");
+      wall.addColorStop(1, "#c9573a");
+      ctx.fillStyle = wall;
+      ctx.fillRect(0, 0, MOMENT_W, 68);
+      if (t >= drop) rays(ctx, mid + 20, 46, t - drop);
+      ctx.drawImage(boards(), -1, 68, MOMENT_W + 2, MOMENT_H - 67);
+      ctx.drawImage(festiveCloth(), -1, -1, MOMENT_W + 2, 22);
+      lanterns(ctx, 0, MOMENT_W, 19, t);
+      blit(ctx, drumStand(), wx, FLOOR + 2);
+      // Two and a half turns, slower and slower until the ball is out.
+      const turn = (1 - Math.pow(1 - Math.min(1, t / drop), 2)) * Math.PI * 5;
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.rotate(turn);
+      ctx.drawImage(drumWheel(), -15, -15, 30, 30);
+      ctx.restore();
+      const hand: [number, number] = [wx + Math.cos(turn) * 9, wy + Math.sin(turn) * 9];
+      ctx.strokeStyle = "#6b4526";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(wx, wy);
+      ctx.lineTo(...hand);
+      ctx.stroke();
+      dot(ctx, ...hand, 1.6, "#f2c14e");
+      blit(ctx, tray(), 50, FLOOR + 6);
+      row(ctx, cast, mid + 22, t, t < drop ? "calm" : "hop", 19);
       if (t > drop - 0.5) {
-        const y = Math.min(FLOOR + 3, 58 + Math.pow((t - drop + 0.5) * 2, 2) * 16);
-        dot(ctx, 48, y + 2, 2.5, "#7a5210");
-        dot(ctx, 48, y + 2, 2.1, "#f2c14e");
-        dot(ctx, 47.3, y + 1.3, 0.6, "#fff6d2");
+        const y = Math.min(FLOOR + 1, 56 + Math.pow((t - drop + 0.5) * 2, 2) * 18);
+        dot(ctx, 50, y, 2.5, "#7a5210");
+        dot(ctx, 50, y, 2.1, "#f2c14e");
+        dot(ctx, 49.3, y - 0.7, 0.6, "#fff6d2");
       }
       if (t >= drop) {
-        sparkle(ctx, 48, FLOOR, t - drop);
-        rain(ctx, t - drop, 30, ["#ffd274", "#f2c14e", "#fff0b8"], 40, 3, 3);
+        sparkle(ctx, 50, FLOOR, t - drop);
+        rain(ctx, t - drop, 34, ["#ffd274", "#f2c14e", "#fff0b8", "#ff9d8a", "#ffffff"], 40, 3, 3);
       }
       break;
     }
@@ -765,6 +808,28 @@ function curtain(ctx: Ctx, open: number): void {
   ctx.rect(0, 0, MOMENT_W, MOMENT_H);
   ctx.ellipse(MOMENT_W / 2, MOMENT_H / 2, Math.max(0, open) * 100, Math.max(0, open) * 91, 0, 0, Math.PI * 2);
   ctx.fill("evenodd");
+}
+
+/** Slow golden beams that spread from behind the family. */
+function rays(ctx: Ctx, x: number, y: number, age: number): void {
+  const reach = Math.min(1, age / 0.6) * 150;
+  const light = ctx.createRadialGradient(x, y, 4, x, y, Math.max(5, reach));
+  light.addColorStop(0, "rgba(255,226,140,0.95)");
+  light.addColorStop(1, "rgba(255,196,84,0.1)");
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, MOMENT_W, 68);
+  ctx.clip();
+  ctx.fillStyle = light;
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + age * 0.12;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(a) * reach, y + Math.sin(a) * reach);
+    ctx.lineTo(x + Math.cos(a + 0.23) * reach, y + Math.sin(a + 0.23) * reach);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /** Rays that burst from a point and are gone within a second. */

@@ -60,6 +60,12 @@ describe("a save with missing parts", () => {
     expect(migrateWorld(structuredClone(raw))).toEqual(raw);
   });
 
+  it("gives a home without its rooms the rooms of its kind back, and keeps the added ones", () => {
+    const world = generateWorld(4);
+    const opened = migrateWorld({ ...world, home: { ...world.home, kind: "一戸建て", rooms: ["study", "attic"] } })!;
+    expect(opened.home.rooms).toEqual(["bedroom", "kids", "kitchen", "living", "garden", "study"]);
+  });
+
   it("refuses a save without a family", () => {
     for (const bad of [null, {}, [], "x", { ...savedWorld(), members: [] }, { ...savedWorld(), members: [null] }, { ...savedWorld(), minutes: "7" }]) {
       expect(migrateWorld(bad)).toBeNull();

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateWorld } from "../sim/family";
-import { archiveWorld, backupLabel, loadPreviousWorld, loadSavedWorld, loadWorld, saveWorld, startOver, swapWithPrevious } from "./storage";
+import { archiveWorld, backupLabel, browserCopyUnreadable, loadPreviousWorld, loadSavedWorld, loadWorld, saveWorld, startOver, swapWithPrevious } from "./storage";
 
 /** localStorage belongs to one origin, and the port is part of it: a restart opens an empty one. */
 function openOnNewPort() {
@@ -109,6 +109,14 @@ describe("家族の保存と読み込み", () => {
     );
     expect(await startOver()).toBe(false);
     expect((await loadSavedWorld())?.seed).toBe(1);
+  });
+
+  it("ブラウザに残る読めない記録を、記録が無いこととは区別する", () => {
+    expect(browserCopyUnreadable()).toBe(false);
+    localStorage.setItem("ai-family:world", JSON.stringify({ ...generateWorld(1), version: 99 }));
+    expect(browserCopyUnreadable()).toBe(true);
+    saveWorld(generateWorld(1));
+    expect(browserCopyUnreadable()).toBe(false);
   });
 
   it("バックアップの名前を、日付と時刻で見せる", () => {

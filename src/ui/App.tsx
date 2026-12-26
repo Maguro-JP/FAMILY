@@ -16,7 +16,7 @@ import { countMoments, digestByYear, digestStory, joinQuiet, newcomers } from ".
 import { diaryEntry } from "../sim/diary";
 import { clockStep } from "./clock";
 import { LINKED, linkWarning, nextLink } from "./link";
-import { archiveWorld, downloadWorld, loadPreviousWorld, loadSavedWorld, loadWorld, saveWorld, swapWithPrevious } from "./storage";
+import { archiveWorld, browserCopyUnreadable, downloadWorld, loadPreviousWorld, loadSavedWorld, loadWorld, saveWorld, swapWithPrevious } from "./storage";
 
 const WEATHER_ICON: Record<World["weather"], string> = { 晴れ: "☀", くもり: "☁", 雨: "☂", 雪: "❄", 台風: "🌀", 猛暑: "🔥" };
 
@@ -48,6 +48,7 @@ function Loader() {
     const local = loadWorld();
     loadSavedWorld().then((disk) => {
       const newest = [disk, local].filter((w): w is World => !!w).sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))[0];
+      if (!newest && browserCopyUnreadable()) return setUnreadable(new Error("ブラウザに残っている家族の記録を読めません（新しい版で作られた記録かもしれません）。"));
       setInitial(newest ?? generateWorld(randomSeed()));
     }, setUnreadable);
   }, []);
