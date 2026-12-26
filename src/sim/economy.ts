@@ -256,7 +256,8 @@ export function applyChoice(world: World, rng: Rng, optionId: string): string | 
   const id = option.id;
   let text = `${name}は「${option.label}」ことにしました。`;
   if (id === "cheaper") {
-    world.home = makeHome("アパート", cheaperArea(home.area), at);
+    const added = home.rooms.filter((r) => !LAYOUT[home.kind].rooms.includes(r));
+    world.home = makeHome("アパート", cheaperArea(home.area), at, added);
     text = `${world.familyName}家は${world.home.area}のアパートに引っ越しました。`;
   } else if (id === "sidejob" && who) {
     if (who.job) who.job = { ...who.job, income: Math.round(who.job.income + 60) };

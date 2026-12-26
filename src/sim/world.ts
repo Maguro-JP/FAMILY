@@ -250,6 +250,20 @@ function begin(world: World, member: Member, action: ActionId, minutes: number):
   }
 }
 
+/** Something from outside ends what a member is doing. Whoever was talking with them turns to something else. */
+export function interrupt(world: World, member: Member, action: ActionId, room: RoomId, minutes: number): void {
+  for (const m of world.members) {
+    if (m.partnerId !== member.id) continue;
+    m.partnerId = undefined;
+    m.remaining = 0;
+  }
+  member.partnerId = undefined;
+  member.says = undefined;
+  member.action = action;
+  member.room = room;
+  member.remaining = minutes;
+}
+
 export function pushLog(world: World, entry: LogEntry): void {
   world.log.push(entry);
   if (world.log.length > MAX_LOG) world.log.splice(0, world.log.length - MAX_LOG);
@@ -358,7 +372,10 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
   if (!night && ["talk", "hobby", "tv", "garden", "play", "splash"].includes(member.action)) scores[member.action] = (scores[member.action] ?? 0) - 14;
   // The member's own wish for today.
   if (member.intent && member.intent.day === dayOf(world.minutes) && !member.intent.done && !night) {
-    scores[member.intent.action] = (scores[member.intent.action] ?? 0) + 35;
+    const wish = member.intent.action;
+    const gardenOpen = wish === "garden" && world.home.rooms.includes("garden") && !badWeather;
+    // A wish adds to what can be done now; it does not make a garden, or a second round of cleaning.
+    if (scores[wish] !== undefined || gardenOpen) scores[wish] = (scores[wish] ?? 0) + 35;
   }
   if (night) {
     for (const key of Object.keys(scores) as ActionId[]) if (key !== "sleep") scores[key] = (scores[key] ?? 0) - 60;

@@ -90,14 +90,23 @@ function deaths(world: World, rng: Rng, year: number, say: Say, emit: Emit): voi
   }
 }
 
+/** Married to someone living, or widowed so lately that it is too soon to marry again. */
+function taken(world: World, m: Member): boolean {
+  if (!m.spouseId) return false;
+  const late = world.ancestors.find((a) => a.id === m.spouseId);
+  return !late || late.diedYear >= yearOf(world.minutes) - 1;
+}
+
 function marriages(world: World, rng: Rng, say: Say): void {
   for (const m of [...world.members]) {
-    if (!isHuman(m) || m.spouseId || m.age < 24 || m.age > 40 || rng() >= 0.25) continue;
+    if (!isHuman(m) || taken(world, m) || m.age < 24 || m.age > 40 || rng() >= 0.25) continue;
     // Someone of the same generation already married and living here holds the house.
     const heirTaken = world.members.some(
       (o) => o.id !== m.id && isHuman(o) && o.generation === m.generation && o.spouseId && o.parentIds.length > 0,
     );
     const hasParentsHere = m.parentIds.some((id) => world.members.some((o) => o.id === id));
+    const hasChildrenHere = world.members.some((o) => o.parentIds.includes(m.id));
+    if (heirTaken && hasChildrenHere) continue; // nobody marries away from their own children
     if (heirTaken && hasParentsHere) {
       world.members = world.members.filter((x) => x.id !== m.id);
       say(`${m.name}は結婚して家を出ました。`, m.id);
@@ -177,6 +186,7 @@ export function updateRoles(world: World): void {
     else if (kids.length > 0) m.role = male ? "父" : "母";
     else if (m.spouseId && here.has(m.spouseId)) m.role = male ? "夫" : "妻";
     else if (m.age < 18 || m.parentIds.some((id) => here.has(id))) m.role = male ? "息子" : "娘";
+    else if (m.spouseId) m.role = male ? "夫" : "妻"; // widowed
     else m.role = male ? "おじ" : "おば";
   }
 }

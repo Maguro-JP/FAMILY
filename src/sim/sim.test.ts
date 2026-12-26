@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { generateWorld, isPet } from "./family";
+import { generateWorld, isHuman, isPet } from "./family";
 import { createRng } from "./random";
 import { cleanLine, fallbackLine, speak, writeDiary } from "./voice";
-import { chooseAction, tick } from "./world";
+import { chooseAction, scoreActions, tick } from "./world";
 import type { World } from "./types";
 
 describe("generateWorld", () => {
@@ -133,7 +133,7 @@ describe("one minute steps", () => {
   });
 });
 
-import { deathChance, passYear, updateRoles } from "./lifecycle";
+import { deathChance, passYear, updateRoles, yearOf } from "./lifecycle";
 import { migrateWorld } from "./family";
 import { advance, MAX_CATCH_UP_MINUTES } from "./world";
 
@@ -402,7 +402,7 @@ describe("life outside the house", () => {
 });
 
 import { applyChoice, defaultOption, makeHome, roomIn, settleSeason } from "./economy";
-import { aiGodTurn, runGodEvent } from "./god";
+import { aiGodTurn, applyGodEvent, runGodEvent } from "./god";
 describe("home and money", () => {
   it("every new world has a home, savings and jobs for working adults", () => {
     for (let seed = 1; seed < 30; seed++) {
@@ -497,5 +497,61 @@ describe("god chat timing", () => {
     const next = obeyGod(w, text, readOrder(w, text), "よかろう。");
     runDueOrders(next, createRng(1));
     expect(next.money.savings).toBe(w.money.savings + 300);
+  });
+});
+
+describe("things that go on after a change", () => {
+  /** A couple of 30 without children. */
+  function couple() {
+    const world = generateWorld(1);
+    const [a, b] = world.members.filter(isHuman);
+    Object.assign(a, { age: 30, sex: "male", spouseId: b.id, parentIds: [] });
+    Object.assign(b, { age: 30, sex: "female", spouseId: a.id, parentIds: [] });
+    world.members = [a, b];
+    return { world, a, b };
+  }
+
+  it("a widowed person stays a husband or wife, and may marry again after a year", () => {
+    const { world, a, b } = couple();
+    world.members = [a];
+    const diedYear = yearOf(world.minutes);
+    world.ancestors.push({ id: b.id, name: b.name, role: "妻", sex: "female", generation: 2, parentIds: [], bornYear: 0, diedYear, ageAtDeath: 30 });
+    updateRoles(world);
+    expect(a.role).toBe("夫");
+    const weddings: number[] = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      const copy = structuredClone(world);
+      const rng = createRng(seed);
+      for (let year = 1; year <= 6; year++) {
+        copy.minutes += 4 * 1440;
+        passYear(copy, rng);
+        if (copy.members.find((m) => m.id === a.id)?.spouseId !== b.id) {
+          weddings.push(year);
+          break;
+        }
+      }
+    }
+    expect(weddings.length).toBeGreaterThan(0);
+    expect(Math.min(...weddings)).toBeGreaterThan(1);
+  });
+
+  it("whoever talks with a person who falls ill does not go on talking to nobody", () => {
+    const { world, a, b } = couple();
+    Object.assign(a, { action: "talk", partnerId: b.id, remaining: 20 });
+    Object.assign(b, { action: "talk", partnerId: a.id, remaining: 20 });
+    applyGodEvent(world, createRng(1), "cold", a.id);
+    expect(a).toMatchObject({ action: "rest", partnerId: undefined });
+    expect(b).toMatchObject({ remaining: 0, partnerId: undefined });
+  });
+
+  it("a wish for gardening needs a garden", () => {
+    const { world, a } = couple();
+    world.minutes = 10 * 60;
+    world.weather = "晴れ";
+    a.intent = { day: 1, action: "garden", label: "庭仕事" };
+    world.home = makeHome("アパート", "郊外", 0);
+    expect(scoreActions(world, a).garden).toBeUndefined();
+    world.home = makeHome("一戸建て", "郊外", 0);
+    expect(scoreActions(world, a).garden).toBeGreaterThan(0);
   });
 });

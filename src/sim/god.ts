@@ -9,7 +9,7 @@ import { feel, learn } from "./mind";
 import { remember } from "./persona";
 import { pick, type Rng } from "./random";
 import type { Choice, GodPolicy, Member, World } from "./types";
-import { pushLog } from "./world";
+import { interrupt, pushLog } from "./world";
 
 export interface GodEvent {
   id: string;
@@ -133,9 +133,7 @@ export function applyGodEvent(next: World, rng: Rng, id: string, targetId?: stri
       }
       const m = target ?? pick(rng, healthy);
       m.sickDays = 2;
-      m.action = "rest";
-      m.room = "bedroom";
-      m.remaining = 240;
+      interrupt(next, m, "rest", "bedroom", 240);
       feel(m, { worry: 15, joy: -15 });
       say(next, `風邪がはやり、${m.name}が寝込みました。`, m.id);
       break;
