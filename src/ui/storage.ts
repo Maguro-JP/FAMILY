@@ -27,6 +27,11 @@ const keepInBrowser = (key: string, value: string) => inBrowser((storage) => sto
 
 export const loadWorld = () => read(CURRENT_KEY);
 
+/** The browser holds a family that this version cannot read. */
+export function browserCopyUnreadable(): boolean {
+  return inBrowser((storage) => storage.getItem(CURRENT_KEY)) != null && loadWorld() === null;
+}
+
 /** Without the server the browser's copy is used; the reason goes to the console. */
 const withoutServer =
   <T>(fallback: T) =>

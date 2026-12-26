@@ -1,7 +1,7 @@
 import { freshMoney, makeHome, randomHome, updateJobs } from "./economy";
 import { createPersona } from "./persona";
 import { createRng, intBetween, pick, type Rng } from "./random";
-import type { Look, Member, Role, Sex, World } from "./types";
+import { ROOM_LABEL, type Look, type Member, type Role, type Sex, type World } from "./types";
 
 const FAMILY_NAMES = ["佐藤", "鈴木", "高橋", "田中", "伊藤", "渡辺", "山本", "中村", "小林", "加藤", "星野", "桜井"];
 const MALE_NAMES = ["健太", "翔", "大輝", "蓮", "悠真", "誠", "浩二", "勇", "陽太", "湊", "颯", "樹", "陸", "朔", "岳"];
@@ -265,6 +265,9 @@ function repair(w: World): World {
     return fill(m, createMember(spare, rng, { role: m.role, sex: m.sex ?? sexOf(m.role, rng), age, generation: 1, parentIds: [] }));
   });
   world.nextId = idsUpTo(world.members);
+  // Every home has at least the rooms of its kind: without a living room nobody could be placed.
+  const rooms = world.home.rooms.filter((r) => r in ROOM_LABEL && r !== "outside");
+  if (!home.rooms.every((r) => rooms.includes(r))) world.home.rooms = [...new Set([...home.rooms, ...rooms])];
   return world;
 }
 

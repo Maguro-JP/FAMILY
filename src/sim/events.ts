@@ -5,6 +5,7 @@ import { feel, learn, moodLabel } from "./mind";
 import { defaultIntent, remember } from "./persona";
 import { pick, type Rng } from "./random";
 import type { LogEntry, Member, NewsItem, Weather, World } from "./types";
+import { interrupt, pushLog } from "./world";
 
 /**
  * Things that happen to the family from outside: weather, seasonal outings,
@@ -113,8 +114,7 @@ const NEWS_TEMPLATES: ((r: Rng) => string)[] = [
 const WORRYING_WORDS = ["地震", "事故", "台風", "火事", "値上げ", "上がる", "大雨", "感染", "事件", "被害"];
 
 function say(world: World, text: string, kind: LogEntry["kind"], memberId?: string): void {
-  world.log.push({ at: world.minutes, memberId, text, kind });
-  if (world.log.length > 300) world.log.splice(0, world.log.length - 300);
+  pushLog(world, { at: world.minutes, memberId, text, kind });
 }
 
 function season(world: World): number {
@@ -200,9 +200,7 @@ function illness(world: World, rng: Rng, emit: Emit): void {
     const chance = (isElder(m) ? 0.04 : 0.015) * (winter ? 2 : 1);
     if (rng() >= chance) continue;
     m.sickDays = 1 + Math.floor(rng() * 2);
-    m.action = "rest";
-    m.room = "bedroom";
-    m.remaining = 240;
+    interrupt(world, m, "rest", "bedroom", 240);
     feel(m, { worry: 15, joy: -15 });
     say(world, `${m.name}が熱を出して寝込みました。`, "event", m.id);
     const carer = pick(rng, world.members.filter((o) => o.id !== m.id && isHuman(o) && o.age >= 10).concat(m));
@@ -238,9 +236,7 @@ function outing(world: World, rng: Rng, emit: Emit): void {
   const going = world.members.filter((m) => m.room !== "outside" && m.action !== "sleep" && m.sickDays === 0 && !isRobot(m));
   if (going.length < 2) return;
   for (const m of going) {
-    m.action = "outing";
-    m.room = "outside";
-    m.remaining = 150;
+    interrupt(world, m, "outing", "outside", 150);
     feel(m, { joy: 25, worry: -10 });
     if (!isPet(m)) remember(m, OUTING_MEMORIES[s], world.minutes);
   }
