@@ -20,6 +20,8 @@ export function overcast(weather: World["weather"]): boolean {
 
 /** Four colours from the top of the sky to the horizon. */
 export function skyColors(phase: Phase, weather: World["weather"]): string[] {
+  if (weather === "台風") return BANDS[phase].map((c) => mix(c, phase === "night" ? "#1c2130" : "#5f6b78", 0.82));
+  if (weather === "猛暑" && phase === "day") return ["#4fa6e0", "#8ccbe6", "#e2ecc8", "#fff0b0"];
   return BANDS[phase].map((c) => (overcast(weather) ? mix(c, phase === "night" ? "#2a2f45" : "#9fabb6", 0.65) : c));
 }
 
@@ -28,6 +30,14 @@ export function underSky(color: string, phase: Phase, weather: World["weather"])
   const [veil, strength] = VEIL[phase];
   const lit = mix(color, veil, strength);
   return overcast(weather) && phase !== "night" ? mix(lit, "#7f8b96", 0.35) : lit;
+}
+
+/** The light on the town's buildings and hills, multiplied over their daytime colours. */
+export function townLight(phase: Phase, weather: World["weather"]): string {
+  const light = { dawn: "#ffdfd2", day: "#ffffff", dusk: "#d99a94", night: "#5f6aa0" }[phase];
+  if (weather === "台風") return mix(light, "#59677a", phase === "night" ? 0.4 : 0.6);
+  if (weather === "猛暑" && phase === "day") return "#fff4d2";
+  return overcast(weather) && phase !== "night" ? mix(light, "#a9b6c4", 0.5) : light;
 }
 
 /** Somewhere from `a` (t = 0) to `b` (t = 1). */

@@ -10,6 +10,7 @@ import os
 import sys
 
 from .server import start_server
+from .single import AlreadyRunning, claim
 from .words import DEFAULT_MODEL, EchoWriter, LazyWriter, QwenWriter
 
 
@@ -20,6 +21,11 @@ def main(argv=None):
     parser.add_argument("--serve", action="store_true", help="server only, no window")
     parser.add_argument("--port", type=int, default=0)
     args = parser.parse_args(argv)
+
+    try:
+        lock = claim()  # held until the process ends
+    except AlreadyRunning:
+        return say_already_open(window=not args.serve)
 
     writer = EchoWriter() if args.echo else LazyWriter(lambda: QwenWriter(args.model))
     server = start_server(writer, args.port)
@@ -47,7 +53,20 @@ def main(argv=None):
     view.show()
     code = app.exec()
     server.close_family()  # the window closed: save the last state to disk
+    if lock:
+        lock.close()
     return code
+
+
+def say_already_open(window):
+    text = "AI FAMILY はもう開いています。開いているウィンドウを使ってください。"
+    print(text, flush=True)
+    if window:
+        from PySide6.QtWidgets import QApplication, QMessageBox
+
+        app = QApplication(sys.argv)  # noqa: F841  the message needs it alive
+        QMessageBox.information(None, "AI FAMILY", text)
+    return 1
 
 
 if __name__ == "__main__":

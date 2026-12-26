@@ -8,7 +8,7 @@ import { isElder, isHuman, isPet, isWorker } from "./family";
 import { remember } from "./persona";
 import { feel } from "./mind";
 import { pick, type Rng } from "./random";
-import type { AreaKind, Choice, ChoiceOption, Home, HomeKind, Member, Money, RoomId, World } from "./types";
+import type { AreaKind, Choice, ChoiceOption, Comfort, Home, HomeKind, Member, Money, RoomId, World } from "./types";
 
 export const AREA_INFO: Record<AreaKind, { cost: number; pay: number; park: string }> = {
   都会: { cost: 1.4, pay: 1.2, park: "広場" },
@@ -62,16 +62,58 @@ export function yearlyIncome(world: World): number {
   return world.members.reduce((sum, m) => sum + (m.job?.income ?? 0) + (isElder(m) ? 150 : 0), 0);
 }
 
-export function yearlyExpense(world: World): number {
-  const living = world.members.reduce((sum, m) => sum + (isPet(m) ? 15 : m.role === "ロボット" ? 10 : m.age < 18 ? 50 : 90), 0);
+/** What the family needs in a year before any extras. */
+function plainExpense(world: World): number {
+  const living = world.members.reduce((sum, m) => sum + (isPet(m) ? 20 : m.role === "ロボット" ? 15 : m.age < 18 ? 100 : 160), 0);
   return Math.round(living * AREA_INFO[world.home.area].cost) + world.home.housingCost;
 }
 
-/** Called once a sim day (a season): a quarter of the year's money moves. */
-export function settleSeason(world: World): void {
+/**
+ * How the family lives, from its savings against a plain year's expenses. The way back from
+ * saving hard, and from plenty, is a little longer than the way in, so it does not flicker.
+ */
+export function comfortOf(world: World): Comfort {
+  const years = world.money.savings / plainExpense(world);
+  const now = world.money.comfort;
+  if (years < (now === "節約" ? 0.4 : 0.1)) return "節約";
+  if (years >= (now === "ゆとり" ? 1.9 : 2.4)) return "ゆとり";
+  return "ふつう";
+}
+
+/** Families spend more when they have more, and cut back when money runs out. */
+export function yearlyExpense(world: World): number {
+  const plain = plainExpense(world);
+  if (comfortOf(world) === "節約") return Math.round(plain * 0.85);
+  const spare = Math.max(0, world.money.savings - plain * 1.2);
+  return Math.round(plain + spare * 0.4);
+}
+
+const TURNS: Record<Comfort, string> = {
+  節約: "家計が苦しくなり、節約の暮らしになりました。",
+  ふつう: "家計が落ち着きました。",
+  ゆとり: "家計にゆとりができました。",
+};
+
+/** Called once a sim day (a season): a quarter of the year's money moves. Returns a log line when the family starts to live differently. */
+export function settleSeason(world: World): string | undefined {
   const delta = (yearlyIncome(world) - yearlyExpense(world)) / 4;
   world.money.savings = Math.round(world.money.savings + delta);
+  const before = world.money.comfort;
+  const now = comfortOf(world);
+  world.money.comfort = now;
+  for (const m of world.members) {
+    if (!isHuman(m) || m.age < 13) continue;
+    if (now === "節約") feel(m, { worry: 12 });
+    if (now === "ゆとり") feel(m, { worry: -6, joy: 4 });
+  }
+  return before && before !== now ? TURNS[now] : undefined;
 }
+
+/** Raises shrink as pay goes up, and stop at the top. */
+function raised(income: number, rate: number): number {
+  return Math.round(income * (1 + rate * Math.max(0, 1 - income / TOP_INCOME)));
+}
+const TOP_INCOME = 1000;
 
 type Say = (text: string, memberId?: string) => void;
 type AskChoice = (choice: Choice) => void;
@@ -100,12 +142,12 @@ export function passYearMoney(world: World, rng: Rng, say: Say, ask: AskChoice):
       say(`${m.name}の勤め先がなくなり、仕事を探すことになりました。`, m.id);
       feel(m, { worry: 30, joy: -10 });
     } else if (roll < 0.2) {
-      m.job = { ...m.job, income: Math.round(m.job.income * 1.15) };
+      m.job = { ...m.job, income: raised(m.job.income, 0.15) };
       say(`${m.name}が昇進しました。年収は${m.job.income}万円に。`, m.id);
       feel(m, { joy: 25 });
       remember(m, "昇進した", world.minutes);
     } else {
-      m.job = { ...m.job, income: Math.round(m.job.income * (1 + rng() * 0.03)) };
+      m.job = { ...m.job, income: raised(m.job.income, rng() * 0.03) };
     }
   }
 
@@ -157,7 +199,7 @@ function pickYearlyChoice(world: World, rng: Rng): Choice | undefined {
     fallback: defaultOption(who, options),
     deadline: world.minutes + 60,
   });
-  if (savings < 0) {
+  if (comfortOf(world) === "節約") {
     return make("家計が苦しい", [
       { id: "cheaper", label: "家賃の安い家に移る" },
       { id: "sidejob", label: "副業を始める" },

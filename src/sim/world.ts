@@ -38,9 +38,17 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   walk: { label: "散歩している", room: (m) => (isPet(m) ? "garden" : "outside"), minutes: [15, 30], effect: { fun: 1.5, energy: -0.05 } },
   shop: { label: "買い物に出かけている", room: () => "outside", minutes: [40, 70], effect: { fun: 0.3, social: 0.3 } },
   play: { label: "公園で遊んでいる", room: () => "outside", minutes: [50, 90], effect: { fun: 1.8, social: 1.0, energy: -0.1 } },
+  splash: { label: "庭のプールで遊んでいる", room: () => "garden", minutes: [30, 60], effect: { fun: 1.8, social: 0.8, energy: -0.1 } },
+  snowman: { label: "庭で雪だるまを作っている", room: () => "garden", minutes: [35, 55], effect: { fun: 1.8, social: 0.8, energy: -0.1 } },
   friends: { label: "友だちと会っている", room: () => "outside", minutes: [60, 120], effect: { social: 2.2, fun: 1.0 } },
   idle: { label: "ぼんやりしている", room: () => "living", minutes: [10, 20], effect: { energy: 0.05 } },
 };
+
+/** What a member is doing, in words that fit the season. */
+export function actionLabel(action: ActionId, minutes: number): string {
+  if (action === "garden" && seasonOf(minutes) === "秋") return "庭の落ち葉をはいている";
+  return ACTIONS[action].label;
+}
 
 /** Base decay per simulated minute while awake. */
 const DECAY: Needs = { hunger: 0.12, energy: 0.08, fun: 0.1, social: 0.07 };
@@ -60,6 +68,16 @@ export function hourOf(minutes: number): number {
 
 export function dayOf(minutes: number): number {
   return Math.floor(minutes / 1440) + 1;
+}
+
+/** The paddling pool is out in the garden on summer days without rain. */
+export function poolIsOut(world: Pick<World, "minutes" | "weather" | "home">): boolean {
+  return world.home.rooms.includes("garden") && seasonOf(world.minutes) === "夏" && ["晴れ", "くもり", "猛暑"].includes(world.weather);
+}
+
+/** Snow lies in the garden, enough for a snowman. */
+export function snowLies(world: Pick<World, "weather" | "home">): boolean {
+  return world.home.rooms.includes("garden") && world.weather === "雪";
 }
 
 export function isWeekend(minutes: number): boolean {
@@ -122,7 +140,8 @@ function tickInPlace(next: World, rng: Rng, step: number, events: WorldEvent[]):
   const emit = (e: ThoughtRequest | PlanRequest | DecisionRequest) => events.push(e);
   // A new day is a new season; every fourth day a new year begins.
   if (dayOf(before) !== dayOf(next.minutes)) {
-    settleSeason(next);
+    const turn = settleSeason(next);
+    if (turn) pushLog(next, { at: next.minutes, text: turn, kind: "event" });
     if ((dayOf(next.minutes) - 1) % YEAR_DAYS === 0) passYear(next, rng, emit);
     else pushLog(next, { at: next.minutes, text: `季節は${seasonOf(next.minutes)}になりました。`, kind: "system" });
   }
@@ -136,7 +155,7 @@ function tickInPlace(next: World, rng: Rng, step: number, events: WorldEvent[]):
     member.remaining -= step;
   }
   for (const member of next.members) {
-    if (member.remaining <= 0) startNextAction(next, member, rng, events);
+    if (member.remaining <= 0 || (member.action === "splash" && !poolIsOut(next)) || (member.action === "snowman" && !snowLies(next))) startNextAction(next, member, rng, events);
   }
 
   // One diary per day, written at 22:00 by a member chosen in turn.
@@ -211,6 +230,8 @@ function startNextAction(world: World, member: Member, rng: Rng, events: WorldEv
     return;
   }
   if (action === "work" || action === "school" || action === "shop" || action === "friends") member.attended = { ...member.attended, [action]: dayOf(world.minutes) };
+  if (action === "snowman") member.snowman = dayOf(world.minutes);
+  if (action === "walk" && !isPet(member)) member.strolled = dayOf(world.minutes);
   if (action === "clean") {
     const day = dayOf(world.minutes);
     member.cleaned = { day, times: (member.cleaned?.day === day ? member.cleaned.times : 0) + 1 };
@@ -225,7 +246,7 @@ function begin(world: World, member: Member, action: ActionId, minutes: number):
   member.remaining = minutes;
   if (member.intent?.action === action) member.intent.done = true;
   if (changed && action !== "talk") {
-    pushLog(world, { at: world.minutes, memberId: member.id, text: `${member.name}は${ACTIONS[action].label}。`, kind: "action" });
+    pushLog(world, { at: world.minutes, memberId: member.id, text: `${member.name}は${actionLabel(action, world.minutes)}。`, kind: "action" });
   }
 }
 
@@ -263,7 +284,7 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
 
   const scores: Partial<Record<ActionId, number>> = {
     sleep: night ? 120 : (100 - energy) * 1.2 - 50,
-    eat: (100 - hunger) * 1.3 + (mealTime ? 35 : 0),
+    eat: (100 - hunger) * 1.3 + (mealTime ? 35 : hunger > 45 ? -35 : 0), // no eating all day between meals
     idle: 10 + member.feelings.sorrow * 0.4, // sad people sit still
   };
   if (member.sickDays > 0 && !night) return { rest: 200, eat: scores.eat, sleep: scores.sleep };
@@ -275,18 +296,24 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
   // Grown-ups and school kids rarely nap in the daytime unless exhausted.
   if (!night && energy > 20 && !isElder(member)) scores.sleep = (scores.sleep ?? 0) - 45;
   if (isPet(member)) {
+    scores.eat = (100 - hunger) * 1.3 + (mealTime ? 35 : 0);
     scores.walk = (100 - fun) * 0.9 - (["雨", "雪", "台風"].includes(world.weather) ? 70 : 0);
     scores.talk = (100 - social) * 0.6; // playing with the family
     return scores;
   }
-  scores.talk = (100 - social) * (0.5 + p.sociable) + member.feelings.joy * 0.15 + member.feelings.worry * 0.2;
-  scores.hobby = (100 - fun) * (0.5 + p.curious);
-  scores.tv = (100 - fun) * 0.6;
+  // Character shows even when nothing is lacking: some like company, some like quiet.
+  scores.talk = (100 - social) * (0.5 + p.sociable) + (p.sociable - 0.5) * 20 + member.feelings.joy * 0.15 + member.feelings.worry * 0.2;
+  scores.hobby = (100 - fun) * (0.5 + p.curious) + (p.curious - 0.5) * 16 + 5;
+  scores.tv = (100 - fun) * 0.6 + 1;
   const cleanings = member.cleaned?.day === dayOf(world.minutes) ? member.cleaned.times : 0;
   if (cleanings < (member.role === "ロボット" ? 3 : 1)) scores.clean = p.tidy * 35 + (member.role === "ロボット" ? 30 : 0);
   if ((isElder(member) || p.curious > 0.7) && world.home.rooms.includes("garden")) scores.garden = (100 - fun) * 0.7 + 10;
   if (hour === 19) scores.tv = (scores.tv ?? 0) + 40; // the evening news
   const badWeather = ["雨", "雪", "台風"].includes(world.weather);
+  const season = seasonOf(world.minutes);
+  if (season === "冬" && scores.garden !== undefined) scores.garden -= 25;
+  if (season === "冬" || badWeather) scores.tv += 5;
+  if (season === "秋") scores.hobby += 4;
   if (badWeather && scores.garden !== undefined) scores.garden -= 80;
   if (world.weather === "猛暑" && scores.garden !== undefined) scores.garden -= 30;
   if ((isWorker(member) || member.role === "ロボット") && [6, 11, 18].includes(hour)) scores.cook = 70;
@@ -295,15 +322,40 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
   // Life outside the house: shopping, the park, friends, walks.
   const today = dayOf(world.minutes);
   const daytime = hour >= 9 && hour < 18;
-  if (!badWeather) {
-    if ((isWorker(member) || isElder(member) || member.role === "ロボット") && hour >= 10 && hour < 18 && member.attended?.shop !== today)
-      scores.shop = 30 + (100 - fun) * 0.2 + (member.role === "ロボット" ? 15 : 0);
-    if (isChild(member) && member.age <= 12 && ((weekday && hour >= 15 && hour < 18) || (!weekday && daytime)))
-      scores.play = (100 - fun) * 0.8 + 25;
+  if (world.weather !== "台風") {
+    // Rain and snow keep people in, but not all of them; the midday sun of a heat wave does too.
+    const heat = world.weather === "猛暑" && hour >= 11 && hour < 16;
+    const wet = world.weather === "雨" || world.weather === "雪";
+    if ((isWorker(member) || isElder(member) || member.role === "ロボット") && hour >= 10 && hour < 20 && member.attended?.shop !== today)
+      scores.shop = 30 + (100 - fun) * 0.2 + (member.role === "ロボット" ? 15 : 0) - (wet ? 12 : 0) - (heat ? 10 : 0);
+    // Children play in the snow, but not in the rain.
+    if (isChild(member) && member.age <= 12 && world.weather !== "雨" && ((weekday && hour >= 15 && hour < 18) || (!weekday && daytime)))
+      scores.play = (100 - fun) * 0.8 + (world.weather === "雪" ? 32 : 25) - (heat ? 45 : 0);
     if (member.age >= 13 && member.age < 70 && member.role !== "ロボット" && member.attended?.friends !== today && (!weekday ? daytime : hour >= 17 && hour < 21))
-      scores.friends = (100 - social) * 0.6 + p.sociable * 30;
-    if ((hour >= 6 && hour < 8) || (hour >= 16 && hour < 18)) scores.walk = (100 - fun) * 0.4 + (isElder(member) ? 30 : 10);
+      scores.friends = (100 - social) * 0.6 + p.sociable * 60 - 8 - (wet ? 10 : 0);
+    // Walks: morning and late afternoon, any time in the cool seasons, and in the evening breeze in summer.
+    const strollHour = (hour >= 6 && hour < 8) || (hour >= 16 && hour < (season === "夏" ? 20 : 18)) || ((season === "春" || season === "秋") && daytime);
+    if (strollHour && !wet && !heat && member.strolled !== today)
+      scores.walk = (100 - fun) * 0.4 + (isElder(member) ? 30 : 10) + { 春: 18, 夏: 6, 秋: 16, 冬: -8 }[season];
   }
+  // Play in the garden. School children get there after school.
+  // A paddling pool: the hotter it is, the better.
+  const free = !isChild(member) || !weekday || hour >= 15;
+  if (isHuman(member) && member.age >= 3 && member.age <= 12 && daytime && hour >= 10 && free) {
+    if (poolIsOut(world)) scores.splash = (100 - fun) * 0.8 + (world.weather === "猛暑" ? 40 : 28);
+    // One snowman a day.
+    if (snowLies(world) && member.snowman !== today) scores.snowman = (100 - fun) * 0.8 + 38;
+  }
+  // Money shows in how the day is spent: free pleasures when it is short, shops and visits when there is plenty.
+  const comfort = world.money.comfort;
+  if (comfort === "節約") {
+    for (const a of ["shop", "friends"] as const) if (scores[a] !== undefined) scores[a] -= 18;
+    for (const a of ["walk", "garden"] as const) if (scores[a] !== undefined) scores[a] += 10;
+  } else if (comfort === "ゆとり") {
+    for (const a of ["shop", "friends"] as const) if (scores[a] !== undefined) scores[a] += 8;
+  }
+  // Something else for a change: the thing just done pulls less.
+  if (!night && ["talk", "hobby", "tv", "garden", "play", "splash"].includes(member.action)) scores[member.action] = (scores[member.action] ?? 0) - 14;
   // The member's own wish for today.
   if (member.intent && member.intent.day === dayOf(world.minutes) && !member.intent.done && !night) {
     scores[member.intent.action] = (scores[member.intent.action] ?? 0) + 35;

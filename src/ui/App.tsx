@@ -1,4 +1,5 @@
 import { SpectacleLayer } from "./SpectacleLayer";
+import type { Spectacle } from "../sim/spectacle";
 import { PixelHouse } from "./pixel/PixelHouse";
 import { ChoiceBanner, GodPanel, LogPanel, MoneyPanel, TodayStrip, type GodActions } from "./Panels";
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -8,10 +9,10 @@ import { ROOM_LABEL, type LogEntry, type Member, type World } from "../sim/types
 import { moodLabel } from "../sim/mind";
 import { checkLocalModel, chooseOption, choosePlan, createLocalGenerate, speak, talkToGod, thinkAbout, writeDiary, type Generate } from "../sim/voice";
 import { judgeChoice, obeyGod, runDueOrders, runGodEvent } from "../sim/god";
-import { ACTIONS, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
+import { actionLabel, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
 import { Portrait } from "./pixel/Portrait";
 import { momentIcon } from "./pixel/moments";
-import { countMoments, digestByYear } from "../sim/digest";
+import { countMoments, digestByYear, digestStory, joinQuiet, newcomers } from "../sim/digest";
 import { diaryEntry } from "../sim/diary";
 import { clockStep } from "./clock";
 import { LINKED, linkWarning, nextLink } from "./link";
@@ -265,7 +266,9 @@ function Host({ initial }: { initial: World }) {
 
   const startNewFamily = async () => {
     if (!confirm("いまの家族は「ひとつ前の家族」として保存され、ファイルにもバックアップを残してから新しい家族が生まれます。よろしいですか？")) return;
-    await archiveWorld(world);
+    if (!(await archiveWorld(world))) {
+      return setNotice({ text: "いまの家族をファイルに残せなかったので、新しい家族は始めていません。", retry: startNewFamily });
+    }
     await saveNow(); // a named backup of the current family before it is replaced
     setWorld(generateWorld(randomSeed()));
   };
@@ -301,7 +304,7 @@ function Host({ initial }: { initial: World }) {
 
   return (
     <>
-    <CatchUpPanel state={catchUp} />
+    <CatchUpPanel state={catchUp} members={world.members} />
     {warning && (
       <div className="link-warning" role="alert">
         <span>{warning}</span>
@@ -448,7 +451,7 @@ function describeAway(minutes: number): string {
   return `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
 }
 
-function CatchUpPanel({ state }: { state: CatchUpState }) {
+function CatchUpPanel({ state, members }: { state: CatchUpState; members: Member[] }) {
   if (!state.running && !state.digest) return null;
   return (
     <div className="overlay" role="dialog" aria-label="留守のあいだのできごと">
@@ -463,10 +466,11 @@ function CatchUpPanel({ state }: { state: CatchUpState }) {
           </>
         ) : (
           <>
+            <DigestFamily entries={state.digest!} members={members} />
             {state.digest!.length === 0 ? (
               <p>大きなできごとはありませんでした。いつもどおりの毎日でした。</p>
             ) : (
-              <DigestYears entries={state.digest!} />
+              <DigestYears entries={state.digest!} members={members} />
             )}
             <button onClick={state.close}>見守りに戻る</button>
           </>
@@ -478,12 +482,34 @@ function CatchUpPanel({ state }: { state: CatchUpState }) {
 
 const MOMENT_LABEL: Partial<Record<string, string>> = { birth: "誕生", death: "お別れ", wedding: "結婚", move: "住まい", career: "仕事", fortune: "幸運", quake: "地震" };
 
+/** The faces of the family as it is now, with the ones who joined while away marked. */
+function DigestFamily({ entries, members }: { entries: LogEntry[]; members: Member[] }) {
+  const fresh = newcomers(entries, members);
+  return (
+    <ul className="digest-family" aria-label="いまの家族">
+      {members.map((m) => (
+        <li key={m.id} className={fresh.has(m.id) ? "fresh" : undefined}>
+          <Portrait member={m} crop="head" scale={2.6} />
+          {fresh.has(m.id) && <b>新しい家族</b>}
+          <span>{m.name}</span>
+          <small>{m.age}歳</small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Moments without a scene of their own still get a picture. */
+const iconFor = (entry: LogEntry, kind: Spectacle["kind"] | null) => momentIcon(kind ?? (/結婚して家を出ました/.test(entry.text) ? "wedding" : "move"));
+
 /** Big moments up front, year by year; everyday happenings are folded away. */
-function DigestYears({ entries }: { entries: LogEntry[] }) {
+function DigestYears({ entries, members }: { entries: LogEntry[]; members: Member[] }) {
   const years = digestByYear(entries);
   const counts = countMoments(years);
+  const story = digestStory(years);
   return (
     <>
+      {story.length > 0 && <p className="digest-story">{story.join("")}</p>}
       {counts.length > 0 && (
         <div className="digest-counts">
           {counts.map(([kind, n]) => (
@@ -493,18 +519,23 @@ function DigestYears({ entries }: { entries: LogEntry[] }) {
           ))}
         </div>
       )}
-      {years.map((y) => (
+      {joinQuiet(years).map((y) => (
         <section key={y.year} className="digest-year">
-          <h3>{y.year}年目</h3>
-          {y.big.length === 0 && <p className="quiet">大きなできごとのない、おだやかな年でした。</p>}
+          <h3>{y.until > y.year ? `${y.year}〜${y.until}年目` : `${y.year}年目`}</h3>
+          {y.big.length === 0 && <p className="quiet">大きなできごとのない、おだやかな{y.until > y.year ? "日々" : "年"}でした。</p>}
           <ul>
             {y.big.map(({ entry, kind }, i) => (
               <li key={i}>
-                {kind ? <img src={momentIcon(kind)} alt="" /> : <span />}
+                <img src={iconFor(entry, kind)} alt="" />
                 <span>
                   <time>{formatClock(entry.at).replace(/^\d+年目 /, "")}</time>
                   {entry.text}
                 </span>
+                {members
+                  .filter((m) => m.id === entry.memberId)
+                  .map((m) => (
+                    <Portrait key={m.id} member={m} crop="head" scale={1.6} />
+                  ))}
               </li>
             ))}
           </ul>
@@ -531,7 +562,8 @@ function Viewer({ viewKey }: { viewKey: string }) {
       if (r.status === 204) return "PC 側で家族がまだ動いていません。";
       if (!r.ok) return "見られませんでした。PC の画面に出た番地を開き直してください。";
       const w = migrateWorld(await r.json());
-      if (w) setWorld(w);
+      if (!w) return "PC から届いた家族を表示できませんでした。PC の画面を確かめてください。";
+      setWorld(w);
       return null;
     };
     const load = () =>
@@ -651,7 +683,7 @@ function FamilyList({ world, onSelect }: { world: World; onSelect: (id: string) 
               <span>
                 {m.name}（{m.role}・{m.age}歳）
                 <span className="doing">
-                  {ACTIONS[m.action].label}・{moodLabel(m.feelings)}
+                  {actionLabel(m.action, world.minutes)}・{moodLabel(m.feelings)}
                 </span>
               </span>
             </button>
@@ -710,7 +742,7 @@ function MemberCard({ member, world, onClose }: { member: Member; world: World; 
             {member.name}（{member.role}・{member.age}歳）
           </h2>
           <p>
-            いま: {ACTIONS[member.action].label}（{ROOM_LABEL[member.room]}）
+            いま: {actionLabel(member.action, world.minutes)}（{ROOM_LABEL[member.room]}）
           </p>
           <p>
             趣味: {member.hobby}（腕前 {Math.floor(member.skill / 10)}段）

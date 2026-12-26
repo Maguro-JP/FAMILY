@@ -49,10 +49,17 @@ def say_why(error):
 
 
 def require_family(data):
-    """Raises ValueError unless the JSON is a world with a family in it."""
+    """Raises ValueError unless the JSON is a world with a family in it.
+
+    Asks for what `migrateWorld` (src/sim/family.ts) needs, so that nothing is kept that the window cannot
+    open. A version newer than this app passes: the window offers its rescue page for it.
+    """
     world = json.loads(data)
     members = world.get("members") if isinstance(world, dict) else None
-    if not members or not isinstance(members, list) or not isinstance(world.get("minutes"), (int, float)):
+    if not isinstance(members, list) or not any(isinstance(m, dict) and isinstance(m.get("role"), str) for m in members):
+        raise ValueError("no family in this save")
+    version = world.get("version")
+    if not isinstance(world.get("minutes"), (int, float)) or not isinstance(version, int) or version < 1:
         raise ValueError("no family in this save")
 
 

@@ -125,12 +125,14 @@ button { font: inherit; cursor: pointer; }
 .spectacle-card small { color: #888; }
 
 .spectacle-death { background: rgba(0, 0, 0, 0.8); }
-.spectacle-death .spectacle-title { color: #111; }
+.spectacle-death .spectacle-title { color: #2b3350; }
+.spectacle-death .spectacle-card { border-color: #2b3350; box-shadow: 8px 8px 0 #6b7280; }
+.spectacle-card .spectacle-note { color: #555; font-size: 14px; }
 
 .spectacle-quake .spectacle-card { animation: spec-shake 0.4s 4; }
 
 /* Gone only at the very end, so nothing invisible covers the buttons. The duration comes from SpectacleLayer. */
-@keyframes spec-fade { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes spec-fade { 0%, 97% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes spec-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes spec-bob { 50% { transform: translateY(-6px); } }
 @keyframes spec-shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
@@ -227,8 +229,8 @@ button { font: inherit; cursor: pointer; }
   .pixel-tag { font-size: 8px; padding: 0 4px; border-width: 1px; top: 2px; }
 }
 
-/* ---- Portraits, family list, moments and digest in the same pixel style ---- */
-canvas.portrait, .spectacle-stage, .digest img { image-rendering: pixelated; flex: none; }
+/* ---- Portraits, family list, moments and digest in the same style ---- */
+canvas.portrait, .spectacle-stage, .digest img { flex: none; }
 canvas.portrait { display: block; border: 2px solid var(--ink); }
 .family { display: grid; gap: 6px; }
 .family button { padding: 4px; gap: 10px; border: 2px solid transparent; }
@@ -239,7 +241,15 @@ canvas.portrait { display: block; border: 2px solid var(--ink); }
 .spectacle-card { padding: 0 0 14px; width: min(100%, 540px); max-width: none; overflow: hidden; }
 .spectacle-stage { display: block; width: 100%; aspect-ratio: 176 / 84; border-bottom: 3px solid var(--ink); }
 .spectacle-title { margin: 12px 0 4px; }
-.spectacle-card p { margin: 4px 20px 8px; }
+.spectacle-card p {
+  text-wrap: balance; margin: 4px 20px 8px; }
+.digest .digest-family { display: flex; flex-wrap: wrap; gap: 14px 10px; margin: 0 0 12px; }
+.digest-family li { position: relative; display: grid; justify-items: center; width: 64px; padding: 0; border: none; line-height: 1.35; }
+.digest-family span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; }
+.digest-family small { font-size: 11px; color: var(--grey); }
+.digest-family .fresh canvas { border-color: var(--red); }
+.digest-family b { position: absolute; top: -8px; padding: 0 4px; background: var(--red); color: #fff; font-size: 10px; white-space: nowrap; }
+.digest-story { margin: 0 0 12px; padding: 10px 14px; background: #fff4e8; border-left: 6px solid var(--orange); font-size: 15px; line-height: 1.8; }
 .digest-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .digest-counts span { display: flex; align-items: center; gap: 5px; background: #fff; border: 2px solid var(--ink); padding: 2px 8px; font-size: 13px; }
 .digest-counts b { color: var(--red); }
@@ -247,10 +257,31 @@ canvas.portrait { display: block; border: 2px solid var(--ink); }
 .digest-year { background: #fff; border: 2px solid var(--ink); padding: 8px 12px; margin-bottom: 8px; }
 .digest-year h3 { margin: 0 0 4px; font-size: 14px; color: var(--red); }
 .digest-year ul { margin: 0; }
-.digest-year li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: center; border: none; line-height: 1.45; }
+.digest-year li { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; border: none; line-height: 1.45; }
 .digest-year time { display: block; font-size: 11px; color: var(--grey); }
 .digest-year .quiet { margin: 0; font-size: 13px; color: var(--grey); }
 .digest-year details { font-size: 12.5px; margin-top: 4px; }
 .digest-year summary { cursor: pointer; color: var(--grey); }
 .digest-year details p { margin: 3px 0 3px 14px; }
-.digest > button { position: sticky; bottom: 0; width: 100%; padding: 10px; }
+.digest > button { position: sticky; bottom: -16px; width: 100%; padding: 10px; }
+
+/* On a computer the window never scrolls: the buttons stay in reach, and long lists scroll inside their own box. */
+@media (min-width: 861px) and (min-height: 600px) {
+  .app { height: 100vh; min-height: 0; }
+  .main { min-height: 0; }
+  .stage { overflow-y: auto; padding: 0 6px 6px 0; }
+  /* The map gives way so the cards under it are in view too: header, gaps and cards take about 200px. */
+  .stage .pixel-house { width: 100%; max-width: calc((100vh - 204px) * 1.6); align-self: center; box-sizing: border-box; }
+  .side { min-height: 0; }
+  .side > * { flex: none; }
+  .side > .card:not(.log) { flex: 0 1 auto; min-height: 150px; max-height: 58%; overflow-y: auto; }
+  .side > .log { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
+  .side > .log ul { flex: 1; min-height: 0; max-height: none; }
+}
+
+/* On a phone, the person you tap opens at the bottom of the screen, with the map still in view. */
+@media (max-width: 860px) {
+  .side > .member { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; max-height: 46vh; overflow-y: auto; border-width: 4px 0 0; border-top-color: var(--orange); padding-bottom: 20px; box-shadow: 0 -8px 24px rgba(31, 26, 23, 0.25); }
+  .side > .member .close { position: sticky; float: right; top: 0; right: 0; width: 44px; height: 44px; background: #fff; font-size: 24px; }
+  .app:has(.side > .member) { padding-bottom: 46vh; }
+}

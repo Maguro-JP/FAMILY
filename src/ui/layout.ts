@@ -46,7 +46,7 @@ export function areasFor(world: World): Partial<Record<AreaId, Area>> {
 }
 
 /** Where in a room each action happens (0..1 across the room), so people walk to the bed, table or TV. */
-const SPOT: Partial<Record<ActionId, number>> = { sleep: 0.2, rest: 0.2, eat: 0.3, cook: 0.15, tv: 0.75, hobby: 0.45, garden: 0.35 };
+const SPOT: Partial<Record<ActionId, number>> = { sleep: 0.2, rest: 0.2, eat: 0.3, cook: 0.15, tv: 0.75, hobby: 0.45, garden: 0.35, splash: 0.74, snowman: 0.74 };
 /** A person with a little air around them, in percent of the map (about 19 of 384 pixels). */
 const PERSON_WIDTH = 5;
 const WANDERS: ActionId[] = ["idle", "clean", "play", "walk", "talk"];
@@ -73,8 +73,8 @@ export function layout(world: World): Map<string, { x: number; y: number; area: 
     const gap = Math.min(0.8 / Math.max(1, people.length - 1), Math.max(0.16, PERSON_WIDTH / box.w));
     const spots = people.map((m, i) => {
       const slot = (i - (people.length - 1) / 2) * gap;
-      // Wandering actions drift every few minutes, so the family keeps moving around.
-      const drift = WANDERS.includes(m.action) ? (hash(`${m.id}:${Math.floor(world.minutes / 4)}`) - 0.5) * 0.5 : 0;
+      // Wandering actions drift every few minutes, so the family keeps moving around. A talk stays where it began.
+      const drift = WANDERS.includes(m.action) ? (hash(m.action === "talk" ? [m.id, m.partnerId].sort().join() : `${m.id}:${Math.floor(world.minutes / 4)}`) - 0.5) * 0.5 : 0;
       // A group is centred on its spot, moved inward when it would not fit.
       const half = (gap * (people.length - 1)) / 2;
       const base = Math.min(0.9 - half, Math.max(0.1 + half, (SPOT[m.action] ?? 0.5) + (people.length > 1 && gap * people.length > 0.6 ? 0 : drift)));

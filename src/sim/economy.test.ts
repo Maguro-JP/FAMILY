@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyChoice, decider, makeHome, passYearMoney } from "./economy";
+import { applyChoice, comfortOf, decider, makeHome, passYearMoney, settleSeason, yearlyExpense } from "./economy";
 import { generateWorld } from "./family";
 import { createRng } from "./random";
 import type { Choice, HomeKind, RoomId, World } from "./types";
@@ -91,5 +91,34 @@ describe("moving house", () => {
   it.each(["move", "area:都会"])("%s keeps the rooms that were added", (id) => {
     const { world } = moving("アパート", id, ["kids", "study"]);
     expect(world.home.rooms).toEqual(expect.arrayContaining(["kids", "study"]));
+  });
+});
+
+describe("living on what there is", () => {
+  const family = (savings: number): World => {
+    const world = generateWorld(5);
+    world.money = { ...world.money, savings, comfort: undefined };
+    return world;
+  };
+
+  it("saves hard when short, and spends more with plenty", () => {
+    const [short, middle, plenty] = [family(-100), family(700), family(6000)];
+    expect([short, middle, plenty].map(comfortOf)).toEqual(["節約", "ふつう", "ゆとり"]);
+    expect(yearlyExpense(short)).toBeLessThan(yearlyExpense(middle));
+    expect(yearlyExpense(plenty)).toBeGreaterThan(yearlyExpense(middle));
+  });
+
+  it("logs the turn once, not every season", () => {
+    const world = family(700);
+    settleSeason(world);
+    world.money.savings = -500;
+    expect(settleSeason(world)).toMatch(/節約/);
+    expect(settleSeason(world)).toBeUndefined();
+  });
+
+  it("does not let savings grow without end", () => {
+    const world = family(40000);
+    for (let season = 0; season < 80; season++) settleSeason(world);
+    expect(world.money.savings).toBeLessThan(10000);
   });
 });

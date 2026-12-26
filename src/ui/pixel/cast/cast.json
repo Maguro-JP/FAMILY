@@ -1,0 +1,352 @@
+{
+ "father": {
+  "stage": "adult",
+  "sex": "male",
+  "style": "short",
+  "hair": [
+   85,
+   71,
+   65
+  ],
+  "cloth": [
+   56,
+   63,
+   92
+  ]
+ },
+ "man-spiky": {
+  "stage": "adult",
+  "sex": "male",
+  "style": "spiky",
+  "hair": [
+   49,
+   49,
+   52
+  ],
+  "cloth": [
+   67,
+   86,
+   77
+  ]
+ },
+ "man-glasses": {
+  "stage": "adult",
+  "sex": "male",
+  "style": "short",
+  "hair": [
+   131,
+   77,
+   64
+  ],
+  "cloth": [
+   242,
+   143,
+   70
+  ]
+ },
+ "man-polo": {
+  "stage": "adult",
+  "sex": "male",
+  "style": "short",
+  "hair": null,
+  "cloth": [
+   60,
+   57,
+   57
+  ]
+ },
+ "mother": {
+  "stage": "adult",
+  "sex": "female",
+  "style": "long",
+  "hair": [
+   119,
+   87,
+   68
+  ],
+  "cloth": [
+   243,
+   231,
+   214
+  ]
+ },
+ "woman-long": {
+  "stage": "adult",
+  "sex": "female",
+  "style": "long",
+  "hair": [
+   65,
+   59,
+   59
+  ],
+  "cloth": [
+   51,
+   54,
+   75
+  ]
+ },
+ "woman-bun": {
+  "stage": "adult",
+  "sex": "female",
+  "style": "bun",
+  "hair": [
+   143,
+   83,
+   61
+  ],
+  "cloth": [
+   166,
+   140,
+   176
+  ]
+ },
+ "woman-bob": {
+  "stage": "adult",
+  "sex": "female",
+  "style": "bob",
+  "hair": [
+   60,
+   65,
+   86
+  ],
+  "cloth": [
+   120,
+   143,
+   87
+  ]
+ },
+ "boy": {
+  "stage": "child",
+  "sex": "male",
+  "style": "spiky",
+  "hair": [
+   55,
+   50,
+   53
+  ],
+  "cloth": [
+   208,
+   66,
+   61
+  ]
+ },
+ "boy-polo": {
+  "stage": "child",
+  "sex": "male",
+  "style": "short",
+  "hair": null,
+  "cloth": [
+   98,
+   137,
+   90
+  ]
+ },
+ "girl": {
+  "stage": "child",
+  "sex": "female",
+  "style": "bob",
+  "hair": [
+   93,
+   69,
+   61
+  ],
+  "cloth": [
+   254,
+   221,
+   114
+  ]
+ },
+ "girl-pigtails": {
+  "stage": "child",
+  "sex": "female",
+  "style": "long",
+  "hair": [
+   69,
+   58,
+   61
+  ],
+  "cloth": [
+   83,
+   107,
+   149
+  ]
+ },
+ "teen-boy": {
+  "stage": "teen",
+  "sex": "male",
+  "style": "spiky",
+  "hair": [
+   63,
+   61,
+   66
+  ],
+  "cloth": [
+   175,
+   172,
+   173
+  ]
+ },
+ "teen-boy-track": {
+  "stage": "teen",
+  "sex": "male",
+  "style": "short",
+  "hair": [
+   114,
+   81,
+   65
+  ],
+  "cloth": [
+   187,
+   58,
+   57
+  ]
+ },
+ "teen-girl": {
+  "stage": "teen",
+  "sex": "female",
+  "style": "long",
+  "hair": [
+   74,
+   70,
+   76
+  ],
+  "cloth": [
+   174,
+   200,
+   229
+  ]
+ },
+ "teen-girl-bob": {
+  "stage": "teen",
+  "sex": "female",
+  "style": "bob",
+  "hair": [
+   140,
+   92,
+   74
+  ],
+  "cloth": [
+   240,
+   191,
+   96
+  ]
+ },
+ "grandfather": {
+  "stage": "senior",
+  "sex": "male",
+  "style": "short",
+  "hair": null,
+  "cloth": [
+   123,
+   87,
+   66
+  ]
+ },
+ "grandfather-samue": {
+  "stage": "senior",
+  "sex": "male",
+  "style": "short",
+  "hair": null,
+  "cloth": [
+   53,
+   62,
+   89
+  ]
+ },
+ "grandmother": {
+  "stage": "senior",
+  "sex": "female",
+  "style": "bun",
+  "hair": null,
+  "cloth": [
+   196,
+   175,
+   204
+  ]
+ },
+ "grandmother-vest": {
+  "stage": "senior",
+  "sex": "female",
+  "style": "bob",
+  "hair": null,
+  "cloth": [
+   187,
+   70,
+   69
+  ]
+ },
+ "baby": {
+  "stage": "baby",
+  "sex": "male",
+  "style": "short",
+  "hair": [
+   90,
+   72,
+   65
+  ],
+  "cloth": [
+   212,
+   229,
+   247
+  ]
+ },
+ "dog": {
+  "stage": "dog",
+  "sex": "male",
+  "style": "",
+  "hair": [
+   218,
+   163,
+   108
+  ],
+  "cloth": [
+   86,
+   126,
+   190
+  ]
+ },
+ "cat": {
+  "stage": "cat",
+  "sex": "male",
+  "style": "",
+  "hair": [
+   205,
+   158,
+   113
+  ],
+  "cloth": [
+   208,
+   59,
+   58
+  ]
+ },
+ "dog-asleep": {
+  "stage": "dog-asleep",
+  "sex": "male",
+  "style": "",
+  "hair": [
+   210,
+   156,
+   110
+  ],
+  "cloth": null
+ },
+ "cat-asleep": {
+  "stage": "cat-asleep",
+  "sex": "male",
+  "style": "",
+  "hair": [
+   200,
+   153,
+   114
+  ],
+  "cloth": null
+ },
+ "robot": {
+  "stage": "robot",
+  "sex": "male",
+  "style": "",
+  "hair": null,
+  "cloth": null
+ }
+}

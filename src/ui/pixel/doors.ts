@@ -1,6 +1,6 @@
 /** Doors: their sprites (closed and open) and where they stand in each room. */
 import type { Sprite, Texture } from "pixi.js";
-import { sprite } from "./art";
+import { built } from "./builder";
 import { tex } from "./textures";
 
 export interface Door {
@@ -20,58 +20,66 @@ export const DOOR_AT: Record<string, number> = { bedroom: 0.76, kids: 0.76, stud
 export const ENTRANCE_ROOM = "living";
 export const ENTRANCE_AT = 0.43;
 
-export function entranceTextures(): { closed: Texture; open: Texture } {
-  const draw = (open: boolean) => sprite(16, 22, (px) => {
-    px(1, 0, 14, 2, "#5a3a26"); // little roof over the door
-    px(2, 2, 12, 17, "#5a3a26"); // frame
+type Pair = { closed: Texture; open: Texture };
+const drawn = new Map<string, Pair>();
+/** Each kind of door is drawn once and shared. */
+function once(kind: string, make: () => Pair): Pair {
+  const pair = drawn.get(kind) ?? make();
+  drawn.set(kind, pair);
+  return pair;
+}
+
+export const entranceTextures = () => once("entrance", drawEntrance);
+export const doorTextures = (gate: boolean) => once(gate ? "gate" : "door", () => drawDoor(gate));
+
+function drawEntrance(): Pair {
+  const draw = (open: boolean) => built(16, 22, (px) => {
+    px.round(2, 2, 12, 17, 0.6, "#5a3a26"); // frame
     if (open) {
-      px(3, 3, 10, 16, "#f6e7b8"); // daylight outside
-      px(3, 13, 10, 6, "#9fc6e0");
-      px(3, 3, 3, 16, "#c8412c"); // door swung open
-      px(3, 3, 1, 16, "#e8604a");
+      px.fade(3, 3, 10, 16, ["#fff3cf", "#f6e7b8"]); // daylight outside
+      px.fade(3, 13, 10, 6, ["#b9dcef", "#8fbcd9"]);
+      px.shape([[3, 3], [6.4, 4], [6.4, 18.2], [3, 19]], "#c8412c"); // door swung open
+      px.shape([[3, 3], [3.8, 3.2], [3.8, 18.8], [3, 19]], "#e8604a");
     } else {
       px(3, 3, 10, 16, "#c8412c");
-      px(5, 5, 6, 4, "#9fd0ee"); // small window
-      px(5, 5, 6, 1, "#ffffff");
-      px(4, 11, 8, 1, "#a8321f");
-      px(11, 12, 1, 2, "#f2c14e"); // handle
+      px.round(4.2, 10.4, 7.6, 7, 0.6, "#a8321f");
+      px.round(4.6, 10.9, 6.8, 6, 0.5, "#d2513b");
+      px.pane(5, 4.8, 6, 4); // small window
+      px.round(11.5, 10.6, 0.8, 2.4, 0.4, "#f2c14e"); // handle
     }
-    px(0, 19, 16, 3, "#7d8f5a"); // door mat
-    px(1, 20, 2, 1, "#2c2c2c"); // shoes on the mat
-    px(4, 20, 2, 1, "#2c2c2c");
+    px.shape([[1.4, 0], [14.6, 0], [15.6, 2.4], [0.4, 2.4]], "#6b4630"); // little roof over the door
+    px.round(0, 19, 16, 3, 1, "#7d8f5a"); // door mat
+    for (const x of [1.4, 4]) px.round(x, 20, 1.8, 1, 0.5, "#2c2c2c"); // shoes on the mat
   });
   return { closed: tex(draw(false)), open: tex(draw(true)) };
 }
 
-export function doorTextures(gate: boolean): { closed: Texture; open: Texture } {
+function drawDoor(gate: boolean): Pair {
   if (gate) {
-    const draw = (open: boolean) => sprite(10, 12, (px) => {
-      px(0, 0, 1, 12, "#e0d8c6");
-      px(9, 0, 1, 12, "#e0d8c6");
+    const draw = (open: boolean) => built(10, 12, (px) => {
       if (open) {
-        px(1, 2, 2, 9, "#f4efe4");
+        px.shape([[0.8, 2], [3, 3], [3, 11.4], [0.8, 12]], "#f4efe4");
       } else {
-        for (let x = 1; x < 9; x += 2) px(x, 2, 1, 10, "#f4efe4");
-        px(1, 4, 8, 1, "#f4efe4");
-        px(1, 9, 8, 1, "#f4efe4");
+        for (let x = 1.2; x < 8.4; x += 1.6) px.shape([[x, 2.8], [x + 0.55, 2], [x + 1.1, 2.8], [x + 1.1, 12], [x, 12]], "#f4efe4");
+        for (const y of [4.4, 9]) px(1, y, 8, 0.9, "#d8cfba");
       }
-    }, false);
+      for (const x of [0, 9]) px.round(x, 0, 1, 12, 0.5, "#e0d8c6");
+    });
     return { closed: tex(draw(false)), open: tex(draw(true)) };
   }
-  const draw = (open: boolean) => sprite(10, 17, (px) => {
-    px(0, 0, 10, 17, "#7a5236"); // frame
+  const draw = (open: boolean) => built(10, 17, (px) => {
+    px.round(0, 0, 10, 17, 0.6, "#7a5236"); // frame
     if (open) {
-      px(1, 1, 8, 16, "#2a2230"); // dark hallway behind
-      px(1, 12, 8, 5, "#3a3040");
-      px(1, 1, 2, 16, "#b9875a"); // door swung inward
-      px(1, 1, 1, 16, "#d4a372");
+      px.fade(1, 1, 8, 16, ["#2a2230", "#4a4050"]); // dark hallway behind
+      px.shape([[1, 1], [3.4, 1.8], [3.4, 16.2], [1, 17]], "#b9875a"); // door swung inward
+      px.shape([[1, 1], [1.7, 1.2], [1.7, 16.8], [1, 17]], "#d4a372");
     } else {
       px(1, 1, 8, 16, "#b9875a");
-      px(2, 2, 6, 6, "#c99566");
-      px(2, 10, 6, 6, "#c99566");
-      px(2, 2, 6, 1, "#d4a372");
-      px(2, 10, 6, 1, "#d4a372");
-      px(7, 9, 1, 1, "#f2c14e"); // knob
+      for (const y of [2, 9.8]) {
+        px.round(2, y, 6, 6.2, 0.6, "#a3744a");
+        px.round(2.4, y + 0.5, 5.2, 5.4, 0.5, "#c99566");
+      }
+      px.disc(8, 9, 0.6, "#f2c14e"); // knob
     }
   });
   return { closed: tex(draw(false)), open: tex(draw(true)) };
