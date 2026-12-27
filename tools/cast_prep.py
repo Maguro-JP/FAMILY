@@ -130,4 +130,6 @@ for name, (stage, spot) in ANIMALS.items():
     info[name] = {'stage': stage, 'sex': 'male', 'style': '', 'hair': [int(v) for v in fref] if fur.any() else None, 'cloth': [int(v) for v in cref] if collar.any() else None}
     print(name, im.size, 'fur', int(fur.sum()), 'collar', int(collar.sum()))
 for file, image in files.items(): image.save(f'{OUT}/{file}', optimize=True)
-json.dump(info, open(f'{OUT}/cast.json', 'w'), indent=1)
+# The list appears whole or not at all, even if this stops halfway.
+with open(f'{OUT}/cast.json.new', 'w') as f: json.dump(info, f, indent=1)
+os.replace(f'{OUT}/cast.json.new', f'{OUT}/cast.json')
