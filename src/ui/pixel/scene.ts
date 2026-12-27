@@ -7,6 +7,7 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import { seasonOf } from "../../sim/lifecycle";
 import type { Member, World } from "../../sim/types";
+import { isPet } from "../../sim/family";
 import { dayOf, placeOf } from "../../sim/world";
 import { areasFor, dayPhase, layout, ROAD_BAND, TOWN_BAND } from "../layout";
 import { heightOf, INK, widthOf } from "./art";
@@ -28,6 +29,7 @@ import { flecked, LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, shee
 import { clouds, moon, star, sun } from "./nature";
 import { mix, overcast, skyColors, townLight } from "./sky";
 import { TownLife, UMBRELLAS, umbrellaOf } from "./townlife";
+import { ballAt, pairUp } from "./catchball";
 import { WeatherLayer } from "./weather";
 import { aroundFurniture, standAt, type Block, type Floor } from "./floor";
 import { SCENE_FINE, sceneTexture, tex } from "./textures";
@@ -99,6 +101,9 @@ function goesIn(place: string, minutes: number): boolean {
   return (place === "office" || place === "school") && Math.floor((minutes % 1440) / 60) !== 12;
 }
 
+/** Whether someone is at the friend's house to see them. */
+const visits = (a: Actor) => a.area === "cafe" && !a.fadingOut && a.member.action === "friends" && !isPet(a.member);
+
 function hash(text: string): number {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
@@ -145,6 +150,9 @@ export class FamilyScene {
   private weather = new WeatherLayer();
   private birds = new Container();
   private townLife = new TownLife(this.people, this.birds);
+  /** Where the friend's house stands. */
+  private friendsPlace = { x: 0, w: 0 };
+  private balls: Sprite[] = [];
   private windy: Sprite[] = [];
   private clouds: Sprite[] = [];
   private sun = new Sprite();
@@ -222,6 +230,7 @@ export class FamilyScene {
     const road = toPx({ x: 0, ...ROAD_BAND, w: 100 });
     this.roadY = road.y + road.h / 2;
     this.walkY = road.y - 1;
+    if (areas.cafe) this.friendsPlace = toPx(areas.cafe);
     this.skyBottom = road.y - 10;
 
     // The town: its sky stays transparent so the real sky shows through.
@@ -593,6 +602,35 @@ export class FamilyScene {
 
   /* -------------------------- per-frame -------------------------- */
 
+  /** The friend comes out to those who have arrived at the friend's house. */
+  private stepVisit(dt: number): { x: number; speaking: boolean } | null {
+    const guests = [...this.actors.values()].filter((a) => a.path.length === 0 && visits(a)).map((a) => ({ x: a.x, y: a.y, age: a.member.age }));
+    return this.townLife.receive(dt, this.world!, guests, this.friendsPlace);
+  }
+
+  /** People at play in the same place throw one ball to each other. Returns who plays with whom. */
+  private stepCatch(): Map<string, Actor> {
+    const players = [...this.actors.values()].filter((a) => a.path.length === 0 && !a.fadingOut && a.area === "park" && a.member.action === "play" && !isPet(a.member));
+    const pairs = pairUp(players);
+    const mates = new Map<string, Actor>();
+    pairs.forEach(([left, right], i) => {
+      mates.set(left.id, right).set(right.id, left);
+      if (!this.balls[i]) {
+        const s = new Sprite(tex(heldFor("play")!.img));
+        s.anchor.set(0.5);
+        this.people.addChild(s);
+        this.balls[i] = s;
+      }
+      const ball = ballAt(this.clock + i * 0.7, left, right);
+      this.balls[i].position.set(ball.x, ball.y);
+      this.balls[i].rotation = ball.turn;
+      this.balls[i].zIndex = Math.max(left.y, right.y) + 0.5;
+      this.balls[i].tint = left.sprite.tint;
+    });
+    this.balls.forEach((s, i) => (s.visible = i < pairs.length));
+    return mates;
+  }
+
   private step(dt: number): void {
     if (!this.world) return;
     const S = this.scale;
@@ -611,6 +649,8 @@ export class FamilyScene {
       d.openFor = Math.max(0, d.openFor - dt);
       d.sprite.texture = d.openFor > 0 ? d.open : d.closed;
     }
+    const visit = this.stepVisit(dt);
+    const catches = this.stepCatch();
     const bubbles: Rect[] = [];
     for (const a of this.actors.values()) {
       a.clock += dt;
@@ -666,13 +706,16 @@ export class FamilyScene {
       const asleep = pose === "sleep";
       const held = m.role === "犬" || m.role === "猫" ? null : heldFor(m.action, seasonOf(this.world.minutes));
       // Things for work and school are carried on the way; tools appear once people get there.
-      const carrying = held && (settled || isTown(a.area)) ? held : null;
+      const mate = settled ? catches.get(a.id) : undefined;
+      const carrying = held && !mate && (settled || isTown(a.area)) ? held : null;
       const pet = m.role === "犬" || m.role === "猫";
       if (a.clock > a.blinkAt) a.blinkAt = a.clock + 2.5 + Math.random() * 3;
       const blink = a.blinkAt - a.clock < 0.12 ? 1 : 0;
       const partner = settled && m.action === "talk" && m.partnerId ? this.actors.get(m.partnerId) : undefined;
       const facing = partner?.area === a.area ? partner : undefined;
-      if (facing) a.facing = facing.x < a.x ? -1 : 1;
+      const friend = settled && visit && visits(a) ? visit : undefined;
+      const toward = facing ?? friend ?? mate;
+      if (toward) a.facing = toward.x < a.x ? -1 : 1;
       let frame: HTMLCanvasElement;
       if (moving) frame = a.frames[a.heading][Math.floor(a.clock * 8) % a.frames[a.heading].length];
       else if (asleep) frame = a.frames.sleep[Math.floor(a.clock * 0.8) % 2];
@@ -683,12 +726,14 @@ export class FamilyScene {
         const nodding = !speaking && !!facing.member.says && facing.clock < facing.speakUntil && a.clock % 1.7 < 0.25;
         frame = a.frames.talk[speaking ? Math.floor(a.clock * 6) % 2 : nodding ? 2 : 1];
       }
+      else if (friend) frame = a.frames.talk[friend.speaking ? (a.clock % 1.7 < 0.25 ? 2 : 1) : Math.floor(a.clock * 6) % 2];
+      else if (mate) frame = a.frames.talk[1];
       else if (settled && m.action === "cook" && !pet) frame = a.frames.back[0];
       else if (carrying && carrying.dx === 0) frame = a.frames.hold[blink];
       else frame = a.frames.front[blink];
       a.sprite.texture = tex(frame);
       // Pets keep facing the way they last walked; people turn back to the viewer.
-      a.sprite.scale.x = moving || pet || facing ? a.facing : 1;
+      a.sprite.scale.x = moving || pet || toward ? a.facing : 1;
       a.sprite.tint = this.night && isTown(a.area) && a.y <= this.roadY ? 0x9aa2cc : 0xffffff;
       // A slow breath while standing still keeps everyone alive.
       const breathe = settled && pose === "stand" && !pet && Math.sin(a.clock * 2.2) > 0.75 ? 1 : 0;
