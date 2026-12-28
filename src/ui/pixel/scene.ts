@@ -30,6 +30,7 @@ import { clouds, moon, star, sun } from "./nature";
 import { mix, overcast, skyColors, townLight } from "./sky";
 import { TownLife, UMBRELLAS, umbrellaOf } from "./townlife";
 import { ballAt, pairUp } from "./catchball";
+import { STROLL_SPEED, looksAtGoods, strollTo, strolls } from "./stroll";
 import { WeatherLayer } from "./weather";
 import { aroundFurniture, standAt, type Block, type Floor } from "./floor";
 import { SCENE_FINE, sceneTexture, tex } from "./textures";
@@ -498,6 +499,7 @@ export class FamilyScene {
         indoors = target;
         target = { x: toPx(place).x + toPx(place).w / 2, y: target.y - 4 };
       }
+      if (place && strolls(m.action, spot.area)) target.x = strollTo(spot.area, this.clock, hash(m.id), target.x, toPx(place));
       const floor = this.floors.get(spot.area);
       if (!seat && floor) {
         const others = taken.get(spot.area) ?? [];
@@ -682,7 +684,7 @@ export class FamilyScene {
         const dx = next.x - a.x;
         const dy = next.y - a.y;
         const dist = Math.hypot(dx, dy);
-        const stepLen = next.out ? DOOR_SPEED * dt : WALK_SPEED * dt * (a.path.length > 1 ? 1.6 : 1);
+        const stepLen = next.out ? DOOR_SPEED * dt : a.path.length === 1 && a.here === a.area && strolls(a.member.action, a.area) ? STROLL_SPEED * dt : WALK_SPEED * dt * (a.path.length > 1 ? 1.6 : 1);
         if (next.enter && dist < DOOR_NEAR) this.openDoor(next.door);
         if (dist <= stepLen) {
           a.x = next.x;
@@ -704,11 +706,14 @@ export class FamilyScene {
       const settled = !moving && a.path.length === 0;
       const pose: PoseKind = settled && a.seat ? a.seat.pose : "stand";
       const asleep = pose === "sleep";
-      const held = m.role === "犬" || m.role === "猫" ? null : heldFor(m.action, seasonOf(this.world.minutes));
+      const pet = m.role === "犬" || m.role === "猫";
+      // At noon those who came out of the office or the school eat what they brought along.
+      const lunch = settled && !a.indoors && (a.area === "office" || a.area === "school") && m.role !== "ロボット";
+      const held = pet ? null : heldFor(lunch ? "lunch" : m.action, seasonOf(this.world.minutes));
       // Things for work and school are carried on the way; tools appear once people get there.
       const mate = settled ? catches.get(a.id) : undefined;
-      const carrying = held && !mate && (settled || isTown(a.area)) ? held : null;
-      const pet = m.role === "犬" || m.role === "猫";
+      const shopping = settled && a.area === "shop" && m.action === "shop" && !pet && looksAtGoods(this.clock);
+      const carrying = held && !mate && !shopping && (settled || isTown(a.area)) ? held : null;
       if (a.clock > a.blinkAt) a.blinkAt = a.clock + 2.5 + Math.random() * 3;
       const blink = a.blinkAt - a.clock < 0.12 ? 1 : 0;
       const partner = settled && m.action === "talk" && m.partnerId ? this.actors.get(m.partnerId) : undefined;
@@ -728,7 +733,7 @@ export class FamilyScene {
       }
       else if (friend) frame = a.frames.talk[friend.speaking ? (a.clock % 1.7 < 0.25 ? 2 : 1) : Math.floor(a.clock * 6) % 2];
       else if (mate) frame = a.frames.talk[1];
-      else if (settled && m.action === "cook" && !pet) frame = a.frames.back[0];
+      else if (shopping || (settled && m.action === "cook" && !pet)) frame = a.frames.back[0];
       else if (carrying && carrying.dx === 0) frame = a.frames.hold[blink];
       else frame = a.frames.front[blink];
       a.sprite.texture = tex(frame);
