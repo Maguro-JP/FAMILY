@@ -44,6 +44,10 @@ const bowl = once(() => built(6, 4, (px) => {
   px.shape([[0, 1.2], [6, 1.2], [5.2, 3], [4, 3.7], [2, 3.7], [0.8, 3]], "#e8452c");
   px.round(1.9, 3.4, 2.2, 0.6, 0.2, "#c43a24");
 }));
+const riceBall = once(() => built(6, 5, (px) => {
+  px.shape([[3, 0], [3.7, 0.3], [5.9, 4], [5.4, 5], [0.6, 5], [0.1, 4], [2.3, 0.3]], "#ffffff");
+  px.round(1.9, 2.9, 2.2, 2.1, 0.2, "#2f3a33");
+}));
 const can = once(() => built(10, 6, (px) => {
   px.line([[4, 1.2], [6, 0.2], [8.6, 1.4], [8.6, 3.6]], 0.6, "#357099");
   px.shape([[3.6, 4.6], [0.4, 1.8], [1, 1.2], [4, 3]], "#4a90c2");
@@ -98,7 +102,7 @@ export const stool = once(() =>
 );
 
 /** What a person has in hand for an action, if anything. */
-export function heldFor(action: ActionId, season = ""): Held | null {
+export function heldFor(action: ActionId | "lunch", season = ""): Held | null {
   switch (action) {
     case "cook":
       return { img: pan(), dx: 9, dy: -11, motion: "toss", particle: "steam", every: 0.35, aside: 1 };
@@ -108,6 +112,8 @@ export function heldFor(action: ActionId, season = ""): Held | null {
       return { img: book(), dx: 0, dy: -6, motion: "still", particle: "note", every: 1.6 };
     case "eat":
       return { img: bowl(), dx: 0, dy: -7, motion: "bounce", particle: "steam", every: 0.9, aside: 9 };
+    case "lunch":
+      return { img: riceBall(), dx: 0, dy: -8, motion: "bounce" };
     case "garden":
       if (season === "秋") return { img: besom(), dx: 6, dy: -9, motion: "sweep", particle: "swept", every: 0.14, aside: 4 };
       return { img: can(), dx: -9, dy: -6, motion: "still", particle: "water", every: 0.12 };
