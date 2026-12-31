@@ -3,7 +3,7 @@ import type { ActionId } from "../../sim/types";
 import { tone } from "./art";
 import { built, type Pen } from "./builder";
 
-export type ParticleKind = "splash" | "swept" | "steam" | "dust" | "water" | "note" | "heart" | "petal" | "leaf";
+export type ParticleKind = "splash" | "swept" | "steam" | "dust" | "water" | "note" | "heart" | "petal" | "leaf" | "laugh";
 
 const once = <T,>(make: () => T) => {
   let value: T | undefined;
@@ -142,6 +142,7 @@ export const PARTICLES: Record<ParticleKind, { img: () => HTMLCanvasElement; vx:
   swept: { img: once(() => built(3, 3, (px) => px.shape([[0, 2.7], [0.4, 0.8], [2.9, 0], [2.2, 2.1]], "#d9642b"), false)), vx: 17, vy: -7, life: 0.6, sway: 2 },
   note: { img: once(() => built(4, 5, (px) => { px.line([[2.4, 4], [2.4, 0.4], [3.9, 1.6]], 0.6, "#1f1a17"); px.oval(1.5, 4.1, 1.2, 0.9, "#1f1a17"); }, false)), vx: 2, vy: -9, life: 1.8, sway: 5 },
   heart: { img: once(() => built(5, 4, (px) => { px.disc(1.3, 1.2, 1.3, "#e8452c"); px.disc(3.7, 1.2, 1.3, "#e8452c"); px.shape([[0.2, 1.9], [2.5, 0.9], [4.8, 1.9], [2.5, 4.4]], "#e8452c"); }, false)), vx: 0, vy: -10, life: 1.5, sway: 4 },
+  laugh: { img: once(() => built(8, 5, (px) => { for (const [a, b] of [[[1.4, 4.2], [0.4, 1.8]], [[4, 3.4], [4, 0.4]], [[6.6, 4.2], [7.6, 1.8]]] as const) px.line([[a[0], a[1]], [b[0], b[1]]], 1, "#f08a24"); })), vx: 0, vy: -3, life: 1, sway: 0 },
   petal: { img: once(() => built(2, 1, (px) => px.oval(1, 0.5, 1.1, 0.6, "#ffc4d2"), false)), vx: 5, vy: 7, life: 5, sway: 6 },
   leaf: { img: once(() => built(2, 2, (px) => { px.shape([[0, 1.9], [0.3, 0.6], [2.1, 0], [1.6, 1.5]], "#e88a34"); px.line([[0, 1.9], [1.6, 0.5]], 0.2, "#b4541f"); }, false)), vx: 6, vy: 9, life: 4, sway: 8 },
 };
