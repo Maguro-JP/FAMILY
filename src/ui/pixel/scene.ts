@@ -30,6 +30,7 @@ import { clouds, moon, star, sun } from "./nature";
 import { mix, overcast, skyColors, townLight } from "./sky";
 import { TownLife, UMBRELLAS, umbrellaOf } from "./townlife";
 import { ballAt, pairUp } from "./catchball";
+import { laughAt, pastimeOf, type Pastime } from "./pastime";
 import { STROLL_SPEED, looksAtGoods, strollTo, strolls } from "./stroll";
 import { WeatherLayer } from "./weather";
 import { aroundFurniture, standAt, type Block, type Floor } from "./floor";
@@ -87,6 +88,8 @@ interface Actor {
   stool: Sprite;
   /** Pose and depth once the walk is over; null means standing on the floor. */
   seat: Seat | null;
+  /** What someone idle has turned to, once they are there. */
+  pastime: Pastime;
   /** At work, at school or on the train: once there they go in, and only the name stays outside, at this spot. */
   indoors: { x: number; y: number } | null;
   nextParticle: number;
@@ -488,6 +491,7 @@ export class FamilyScene {
       seats.set(m.id, seat);
       taken.set(spot.area, [...(taken.get(spot.area) ?? []), seat]);
     }
+    let idlers = 0;
     for (const m of world.members) {
       const spot = spots.get(m.id);
       if (!spot) continue;
@@ -500,6 +504,13 @@ export class FamilyScene {
         target = { x: toPx(place).x + toPx(place).w / 2, y: target.y - 4 };
       }
       if (place && strolls(m.action, spot.area)) target.x = strollTo(spot.area, this.clock, hash(m.id), target.x, toPx(place));
+      let pastime: Pastime = "none";
+      if (place && !seat && spot.area === "living" && m.action === "idle" && !isPet(m) && m.role !== "ロボット" && m.age >= 3) {
+        const r = toPx(place);
+        const p = pastimeOf(idlers++, this.clock, r);
+        pastime = p.kind;
+        if (pastime !== "none") target = { x: p.x, y: r.y + wallHeight(r) + p.depth };
+      }
       const floor = this.floors.get(spot.area);
       if (!seat && floor) {
         const others = taken.get(spot.area) ?? [];
@@ -523,6 +534,7 @@ export class FamilyScene {
       actor.member = m;
       actor.seat = seat;
       actor.indoors = indoors;
+      actor.pastime = pastime;
       actor.frames = framesFor(m);
       const last = actor.path.length ? actor.path[actor.path.length - 1] : { x: actor.x, y: actor.y };
       if (Math.abs(last.x - target.x) > 0.5 || Math.abs(last.y - target.y) > 0.5) {
@@ -599,7 +611,7 @@ export class FamilyScene {
     cloud.anchor.set(0.5, 1);
     cloud.visible = false;
     this.ui.addChildAt(cloud, 0); // over the evening light, under names and talk
-    return { id: m.id, body, prop, umbrella, scarf, hat, stool: seat, seat: null, indoors: null, nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
+    return { id: m.id, body, prop, umbrella, scarf, hat, stool: seat, seat: null, indoors: null, pastime: "none", nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
   }
 
   /* -------------------------- per-frame -------------------------- */
@@ -709,7 +721,9 @@ export class FamilyScene {
       const pet = m.role === "犬" || m.role === "猫";
       // At noon those who came out of the office or the school eat what they brought along.
       const lunch = settled && !a.indoors && (a.area === "office" || a.area === "school") && m.role !== "ロボット";
-      const held = pet ? null : heldFor(lunch ? "lunch" : m.action, seasonOf(this.world.minutes));
+      const pastime = settled ? a.pastime : "none";
+      const watering = pastime === "plant";
+      const held = pet ? null : heldFor(lunch ? "lunch" : watering ? "garden" : m.action, watering ? "" : seasonOf(this.world.minutes));
       // Things for work and school are carried on the way; tools appear once people get there.
       const mate = settled ? catches.get(a.id) : undefined;
       const shopping = settled && a.area === "shop" && m.action === "shop" && !pet && looksAtGoods(this.clock);
@@ -733,7 +747,7 @@ export class FamilyScene {
       }
       else if (friend) frame = a.frames.talk[friend.speaking ? (a.clock % 1.7 < 0.25 ? 2 : 1) : Math.floor(a.clock * 6) % 2];
       else if (mate) frame = a.frames.talk[1];
-      else if (shopping || (settled && m.action === "cook" && !pet)) frame = a.frames.back[0];
+      else if (shopping || pastime === "window" || pastime === "books" || (settled && m.action === "cook" && !pet)) frame = a.frames.back[0];
       else if (carrying && carrying.dx === 0) frame = a.frames.hold[blink];
       else frame = a.frames.front[blink];
       a.sprite.texture = tex(frame);
@@ -742,7 +756,13 @@ export class FamilyScene {
       a.sprite.tint = this.night && isTown(a.area) && a.y <= this.roadY ? 0x9aa2cc : 0xffffff;
       // A slow breath while standing still keeps everyone alive.
       const breathe = settled && pose === "stand" && !pet && Math.sin(a.clock * 2.2) > 0.75 ? 1 : 0;
-      a.body.position.set(Math.round(a.x), Math.round(a.y) + breathe);
+      // Those at the television laugh at the same moment.
+      const laugh = pose === "sit" && m.action === "tv" && a.area === "living" ? laughAt(this.clock) : 0;
+      if (laugh && a.clock > a.nextParticle) {
+        a.nextParticle = a.clock + 2;
+        this.emit("laugh", a.x, a.y - a.sprite.height - 1);
+      }
+      a.body.position.set(Math.round(a.x), Math.round(a.y) + breathe - laugh * 1.2);
       a.body.zIndex = settled && a.seat ? a.seat.z : a.y;
       a.stool.visible = pose === "sit" && !!a.seat?.stool && m.age >= 3; // babies sit on the floor
       a.shadow.visible = pose === "stand" || a.stool.visible;
@@ -770,7 +790,9 @@ export class FamilyScene {
       if (carrying) {
         const wave = Math.sin(a.clock * 7);
         a.prop.texture = tex(carrying.img);
-        const side = moving ? -a.facing : 1;
+        // The plant is on their right, the can is drawn for the left.
+        const side = moving ? -a.facing : watering ? -1 : 1;
+        a.prop.scale.x = watering ? -1 : 1;
         // From the side the hand is in the middle of the body.
         const reach = moving && a.heading === "walk" && m.role !== "ロボット" ? 0.3 : 1;
         a.prop.x = Math.round(carrying.dx * reach) * side + (carrying.motion === "sweep" ? Math.round(wave * 2) : 0);
@@ -780,7 +802,7 @@ export class FamilyScene {
         a.prop.rotation = carrying.motion === "sweep" ? wave * 0.22 : 0;
         if (settled && carrying.particle && a.clock > a.nextParticle) {
           a.nextParticle = a.clock + (carrying.every ?? 1);
-          this.emit(carrying.particle, a.x + a.prop.x + (carrying.aside ?? 0) + (carrying.particle === "water" ? -5 : 0), a.y + a.prop.y + (carrying.particle === "dust" || carrying.particle === "swept" ? 8 : -3));
+          this.emit(carrying.particle, a.x + a.prop.x + (carrying.aside ?? 0) + (carrying.particle === "water" ? -5 * side : 0), a.y + a.prop.y + (carrying.particle === "dust" || carrying.particle === "swept" ? 8 : -3), side);
         }
       }
       if (settled && m.action === "talk" && m.feelings.joy > 60 && a.clock > a.nextParticle) {
@@ -908,14 +930,14 @@ export class FamilyScene {
     }
   }
 
-  private emit(kind: ParticleKind, x: number, y: number): void {
+  private emit(kind: ParticleKind, x: number, y: number, side = 1): void {
     if (this.particles.length > 80) return;
     const p = PARTICLES[kind];
     const s = new Sprite(tex(p.img()));
     s.anchor.set(0.5);
     s.position.set(x, y);
     this.fx.addChild(s);
-    this.particles.push({ s, x, vx: p.vx, vy: p.vy, life: p.life, max: p.life, sway: p.sway });
+    this.particles.push({ s, x, vx: p.vx * side, vy: p.vy, life: p.life, max: p.life, sway: p.sway });
   }
 }
 
