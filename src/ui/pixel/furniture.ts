@@ -254,7 +254,7 @@ export function furnitureIn(room: Exclude<RoomId, "outside">, r: Rect, season: s
       return pieces([
         // Sofa, table and rug make one place to sit.
         at(rug(70, 17, style.rug.living), [living.sofa[0], 33], { flat: true }),
-        at(comfort === "ゆとり" ? piece("aquarium", 32, { wood }) : piece(style.floorLiving ? "tansu" : "bookshelf", style.floorLiving ? 33 : 37, { wood }), living.shelf),
+        at(comfort === "ゆとり" ? piece("aquarium", 32, { wood }) : piece(style.floorLiving ? "tansu" : "bookshelf", style.floorLiving ? 33 : 37, { wood }), living.shelf), // `hasBooks` in pastime.ts tells which homes have the books
         ...(style.floorLiving
           ? [-17, 0, 17].map((dx) => at(piece("floor-chair", 18, { wood, cloth: style.sofa[0] }), [living.sofa[0] + dx, living.sofa[1] - 2]))
           : [at(piece("sofa", 30, { wood, cloth: style.sofa[0] }), living.sofa)]),

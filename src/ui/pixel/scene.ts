@@ -33,7 +33,7 @@ import { mix, overcast, skyColors, townLight } from "./sky";
 import { LAMP_XS, paintBackdrop, paintLamps, paintTown } from "./town";
 import { TownLife, UMBRELLAS, umbrellaOf } from "./townlife";
 import { ballAt, pairUp } from "./catchball";
-import { laughAt, pastimeOf, type Pastime } from "./pastime";
+import { hasBooks, laughAt, pastimeOf, type Pastime } from "./pastime";
 import { STROLL_SPEED, looksAtGoods, strollTo, strolls } from "./stroll";
 import { WeatherLayer } from "./weather";
 import { aroundFurniture, standAt, type Block, type Floor } from "./floor";
@@ -545,7 +545,7 @@ export class FamilyScene {
       if (place && strolls(m.action, spot.area)) target.x = strollTo(spot.area, this.clock, hash(m.id), target.x, place);
       let pastime: Pastime = "none";
       if (place && !seat && spot.area === "living" && m.action === "idle" && !isPet(m) && m.role !== "ロボット" && m.age >= 3) {
-        const p = pastimeOf(idlers++, this.clock, place);
+        const p = pastimeOf(idlers++, this.clock, place, hasBooks(world));
         pastime = p.kind;
         if (pastime !== "none") target = { x: p.x, y: floorOf(spot.area, place) + p.depth };
       }
