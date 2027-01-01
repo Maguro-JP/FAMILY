@@ -18,7 +18,10 @@ MAX_TITLES = 10
 
 
 def parse_titles(xml_bytes):
-    root = ET.fromstring(xml_bytes)
+    # A feed defines no entities of its own. One that does could make a few lines grow without end.
+    if b"<!ENTITY" in xml_bytes.replace(b"\0", b""):
+        raise ValueError("the feed defines entities")
+    root = ET.fromstring(xml_bytes)  # noqa: S314 - entities are refused above
     titles = [(item.findtext("title") or "").strip() for item in root.iter("item")]
     return [t for t in titles if t][:MAX_TITLES]
 

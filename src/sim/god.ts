@@ -14,23 +14,22 @@ import { interrupt, pushLog } from "./world";
 export interface GodEvent {
   id: string;
   label: string;
-  icon: string;
-  /** Short note for the button tooltip. */
+  /** What comes of it, shown on the button under the name. */
   note: string;
 }
 
 export const GOD_EVENTS: GodEvent[] = [
-  { id: "lottery", label: "宝くじ", icon: "🎫", note: "家計に300万円" },
-  { id: "bonus", label: "ボーナス", icon: "💴", note: "働く人の年収が少し上がる" },
-  { id: "expense", label: "急な出費", icon: "🧾", note: "家計から150万円" },
-  { id: "typhoon", label: "台風", icon: "🌀", note: "天気が台風になり、みんな不安に" },
-  { id: "snow", label: "大雪", icon: "❄", note: "天気が雪になる" },
-  { id: "quake", label: "地震", icon: "⚠️", note: "家族がおびえる。修理代がかかる" },
-  { id: "cold", label: "風邪の流行", icon: "🤧", note: "誰かが寝込む" },
-  { id: "heal", label: "病気が治る", icon: "💊", note: "寝込んでいる人が元気になる" },
-  { id: "visitor", label: "来客", icon: "🚪", note: "家にいる人がうれしくなる" },
-  { id: "offer", label: "仕事の誘い", icon: "📨", note: "働く人に転職の選択が来る" },
-  { id: "rumor", label: "うわさ話", icon: "🗞", note: "家族に新しい知識が広まる" },
+  { id: "lottery", label: "宝くじ", note: "家計に300万円" },
+  { id: "bonus", label: "ボーナス", note: "働く人の年収が少し上がる" },
+  { id: "expense", label: "急な出費", note: "家計から150万円" },
+  { id: "typhoon", label: "台風", note: "天気が台風になり、みんな不安に" },
+  { id: "snow", label: "大雪", note: "天気が雪になる" },
+  { id: "quake", label: "地震", note: "家族がおびえる。修理代がかかる" },
+  { id: "cold", label: "風邪の流行", note: "誰かが寝込む" },
+  { id: "heal", label: "病気が治る", note: "寝込んでいる人が元気になる" },
+  { id: "visitor", label: "来客", note: "家にいる人がうれしくなる" },
+  { id: "offer", label: "仕事の誘い", note: "働く人に転職の選択が来る" },
+  { id: "rumor", label: "うわさ話", note: "家族に新しい知識が広まる" },
 ];
 
 const RUMORS = ["駅前に新しいパン屋ができた", "来月お祭りがある", "川の向こうに星がよく見える丘がある", "商店街で福引きをやっている"];

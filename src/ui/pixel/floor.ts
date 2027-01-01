@@ -1,5 +1,5 @@
 /** Where people can stand and walk inside a room: around the furniture and clear of each other. */
-import type { Rect } from "./scenery";
+import type { Rect } from "../layout";
 import { isTown, type Waypoint } from "./route";
 
 type Point = { x: number; y: number };
@@ -10,6 +10,8 @@ export interface Block {
   right: number;
   top: number;
   bottom: number;
+  /** Something tall: between here and `top` it stands in front of whoever is behind it, up to the face. */
+  hides?: number;
 }
 
 export interface Floor {
@@ -38,9 +40,13 @@ export function room(p: Point, others: Point[]): number {
   return Math.min(APART, ...others.map((o) => Math.max(Math.abs(p.x - o.x), Math.abs(p.y - o.y) * DEPTH)));
 }
 
-/** The free spot nearest to `want` that covers nobody; in a packed room, the least crowded one. */
+const seen = (f: Floor, p: Point) => !f.blocks.some((b) => p.x > b.left + 3 && p.x < b.right - 3 && p.y > (b.hides ?? b.top) && p.y <= b.top);
+
+/** The free spot nearest to `want` that covers nobody and has nothing tall in front; in a packed room, the least crowded one. */
 export function standAt(want: Point, others: Point[], f: Floor): Point {
-  const spots = free(f, want) ? [want, ...squares(f)] : squares(f);
+  const all = free(f, want) ? [want, ...squares(f)] : squares(f);
+  const open = all.filter((p) => seen(f, p));
+  const spots = open.length ? open : all;
   if (!spots.length) return want;
   return spots.reduce((best, p) => {
     const gain = room(p, others) - room(best, others);

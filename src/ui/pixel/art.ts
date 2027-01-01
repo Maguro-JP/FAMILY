@@ -27,6 +27,11 @@ export function sprite(w: number, h: number, draw: (px: Paint) => void, outline 
 /** How many canvas pixels one scene pixel takes in a canvas made by fineCanvas (1 for plain sprites). */
 const density = new WeakMap<HTMLCanvasElement, number>();
 export const densityOf = (canvas: HTMLCanvasElement): number => density.get(canvas) ?? 1;
+/** Says how many canvas pixels one scene pixel takes in a canvas that was made elsewhere. */
+export function withDensity(canvas: HTMLCanvasElement, sharp: number): HTMLCanvasElement {
+  density.set(canvas, sharp);
+  return canvas;
+}
 /** Size in scene pixels, whatever the canvas resolution. */
 export const widthOf = (canvas: HTMLCanvasElement): number => canvas.width / densityOf(canvas);
 export const heightOf = (canvas: HTMLCanvasElement): number => canvas.height / densityOf(canvas);

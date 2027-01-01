@@ -9,11 +9,13 @@
     "preview": "vite preview",
     "test": "vitest run",
     "cast": "python3 tools/cast_prep.py",
+    "set": "python3 tools/set_prep.py",
     "typecheck": "tsc -b",
     "test:py": "python3 -m unittest discover -s tests -t .",
     "app": "npm run build && python3 -m family.app"
   },
   "dependencies": {
+    "lucide-react": "^1.98.0",
     "pixi.js": "^8.24.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

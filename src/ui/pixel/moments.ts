@@ -1,17 +1,21 @@
 /**
- * Short pixel-art scenes for the big moments, played by the family members themselves.
+ * Short scenes for the big moments, played by the family members themselves.
  * Each is painted on a small canvas from the time in seconds, so it needs no state.
  */
 import type { Spectacle } from "../../sim/spectacle";
 import type { AreaKind, HomeKind, Member, World } from "../../sim/types";
-import type { dayPhase } from "../layout";
+import { floorOf, type dayPhase } from "../layout";
 import { densityOf, heightOf, type Paint, refined, tone, widthOf } from "./art";
-import { built, type Pen } from "./builder";
+import { built } from "./builder";
 import { framesFor } from "./characters";
-import { tree } from "./nature";
+import { furnitureIn } from "./furniture";
+import { shade, sheets, stand, type Layers } from "./layers";
 import { browOf, neckOf } from "./people";
-import { paintRoom, paintTown, sheets, type Layers } from "./scenery";
+import { FREE_FROM } from "./plan";
+import { paintGardenView, paintRoom } from "./rooms";
+import { treeOf } from "./set";
 import { skyColors } from "./sky";
+import { paintBuilding } from "./town";
 
 export const MOMENT_W = 176;
 export const MOMENT_H = 84;
@@ -44,16 +48,16 @@ const smooth = (img: HTMLCanvasElement): HTMLCanvasElement => {
 };
 const blit = (ctx: Ctx, img: HTMLCanvasElement, cx: number, base: number) =>
   ctx.drawImage(smooth(img), Math.round(cx - widthOf(img) / 2), Math.round(base - heightOf(img)), widthOf(img), heightOf(img));
-/** A backdrop painted pixel by pixel, drawn with smooth contours; painted once for each moment. */
+/** A backdrop that stays the same for the whole scene; painted once for each moment. */
 const backdrops = new WeakMap<Moment, Map<string, HTMLCanvasElement>>();
 function backdrop(ctx: Ctx, m: Moment, name: string, w: number, h: number, paint: (g: Ctx, layers: Layers) => void): void {
   const made = backdrops.get(m) ?? new Map<string, HTMLCanvasElement>();
   backdrops.set(m, made);
   let img = made.get(name);
   if (!img) {
-    const layers = sheets(w, h, 3);
-    paint(layers.plain, layers);
-    img = layers.flat();
+    const layers = sheets(w, h, MOMENT_SHARP);
+    paint(layers.pic, layers);
+    img = layers.pic.canvas;
     made.set(name, img);
   }
   ctx.drawImage(img, 0, 0, w, h);
@@ -162,7 +166,6 @@ const van = lazy(() => built(44, 27, (px) => {
     px.disc(x, 22.8, 1.7, "#c9ced6");
   }
 }));
-const blossom = lazy(() => tree(true, "春"));
 /** The lottery drum: a stand, and a wheel that turns around its middle (15, 15). */
 const drumStand = lazy(() => built(32, 34, (px) => {
   for (const x of [5, 25]) px.shape([[15, 12], [17, 12], [x + 2.6, 34], [x - 0.6, 34]], "#8a5a2b");
@@ -527,7 +530,16 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
   const outside = { phase: m.phase, weather: m.weather };
   const room = (id: "kids" | "garden" | "living" | "kitchen") => {
     const r = full;
-    backdrop(ctx, m, id, MOMENT_W, MOMENT_H, (_, g) => paintRoom(g, id, r, m.season, snow, m.area, outside, m.homeKind));
+    backdrop(ctx, m, id, MOMENT_W, MOMENT_H, (g, layers) => {
+      if (id === "garden") return paintGardenView(g, r, m.season, outside);
+      paintRoom(layers, id, r, m.season, m.area, outside, m.homeKind);
+      // What stands along the wall; the floor in front of it is for the event.
+      for (const f of furnitureIn(id, r, m.season, m.weather, m.homeKind)) {
+        if (f.flat || f.base > floorOf(id, r) + FREE_FROM) continue;
+        shade(g, f.x, f.base + 1, widthOf(f.img) * 0.94);
+        stand(layers, f.img, f.x, f.base);
+      }
+    });
     if (m.phase !== "night") return;
     // Lit rooms stay warm at night; the garden does not.
     ctx.fillStyle = id === "garden" ? "rgba(11,16,48,0.45)" : "rgba(60,36,40,0.2)";
@@ -638,9 +650,7 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
     }
     case "newYear": {
       // The dark lifts from the garden, and the family is out under the blossoms with a packed lunch.
-      backdrop(ctx, m, "wedding", MOMENT_W, MOMENT_H, (_, g) => paintRoom(g, "garden", full, "春", false, m.area));
-      blit(ctx, blossom(), 20, 62);
-      blit(ctx, blossom(), MOMENT_W - 20, 62);
+      backdrop(ctx, m, "blossoms", MOMENT_W, MOMENT_H, (g) => paintGardenView(g, full, "春", { phase: "day", weather: "晴れ" }));
       lanterns(ctx, -4, MOMENT_W + 4, 8, t);
       const seats = cast.length > FRONT_ROW ? Math.ceil(cast.length / 2) : cast.length;
       picnicCloth(ctx, mid, Math.max(76, seats * 18 + 24), FLOOR - (cast.length > FRONT_ROW ? 19 : 11), FLOOR + 6);
@@ -702,12 +712,8 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
         }
       }
       px(0, 50, MOMENT_W, 34, snow ? "#eef3f7" : "#8fbf6a");
-      for (const [x, foot] of [[20, 60], [158, 61]]) blit(ctx, tree(false, m.season), x, foot);
-      ctx.save();
-      ctx.translate(mid - 48, -10);
-      ctx.scale(1.5, 1.2);
-      backdrop(ctx, m, "cafe", 64, 66, (_, g) => paintTown(g, "cafe", { x: 0, y: 0, w: 64, h: 66 }, m.area, m.season, m.weather));
-      ctx.restore();
+      for (const [x, foot] of [[20, 62], [158, 63]]) blit(ctx, treeOf(false, m.season, snow), x, foot);
+      backdrop(ctx, m, "house", MOMENT_W, MOMENT_H, (g) => paintBuilding(g, "cafe", m.area, snow, mid, 68, 64));
       px(0, 66, MOMENT_W, 18, "#cfc6b8");
       px(0, 66, MOMENT_W, 1, "#a39a8a");
       dim();
@@ -734,8 +740,8 @@ export function paintMoment(ctx: Ctx, m: Moment, t: number): void {
           ctx.fill();
         }
       }
-      backdrop(ctx, m, "office", MOMENT_W, 78, (_, g) => {
-        for (const x of [0, 112]) paintTown(g, "office", { x, y: -8, w: 64, h: 78 }, m.area, m.season, m.weather);
+      backdrop(ctx, m, "office", MOMENT_W, MOMENT_H, (g) => {
+        for (const x of [34, MOMENT_W - 34]) paintBuilding(g, "office", m.area, snow, x, 62, 60);
       });
       px(0, 60, MOMENT_W, 24, "#cfc6b8");
       px(0, 60, MOMENT_W, 1, "#a39a8a");
@@ -877,23 +883,4 @@ function heart(ctx: Ctx, x: number, y: number, c = "#e8452c"): void {
   ctx.bezierCurveTo(x - 1.6, y + 1.8, x + 0.2, y - 1.4, x + 2.5, y + 0.8);
   ctx.bezierCurveTo(x + 4.8, y - 1.4, x + 6.6, y + 1.8, x + 2.5, y + 4.6);
   ctx.fill();
-}
-
-/** Small marks for the same moments, for lists. */
-const ICONS: Record<Kind, (px: Pen) => void> = {
-  birth: (px) => { px.oval(5.5, 0.9, 1.4, 0.9, "#e8a25a"); px.round(4.4, 1.4, 2.2, 1.4, 0.4, "#ffffff"); px.round(3, 2.6, 5, 7.8, 1.2, "#ffffff"); px(3, 5.4, 5, 2.6, "#f7a8b8"); },
-  death: (px) => { px.shape([[5.5, -0.2], [6.5, 2], [5.5, 3], [4.5, 2]], "#ffb23e"); px.round(4.2, 3.2, 2.6, 6, 0.4, "#fff4e8"); px.round(2, 9, 7, 1.6, 0.7, "#8a5a2b"); },
-  wedding: (px) => { for (const [x, y] of [[3.8, 7.2], [7.2, 6.8]]) px.line(Array.from({ length: 17 }, (_, i): [number, number] => [x + Math.cos(i * 0.393) * 2.7, y + Math.sin(i * 0.393) * 2.7]), 1.1, "#f2c14e"); px.shape([[7.4, 3.6], [5.8, 1.6], [6.6, 0.4], [8.2, 0.4], [9, 1.6]], "#9fd3f0"); },
-  newYear: (px) => { for (let i = 0; i < 5; i++) px.disc(5.5 + Math.sin(i * 1.257) * 3, 5.5 - Math.cos(i * 1.257) * 3, 2.1, "#ffc4d2"); px.disc(5.5, 5.5, 1.5, "#f2c14e"); },
-  quake: (px) => { px.shape([[5.5, 0.6], [10.6, 10], [0.4, 10]], "#f2c14e"); px.round(5, 3.6, 1, 3.6, 0.4, "#1f1a17"); px.disc(5.5, 8.5, 0.6, "#1f1a17"); },
-  birthday: (px) => { px.round(5, 1.8, 1, 3, 0.3, "#4a90c2"); px.oval(5.5, 0.9, 0.6, 1, "#ffb23e"); px.round(1, 4.4, 9, 6, 0.8, "#ffffff"); px.round(1, 4.2, 9, 2.4, 1, "#f7a8b8"); },
-  move: (px) => { px.round(1.4, 4.6, 8.2, 5.8, 0.3, "#fff4e8"); px.shape([[5.5, 0], [11, 5], [0, 5]], "#c43a24"); px.round(4.5, 6.4, 2, 4, 0.3, "#8a5a2b"); },
-  career: (px) => { px.line([[3.8, 3], [3.8, 1.4], [7.2, 1.4], [7.2, 3]], 0.9, "#3b2a1c"); px.round(0, 3, 11, 7, 1, "#8a5a2b"); px(0, 5.8, 11, 0.5, "#6b4320"); px.round(4.8, 5.2, 1.4, 1.8, 0.3, "#f2c14e"); },
-  fortune: (px) => { px.disc(5.5, 5.4, 4.9, "#f2c14e"); px.disc(5.5, 5.4, 3.7, "#f8d984"); px.round(5, 3, 1, 4.8, 0.4, "#a8741a"); },
-};
-const iconUrls = new Map<Kind, string>();
-export function momentIcon(kind: Kind): string {
-  const url = iconUrls.get(kind) ?? built(11, 11, ICONS[kind]).toDataURL();
-  iconUrls.set(kind, url);
-  return url;
 }

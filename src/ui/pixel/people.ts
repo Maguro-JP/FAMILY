@@ -803,18 +803,57 @@ function stepping(img: HTMLCanvasElement, name: string, swing: number, lift: num
   return out;
 }
 
+/** Sitting in a skirt: it drapes over the lap, wider towards the knees, and hangs down from them over the shins. */
+function seatedInSkirt(img: HTMLCanvasElement, hem: number): HTMLCanvasElement {
+  const [w, h] = [img.width, img.height];
+  const hip = Math.round(h * 0.62);
+  const edge = Math.round(h * hem);
+  const [skirt, legs] = [edge - hip, h - edge];
+  const knee = hip + h * 0.07;
+  const lower = Math.round(knee + Math.max(0, skirt - h * 0.12) * 0.5); // a long skirt falls further
+  const out = document.createElement("canvas");
+  [out.width, out.height] = [w, Math.round(lower + legs * 0.5)];
+  const g = out.getContext("2d")!;
+  g.imageSmoothingQuality = "high";
+  // the shins and the shoes, a little apart
+  const from = edge + legs * 0.42;
+  for (const side of [-1, 1]) g.drawImage(img, side < 0 ? 0 : w / 2, from, w / 2, h - from, (side < 0 ? 0 : w / 2) + side * w * 0.025, lower - 2, w / 2, out.height - lower + 2);
+  const over = (y: number, long: number, stops: [number, string][]) => {
+    g.globalCompositeOperation = "source-atop";
+    const run = g.createLinearGradient(0, y, 0, y + long);
+    for (const [at, color] of stops) run.addColorStop(at, color);
+    g.fillStyle = run;
+    g.fillRect(0, y, w, long);
+    g.globalCompositeOperation = "source-over";
+  };
+  over(lower, out.height - lower, [[0, "rgba(20,12,30,0.5)"], [0.7, "rgba(20,12,30,0)"]]);
+  // As wide at the knees as the picture allows.
+  const row = img.getContext("2d")!.getImageData(0, edge - 4, w, 1).data;
+  const reach = Math.max(1, ...Array.from({ length: w }, (_, x) => (row[x * 4 + 3] > 128 ? Math.abs(x - w / 2) : 0)));
+  const widest = Math.min(1.3, (w / 2 - 1) / reach);
+  for (let y = 0; y < lower - hip; y++) {
+    const t = y / (lower - hip);
+    const wide = w * (1 + (widest - 1) * Math.sin((Math.min(1, t * 1.5) * Math.PI) / 2));
+    g.drawImage(img, 0, hip + t * skirt, w, 1, (w - wide) / 2, hip + y, wide, 1);
+  }
+  const bend = Math.min(0.9, (knee - hip) / (lower - hip));
+  over(hip, lower - hip, [[0, "rgba(255,255,255,0)"], [bend * 0.85, "rgba(255,255,255,0.17)"], [bend, "rgba(20,12,30,0.2)"], [1, "rgba(20,12,30,0.08)"]]);
+  g.drawImage(img, 0, 0, w, hip, 0, 0, w, hip);
+  return out;
+}
+
 /** Of the length of the legs: where the shin begins, and how far down the lap and the feet are on someone sitting. */
 const [KNEE, LAP, FLOOR] = [0.5, 0.3, 0.66];
 /**
  * The same person sitting, seen from the front. The thighs point at the viewer, so all that is seen of them is a pair
- * of knees side by side, with the shins hanging in their shade; a skirt drapes over both. The picture is lower by
- * what the thighs lose.
+ * of knees side by side, with the shins hanging in their shade. The picture is lower by what the thighs lose.
  */
 function seated(img: HTMLCanvasElement, name: string): HTMLCanvasElement {
   const { hem, skirt } = FACES[name] ?? {};
   if (!hem) return img;
+  if (skirt) return seatedInSkirt(img, hem);
   const [w, h] = [img.width, img.height];
-  const hip = Math.round(h * (skirt ? 0.62 : hem));
+  const hip = Math.round(h * hem);
   const long = h - hip;
   const [lap, floor] = [hip + long * LAP, Math.round(hip + long * FLOOR)];
   const out = document.createElement("canvas");
@@ -831,36 +870,31 @@ function seated(img: HTMLCanvasElement, name: string): HTMLCanvasElement {
     g.fillRect(0, y, w, floor - y);
     g.globalCompositeOperation = "source-over";
   };
-  if (skirt) {
-    g.drawImage(img, 0, hip, w, long, -w * 0.06, hip, w * 1.12, floor - hip);
-    shadeBelow(hip + (lap - hip) * 0.6, 0.2);
-  } else {
-    // How wide the legs are drawn, and what they wear right below the clothes: with shorts the knees stay covered.
-    const y = Math.round(hip + long * 0.2);
-    const row = img.getContext("2d")!.getImageData(0, y, w, 1).data;
-    const inside = Array.from({ length: w }, (_, x) => x).filter((x) => row[x * 4 + 3] > 128 && Math.abs(x - w / 2) < w * 0.3);
-    if (!inside.length) return img;
-    const [middle, half] = [(inside[0] + inside[inside.length - 1]) / 2, (inside[inside.length - 1] - inside[0]) / 2];
-    const cloth = usual(img, middle + half * 0.5, half * 0.25, hip + 1, hip + 6);
-    const apart = half * 0.16;
-    for (const side of [-1, 1]) {
-      const [x, wide] = side < 0 ? [0, middle] : [middle, w - middle];
-      g.drawImage(img, x, hip + long * KNEE, wide, long * (1 - KNEE), x + side * apart, lap - long * 0.06, wide, floor - lap + long * 0.06);
-    }
-    shadeBelow(lap, 0.45);
-    for (const side of [-1, 1]) {
-      const light = g.createLinearGradient(0, hip, 0, lap);
-      light.addColorStop(0, tone(cloth, 0.12));
-      light.addColorStop(0.55, tone(cloth, -0.12));
-      light.addColorStop(1, tone(cloth, 0.08));
-      g.fillStyle = light;
-      g.strokeStyle = tone(cloth, 0.5);
-      g.lineWidth = 1.5;
-      g.beginPath();
-      g.roundRect(middle + side * (half * 0.56 + apart * 0.5) - half * 0.58, hip - long * 0.1, half * 1.16, lap - hip + long * 0.13, [half * 0.2, half * 0.2, half * 0.5, half * 0.5]);
-      g.fill();
-      g.stroke();
-    }
+  // How wide the legs are drawn, and what they wear right below the clothes: with shorts the knees stay covered.
+  const y = Math.round(hip + long * 0.2);
+  const row = img.getContext("2d")!.getImageData(0, y, w, 1).data;
+  const inside = Array.from({ length: w }, (_, x) => x).filter((x) => row[x * 4 + 3] > 128 && Math.abs(x - w / 2) < w * 0.3);
+  if (!inside.length) return img;
+  const [middle, half] = [(inside[0] + inside[inside.length - 1]) / 2, (inside[inside.length - 1] - inside[0]) / 2];
+  const cloth = usual(img, middle + half * 0.5, half * 0.25, hip + 1, hip + 6);
+  const apart = half * 0.16;
+  for (const side of [-1, 1]) {
+    const [x, wide] = side < 0 ? [0, middle] : [middle, w - middle];
+    g.drawImage(img, x, hip + long * KNEE, wide, long * (1 - KNEE), x + side * apart, lap - long * 0.06, wide, floor - lap + long * 0.06);
+  }
+  shadeBelow(lap, 0.45);
+  for (const side of [-1, 1]) {
+    const light = g.createLinearGradient(0, hip, 0, lap);
+    light.addColorStop(0, tone(cloth, 0.12));
+    light.addColorStop(0.55, tone(cloth, -0.12));
+    light.addColorStop(1, tone(cloth, 0.08));
+    g.fillStyle = light;
+    g.strokeStyle = tone(cloth, 0.5);
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.roundRect(middle + side * (half * 0.56 + apart * 0.5) - half * 0.58, hip - long * 0.1, half * 1.16, lap - hip + long * 0.13, [half * 0.2, half * 0.2, half * 0.5, half * 0.5]);
+    g.fill();
+    g.stroke();
   }
   g.drawImage(img, 0, 0, w, hip, 0, 0, w, hip);
   return out;
@@ -1023,58 +1057,25 @@ function picturedFrames(m: Person, mood: Mood, img: HTMLCanvasElement, name: str
   });
 }
 
-/** Where the quilt begins, in scene pixels from the end of the pillow. */
-const FOLD = 9.5;
+/** Length of a sleeper's head, from crown to chin, in scene pixels. */
+const HEAD_LONG = 9.6;
 /**
- * Asleep in bed, seen from the side: the head of the illustration on a pillow, the quilt pulled up to the chin,
- * rising and falling with the breath. Null until the illustrations are loaded.
+ * The head of someone asleep on their side, the crown to the left; the bed brings the pillow and the quilt.
+ * Null until the illustrations are loaded.
  */
-export function sleepingPicture(m: Person, hair: string, len: number, breath: 0 | 1): HTMLCanvasElement | null {
+export function sleepingHead(m: Person, hair: string, breath: 0 | 1): HTMLCanvasElement | null {
   const base = baseFor(m);
   if (!base) return null;
   const img = faced(repainted(base, hair, m.look.outfit), base.name, { closed: true, mouth: "smile", mask: m.sickDays > 0 });
-  const quilt = m.look.outfit;
-  const headPart = base.info.stage === "baby" ? 0.56 : 0.4; // how much of the picture, from the top, is the head
-  const [crop, long] = [img.height * headPart, 11];
+  const headPart = base.info.stage === "baby" ? 0.6 : 0.43; // how much of the picture, from the top, is head and shoulders
+  const crop = img.height * headPart;
+  const long = base.info.stage === "baby" ? HEAD_LONG * 0.95 : HEAD_LONG * 1.12;
   const across = (long * img.width) / crop;
-  return sizedCanvas(len, 12, SHARP, (g) => {
+  return sizedCanvas(long + 1, across, SHARP, (g) => {
     g.imageSmoothingQuality = "high";
-    g.fillStyle = "#ffffff";
-    g.beginPath();
-    g.roundRect(0, 5.5, 12, 6, 2.5);
-    g.fill();
-    g.fillStyle = "#d9d3e2";
-    g.beginPath();
-    g.roundRect(0.5, 10, 11, 1.5, 0.7);
-    g.fill();
-    g.save();
-    g.translate(0.5, 6.5);
+    g.translate(0.5 - breath * 0.15, across / 2);
     g.rotate(-Math.PI / 2);
     g.drawImage(img, 0, 0, img.width, crop, -across / 2, 0, across, long);
-    g.restore();
-    const top = 3 - breath * 0.6;
-    g.fillStyle = quilt;
-    g.beginPath();
-    g.roundRect(FOLD, top, len - FOLD, 12 - top, [3, 3, 1, 1]);
-    g.fill();
-    g.fillStyle = tone(quilt, -0.25);
-    g.beginPath();
-    g.roundRect(FOLD, 10.2, len - FOLD, 1.8, [0, 0, 1, 1]);
-    g.fill();
-    g.fillStyle = "#ffffff";
-    g.beginPath();
-    g.roundRect(FOLD, top, 2.6, 12 - top, [2, 1, 1, 1]);
-    g.fill();
-    g.fillStyle = tone(quilt, 0.22);
-    g.beginPath();
-    g.roundRect(FOLD + 3.5, top + 0.8, len - FOLD - 5.5, 1.4, 0.7);
-    g.fill();
-    g.fillStyle = tone(quilt, -0.18);
-    for (let x = FOLD + 6; x < len - 2; x += 5) {
-      g.beginPath();
-      g.arc(x, 7, 0.9, 0, Math.PI * 2);
-      g.fill();
-    }
   });
 }
 

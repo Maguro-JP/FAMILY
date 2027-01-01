@@ -35,7 +35,7 @@ function Rescue({ reason }: { reason: string }) {
     <main className="rescue">
       <h1>画面を表示できませんでした</h1>
       <p>家族の記録は残っています。まず「もう一度開く」を押してください。</p>
-      <div className="manage">
+      <div className="rescue-ways">
         <button className="primary again" autoFocus onClick={reopen}>もう一度開く</button>
       </div>
       {!watching && (
@@ -44,7 +44,7 @@ function Rescue({ reason }: { reason: string }) {
           {backups.length > 0 && (
             <>
               <p>前の記録に戻せます。いまの記録も、別のファイルに残ります。</p>
-              <div className="manage">
+              <div className="rescue-ways">
                 {backups.slice(0, BACKUPS_SHOWN).map((name) => (
                   <button key={name} onClick={() => goBackTo(name)}>{backupLabel(name)}</button>
                 ))}
@@ -52,7 +52,7 @@ function Rescue({ reason }: { reason: string }) {
             </>
           )}
           <p>新しい家族でも始められます。いまの家族は「ひとつ前の家族」として残ります。</p>
-          <div className="manage">
+          <div className="rescue-ways">
             <button onClick={beginAgain}>新しい家族で始める</button>
           </div>
           {failure && <p role="alert">{failure}</p>}

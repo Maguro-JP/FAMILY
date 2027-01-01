@@ -1,6 +1,6 @@
 /** What people with nothing to do turn to in the living room, and how those at the television laugh together. */
-import type { Rect } from "./scenery";
-import { WINDOW_AT } from "./scenery";
+import type { Rect } from "../layout";
+import { across, living, LOOK_OUT } from "./plan";
 
 export type Pastime = "window" | "books" | "plant" | "none";
 export interface Spot { kind: Pastime; x: number; depth: number }
@@ -12,10 +12,9 @@ const LAUGH = 1.2;
 /** The n-th idle person's pastime at this moment (`clock` in seconds). Everyone moves on together, so no two share one. */
 export function pastimeOf(n: number, clock: number, r: Rect): Spot {
   const spots: Spot[] = [
-    { kind: "window", x: r.x + r.w * WINDOW_AT + 4, depth: 13 },
-    { kind: "plant", x: r.x + r.w * 0.97 - 17, depth: 15 },
-    // Only a wide room has the bookshelf.
-    ...(r.w > 220 ? [{ kind: "books" as const, x: r.x + r.w * 0.34, depth: 15 }] : []),
+    { kind: "window", x: r.x + LOOK_OUT, depth: 10 },
+    { kind: "plant", x: across(r, living.plant[0]) - 18, depth: living.plant[1] - 3 },
+    { kind: "books", x: r.x + living.shelf[0], depth: 10 },
   ];
   const i = (Math.floor(clock / LEG) + n) % (spots.length + 1);
   return n <= spots.length && spots[i] ? spots[i] : { kind: "none", x: 0, depth: 0 };
