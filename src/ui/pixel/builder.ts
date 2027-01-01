@@ -33,6 +33,9 @@ const lights = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 /** The lit windows of a building, in a picture of the same size. */
 export const lightsOf = (picture: HTMLCanvasElement): HTMLCanvasElement | undefined => lights.get(picture);
 
+/** Keeps the lit windows of a picture that was made elsewhere. */
+export const lightUp = (picture: HTMLCanvasElement, lit: HTMLCanvasElement): void => void lights.set(picture, lit);
+
 /** Whether someone is in, by where the window is. */
 export const isLit = (x: number, y: number): boolean => (Math.floor(x / 5) * 7 + Math.floor(y / 5) * 5) % 3 !== 0;
 

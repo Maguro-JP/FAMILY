@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { seasonOf } from "../sim/lifecycle";
 import { spectacleOf, type Spectacle } from "../sim/spectacle";
 import type { LogEntry, Member, World } from "../sim/types";
+import { MomentIcon } from "./icons";
 import { dayPhase } from "./layout";
 import { MOMENT_H, MOMENT_SHARP, MOMENT_SECONDS, MOMENT_W, paintMoment, STILL_AT, type Moment } from "./pixel/moments";
 
@@ -79,10 +80,14 @@ export function SpectacleLayer({ world, hold = false }: { world: World; hold?: b
     <div key={`${current.at}|${current.text}`} className={`spectacle spectacle-${current.kind}`} style={{ animationDuration: `${MOMENT_SECONDS[current.kind]}s` }} onClick={next} role="alert">
       <div className="spectacle-card">
         <Stage scene={current} />
-        <div className="spectacle-title">{current.title}</div>
-        <p>{current.text}</p>
-        {current.note && <p className="spectacle-note">{current.note}</p>}
-        <small>押すと閉じる{queue.length > 1 && `（あと ${queue.length - 1}件）`}</small>
+        <div className="spectacle-words">
+          <h2>
+            <MomentIcon kind={current.kind} size={18} /> {current.title}
+          </h2>
+          <p>{current.text}</p>
+          {current.note && <p className="spectacle-note">{current.note}</p>}
+          <small>押すと閉じます{queue.length > 1 && `（あと ${queue.length - 1}件）`}</small>
+        </div>
       </div>
     </div>
   );

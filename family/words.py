@@ -34,8 +34,18 @@ class QwenWriter:
         return self.tokenizer.decode(out[0, inputs.input_ids.shape[-1]:], skip_special_tokens=True).strip()
 
 
+class NoWriter:
+    """No model at all (--echo): the page is told so and keeps to its own fixed lines."""
+
+    name = None
+    status = "unavailable"
+
+    def generate(self, system, user):
+        raise RuntimeError("started without a model")
+
+
 class EchoWriter:
-    """Fixed answer without a model. Used by tests and by --echo."""
+    """The same answer to everything. Used by tests."""
 
     name = "echo"
 

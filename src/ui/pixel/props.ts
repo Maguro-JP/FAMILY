@@ -1,7 +1,7 @@
 /** Small things people hold while busy, and the little particles their work gives off. */
 import type { ActionId } from "../../sim/types";
-import { tone } from "./art";
-import { built, type Pen } from "./builder";
+import { built } from "./builder";
+import { piece } from "./set";
 
 export type ParticleKind = "splash" | "swept" | "steam" | "dust" | "water" | "note" | "heart" | "petal" | "leaf" | "laugh";
 
@@ -147,70 +147,7 @@ export const PARTICLES: Record<ParticleKind, { img: () => HTMLCanvasElement; vx:
   leaf: { img: once(() => built(2, 2, (px) => { px.shape([[0, 1.9], [0.3, 0.6], [2.1, 0], [1.6, 1.5]], "#e88a34"); px.line([[0, 1.9], [1.6, 0.5]], 0.2, "#b4541f"); }, false)), vx: 6, vy: 9, life: 4, sway: 8 },
 };
 
-const CAR_COLORS = ["#e8452c", "#f08a24", "#f4f0ea", "#4a90c2", "#3b4048"];
-const cars = new Map<number, HTMLCanvasElement>();
-/** The n-th car. There are only a few kinds, so each is drawn once. */
-export function carImage(n: number): HTMLCanvasElement {
-  const kind = n % (CAR_COLORS.length + 1);
-  const image = cars.get(kind) ?? drawCar(kind);
-  cars.set(kind, image);
-  return image;
-}
-
-/** Side windows with a slanted shine. */
-const windows = (px: Pen, x: number, y: number, w: number, h: number) => {
-  px.fade(x, y, w, h, ["#8cc6ea", "#cfeafa"]);
-  px.shape([[x + w * 0.3, y], [x + w * 0.6, y], [x + w * 0.35, y + h], [x + w * 0.05, y + h]], "rgba(255,255,255,0.45)");
-};
-const wheels = (px: Pen, y: number, r: number, at: number[]) => {
-  for (const x of at) {
-    px.disc(x, y, r, "#24262a");
-    px.disc(x, y, r * 0.5, "#c3cad0");
-  }
-};
-
-/** Everything on the road is drawn driving to the right. */
-function drawCar(n: number): HTMLCanvasElement {
-  // One in six is the town bus.
-  if (n === CAR_COLORS.length) {
-    return built(38, 15, (px) => {
-      px.round(0, 0, 38, 13, 1.6, "#f4f0ea");
-      px(0, 8, 38, 3, "#3f8a6a");
-      px(0, 11, 38, 0.5, "#2f6a50");
-      for (let x = 2; x < 28; x += 6) windows(px, x, 2, 5, 5);
-      px.round(28.7, 1.7, 4.6, 10.6, 0.5, "#5a6a74");
-      for (const x of [29.1, 31.2]) windows(px, x, 2.2, 1.8, 9.4);
-      windows(px, 34.2, 2, 3.8, 5.6);
-      wheels(px, 12.8, 2.2, [8.5, 26]);
-      px.round(37, 9, 1, 1.7, 0.4, "#ffe08a");
-      px.round(0, 9, 0.9, 1.7, 0.4, "#c43a24");
-    });
-  }
-  const color = CAR_COLORS[n % CAR_COLORS.length];
-  // Every fifth car is a small van.
-  if (n % 5 === 4) {
-    return built(24, 11, (px) => {
-      px.shape([[0.6, 0.8], [1.4, 0], [19.6, 0], [23.2, 4.8], [24, 5.6], [24, 9], [0, 9], [0, 5]], "#f4f0ea");
-      px(0, 5.6, 24, 3.4, "#e8452c");
-      for (const x of [2.6, 9.4]) windows(px, x, 1.4, 5.8, 3.4);
-      px.shape([[16.4, 1.4], [19, 1.4], [21.8, 4.9], [16.4, 4.9]], "#a9d8f2");
-      px(15.8, 1, 0.3, 7.6, "#b9b2a6");
-      wheels(px, 9, 2, [5.6, 18.4]);
-      px.round(23, 6, 1, 1.4, 0.4, "#ffe08a");
-      px.round(0, 6, 0.8, 1.4, 0.4, "#8f2616");
-    });
-  }
-  return built(22, 9, (px) => {
-    px.shape([[4, 3.4], [6.2, 0.3], [7, 0], [13.6, 0], [14.6, 0.4], [17.4, 3.4]], color);
-    px.shape([[5.4, 3.3], [7.1, 0.9], [10, 0.9], [10, 3.3]], "#a9d8f2");
-    px.shape([[10.8, 3.3], [10.8, 0.9], [13.6, 0.9], [15.8, 3.3]], "#a9d8f2");
-    px.shape([[7.6, 0.9], [8.6, 0.9], [7.2, 3.3], [6.2, 3.3]], "rgba(255,255,255,0.5)");
-    px.shape([[0, 4], [0.8, 3.1], [17, 3.1], [21, 3.9], [22, 5], [22, 7], [0, 7]], color);
-    px(0.4, 6.2, 21.2, 0.8, tone(color, 0.22));
-    px(10.3, 3.4, 0.25, 2.8, tone(color, 0.3));
-    px.round(11.2, 4, 1.4, 0.4, 0.2, tone(color, 0.4));
-    wheels(px, 7, 1.9, [5, 17]);
-    px.round(21, 4.3, 1, 1.2, 0.4, "#ffe08a");
-    px.round(0, 4.2, 0.8, 1.2, 0.3, "#8f2616");
-  });
-}
+const CAR_COLORS = ["#e8452c", "#f08a24", "#f4f0ea", "#3d76b8", "#3b4048"];
+const CARS = ["hatchback", "roadster", "camper", "hatchback", "truck"];
+/** The n-th car on the road, driving to the right. */
+export const carImage = (n: number): HTMLCanvasElement => piece(CARS[n % CARS.length], 0, { cloth: CAR_COLORS[(n * 3 + 1) % CAR_COLORS.length] });

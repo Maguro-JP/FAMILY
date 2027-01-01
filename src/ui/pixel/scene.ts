@@ -1,5 +1,5 @@
 /**
- * The house-and-town view drawn with PixiJS in pixel art.
+ * The house-and-town view, drawn with PixiJS.
  * The world (src/sim) stays the source of truth; this class only shows it:
  * people walk to where the rules put them (along the road when they go out),
  * light follows the time of day, and weather falls outside.
@@ -9,38 +9,44 @@ import { seasonOf } from "../../sim/lifecycle";
 import type { Member, World } from "../../sim/types";
 import { isPet } from "../../sim/family";
 import { dayOf, placeOf } from "../../sim/world";
-import { areasFor, dayPhase, layout, ROAD_BAND, TOWN_BAND } from "../layout";
-import { heightOf, INK, widthOf } from "./art";
+import { areasFor, AT_HOME, dayPhase, floorOf, layout, nextDoor, ROAD, VIEW_H, VIEW_W, YARD, type Rect } from "../layout";
+import { heightOf, widthOf } from "./art";
 import { built } from "./builder";
 import { framesFor, type CharacterFrames } from "./characters";
 import { loadCast } from "./people";
-import { DOOR_AT, doorTextures, ENTRANCE_AT, ENTRANCE_ROOM, entranceTextures, HOME_ROOMS, type Door } from "./doors";
+import { doorTextures, ENTRANCE_ROOM, HOME_ROOMS, type Door } from "./doors";
 import { MOOD_EVERY, moodCloud, moodMark, moodSize, type Mood } from "./moods";
 import { browOf, neckOf } from "./people";
 import { scarfOf, wrap } from "./scarf";
 import { HAT_ANCHOR, hatsOut, putOn, strawHat, wearsHat } from "./strawhat";
-import { fanFrame, gardenSnowman } from "./seasonal";
-import { furnitureIn, seatFor, stoveFrame, tvFrame, type PoseKind, type Seat } from "./furniture";
+import { bedding, fanFrame, furnitureIn, PILLOW, mealAt, MEALS, seatFor, snowmanFrame, stoveFrame, tableFrame, TV_PICTURES, tvFrame, type PoseKind, type Seat } from "./furniture";
 import { lampsIn, paintLighting } from "./lighting";
 import { carImage, heldFor, PARTICLES, stool, type ParticleKind } from "./props";
 import { isTown, reroute, type Street, type Waypoint } from "./route";
 import { HOME_STYLE } from "./homeStyle";
-import { flecked, LAMP_XS, paintBackdrop, paintLamps, paintRoom, paintTown, sheets, toPx, VIEW_H, VIEW_W, wallHeight, type Rect } from "./scenery";
+import { flecked, shade, sheets } from "./layers";
+import { doorX, entranceX, FREE_FROM, garden } from "./plan";
+import { clockAt, forecourtLights, nextDoorLight, paintForecourt, paintNextDoor, paintRoom, paintShell, paintYard } from "./rooms";
+import { loadSet } from "./set";
 import { clouds, moon, star, sun } from "./nature";
 import { mix, overcast, skyColors, townLight } from "./sky";
+import { LAMP_XS, paintBackdrop, paintLamps, paintTown } from "./town";
 import { TownLife, UMBRELLAS, umbrellaOf } from "./townlife";
 import { ballAt, pairUp } from "./catchball";
-import { laughAt, pastimeOf, type Pastime } from "./pastime";
+import { hasBooks, laughAt, pastimeOf, type Pastime } from "./pastime";
 import { STROLL_SPEED, looksAtGoods, strollTo, strolls } from "./stroll";
 import { WeatherLayer } from "./weather";
 import { aroundFurniture, standAt, type Block, type Floor } from "./floor";
-import { SCENE_FINE, sceneTexture, tex } from "./textures";
+import { forgetTexture, SCENE_SHARP, sceneTexture, tex } from "./textures";
 
-/** Pixels between two people talking. */
+/** Pixels between two people talking in town; at home everyone is drawn larger. */
 const TALK_GAP = 19;
 const LETTERS_PER_SECOND = 7;
 /** Room for the longest room name and its head count, in screen pixels. */
-const ROOM_NAME_W = 92;
+const ROOM_NAME_W = 104;
+/** The same letters as the rest of the window. */
+const FONT = ["Segoe UI", "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", "sans-serif"];
+const INK = 0x2a211b;
 const CLOUD_H = 15;
 const FADE_SPEED = 5; // alpha per second
 const WALK_SPEED = 46; // view pixels per second
@@ -86,6 +92,8 @@ interface Actor {
   scarf: Sprite;
   hat: Sprite;
   stool: Sprite;
+  /** A futon of their own for the night, when every bed is taken: what lies under them and what covers them. */
+  futon: [Sprite, Sprite];
   /** Pose and depth once the walk is over; null means standing on the floor. */
   seat: Seat | null;
   /** What someone idle has turned to, once they are there. */
@@ -93,11 +101,17 @@ interface Actor {
   /** At work, at school or on the train: once there they go in, and only the name stays outside, at this spot. */
   indoors: { x: number; y: number } | null;
   nextParticle: number;
+  /** How far the name has moved up or down, in canvas pixels, to keep clear of a neighbour's. */
+  nameShift: number;
 }
 
+/** Covers for a night on the floor: everyone has their own. */
+const QUILTS = ["#d9694e", "#e3a24a", "#6a9bc7", "#7fa86a", "#a983b5", "#5f979c"];
 /** Pictures per second. */
 const FRAME_RATE = { tv: 0.9, cook: 6, fan: 14 };
-type Animated = { sprite: Sprite; frames: { off: Texture; on: Texture[] }; use: "tv" | "cook" | "fan" | "snowman" };
+/** Seconds until the television turns to the next programme. */
+const PROGRAMME = 24;
+type Animated = { sprite: Sprite; frames: { off: Texture; on: Texture[] }; use: "tv" | "cook" | "fan" | "snowman" | "eat" };
 
 /** Whether people in this place are inside the building (or on the train). Work and school empty out at noon. */
 function goesIn(place: string, minutes: number): boolean {
@@ -125,10 +139,14 @@ export class FamilyScene {
   private background = new Sprite();
   private people = new Container();
   private fx = new Container();
-  private light = new Sprite();
+  /** What the hour takes from the colours of the home, and the glow of its lamps. */
+  private shade = new Sprite();
+  private shine = new Sprite();
   private town = new Sprite();
   private townGlow = new Sprite();
   private furniture: Sprite[] = [];
+  /** The quilts of the beds that stand in the rooms; they rise and fall with the breath of who sleeps there. */
+  private quilts: Sprite[] = [];
   private floors = new Map<string, Floor>();
   private resized = new ResizeObserver(() => {
     // Also while the world is paused and no update comes.
@@ -142,10 +160,11 @@ export class FamilyScene {
   private carCount = Math.floor(Math.random() * 5);
   private nextLeaf = 1;
   private clock = 0;
-  private skyBottom = 0;
+  /** Where the sky meets the town. */
+  private readonly skyBottom = ROAD.y - 10;
   private night = false;
   /** Where people walk along the street, on the pavement clear of the cars. */
-  private walkY = 0;
+  private readonly walkY = ROAD.y - 1;
   private ui = new Container();
   private actors = new Map<string, Actor>();
   private bgKey = "";
@@ -165,17 +184,26 @@ export class FamilyScene {
   /** Top edge of each room at home. */
   private ceilings = new Map<string, number>();
   private arrow = new Sprite();
-  private roadY = 0;
+  /** The hands of the clock in the living room. */
+  private hands = new Graphics();
+  private readonly roadY = ROAD.y + ROAD.h / 2;
   private doorLayer = new Container();
   private doors = new Map<string, Door>();
 
-  constructor(private host: HTMLElement, private onSelect: (id: string) => void) {}
+  constructor(
+    private host: HTMLElement,
+    private onSelect: (id: string) => void,
+    /** Told each time the town is painted: how high each place in it reaches. */
+    private onTown: (tops: Record<string, number>) => void,
+  ) {}
 
   async start(): Promise<void> {
     await this.app.init({ resizeTo: this.host, antialias: false, background: "#1f1a17", autoDensity: true, resolution: window.devicePixelRatio || 1 });
-    await loadCast(); // the illustrated people, before anyone is drawn
+    await Promise.all([loadCast(), loadSet()]); // the illustrations, before anything is drawn
     this.host.appendChild(this.app.canvas);
-    this.root.addChild(this.skyLayer, this.birds, this.town, this.townGlow, this.background, this.doorLayer, this.people, this.fx, this.weather.view, this.light);
+    this.root.addChild(this.skyLayer, this.birds, this.town, this.townGlow, this.background, this.hands, this.doorLayer, this.people, this.fx, this.weather.view, this.shade, this.shine);
+    this.shade.blendMode = "multiply";
+    this.shine.blendMode = "screen";
     this.app.stage.addChild(this.root, this.ui);
     this.people.sortableChildren = true;
     this.buildSky();
@@ -209,6 +237,7 @@ export class FamilyScene {
     this.townGlow.alpha = this.night ? 1 : 0.7;
     this.paintSky(world);
     this.paintLight(world);
+    this.setClock(world);
     this.syncWeather(world);
     this.syncActors(world);
   }
@@ -227,108 +256,119 @@ export class FamilyScene {
     const season = seasonOf(world.minutes);
     const snow = world.weather === "雪";
     const outside = { phase: dayPhase(world.minutes), weather: world.weather };
-    const key = `${world.home.kind}|${world.money.comfort}|${world.home.area}|${world.home.rooms.join(",")}|${season}|${outside.phase}|${world.weather}`;
+    const { kind, area } = world.home;
+    const dog = world.members.some((m) => m.role === "犬");
+    const key = `${kind}|${world.money.comfort}|${area}|${world.home.rooms.join(",")}|${season}|${outside.phase}|${world.weather}|${dog}`;
     if (key === this.bgKey) return;
     this.bgKey = key;
     const areas = areasFor(world);
-    const road = toPx({ x: 0, ...ROAD_BAND, w: 100 });
-    this.roadY = road.y + road.h / 2;
-    this.walkY = road.y - 1;
-    if (areas.cafe) this.friendsPlace = toPx(areas.cafe);
-    this.skyBottom = road.y - 10;
+    if (areas.cafe) this.friendsPlace = areas.cafe;
 
     // The town: its sky stays transparent so the real sky shows through.
-    const town = sheets(VIEW_W, VIEW_H, SCENE_FINE);
-    paintBackdrop(town, this.skyBottom, world.home.area, season, world.weather);
-    const rooms = sheets(VIEW_W, VIEW_H, SCENE_FINE);
-    const ctx = rooms.plain;
-    // Painted anew for every home and sky, so the old pictures go as well.
+    const town = sheets(VIEW_W, VIEW_H, SCENE_SHARP);
+    paintBackdrop(town, this.skyBottom, area, season, world.weather);
+    const home = sheets(VIEW_W, VIEW_H, SCENE_SHARP);
+    const ground = home.pic;
     const old = new Set([...this.furniture.map((f) => f.texture), ...this.animated.flatMap((a) => [a.frames.off, ...a.frames.on])]);
     for (const f of this.furniture) f.destroy();
-    for (const t of old) t.destroy(true);
     this.furniture = [];
+    this.quilts = [];
     this.animated = [];
     this.windy = [];
     this.floors.clear();
     this.ceilings.clear();
+
+    const inside = Object.entries(areas).filter(([id]) => !isTown(id) && id !== "garden");
+    const beside = nextDoor(world);
+    paintShell(ground, kind, [...inside.map(([, r]) => r!), ...(beside ? [beside] : [])], season, snow);
+    if (beside) paintNextDoor(home, beside, kind);
+    if (areas.garden) paintYard(ground, YARD, season, snow);
+    else paintForecourt(home, YARD, kind, season, snow);
+    const tops: Record<string, number> = {};
     for (const [id, a] of Object.entries(areas)) {
-      const r = toPx(a!);
+      const r = a!;
       if (isTown(id)) {
-        paintTown(town, id as never, r, world.home.area, season, world.weather);
+        tops[id] = paintTown(town, id as never, r, area, season, world.weather);
         continue;
       }
-      paintRoom(rooms, id as never, r, season, snow, world.home.area, outside, world.home.kind);
-      const top = r.y + wallHeight(r);
-      const blocks: Block[] = [];
-      this.ceilings.set(id, r.y);
-      this.floors.set(id, { area: { x: r.x + 9, y: top + 11, w: r.w - 18, h: r.y + r.h - 5 - (top + 11) }, blocks });
-      for (const f of furnitureIn(id as never, r, season, world.weather, world.home.kind, world.money.comfort)) {
-        const s = new Sprite(tex(f.img));
-        s.anchor.set(0.5, 1);
-        s.position.set(f.x, f.base + 1);
-        s.zIndex = f.flat ? 0 : f.front ? f.base - 9 : f.base;
-        if (!f.flat && f.id !== "snowman") {
-          // Its shadow lies on the floor, a little to the right, with rounded ends.
-          const wide = widthOf(f.img);
-          rooms.over.fillStyle = "rgba(60,35,20,0.24)";
-          rooms.over.beginPath();
-          rooms.over.roundRect(f.x - wide / 2 + 2, f.base - 0.5, wide, 3.4, 1.7);
-          rooms.over.fill();
-        }
-        this.people.addChild(s);
-        this.furniture.push(s);
-        if (f.front) {
-          const near = new Sprite(tex(f.front));
-          near.anchor.set(0.5, 1);
-          near.position.set(f.x, f.base + 1);
-          near.zIndex = f.base;
-          this.people.addChild(near);
-          this.furniture.push(near);
-        }
-        // Things against the wall end above the floor people use; the rest stand in the way.
-        if (!f.flat && f.base > top + 11) {
-          const half = widthOf(f.img) / 2 + 4;
-          blocks.push({ left: f.x - half, right: f.x + half, top: f.base - Math.min(9, heightOf(f.img) * 0.6), bottom: f.base + 2 });
-        }
-        if (f.id === "windy") this.windy.push(s);
-        if (f.id === "tv") this.animated.push({ sprite: s, use: "tv", frames: { off: tex(f.img), on: [tex(tvFrame(0, HOME_STYLE[world.home.kind].wood)), tex(tvFrame(1, HOME_STYLE[world.home.kind].wood))] } });
-        if (f.id === "stove") this.animated.push({ sprite: s, use: "cook", frames: { off: tex(f.img), on: [tex(stoveFrame(0)), tex(stoveFrame(1))] } });
-        if (f.id === "snowman") this.animated.push({ sprite: s, use: "snowman", frames: { off: tex(f.img), on: [tex(gardenSnowman(0)), tex(gardenSnowman(1))] } });
-        if (f.id === "fan") this.animated.push({ sprite: s, use: "fan", frames: { off: tex(f.img), on: [tex(fanFrame(0)), tex(fanFrame(1))] } });
-      }
+      if (id !== "garden") paintRoom(home, id as never, r, season, area, outside, kind);
+      this.furnish(id, r, world, season, dog, ground);
     }
-    paintLamps(town, road.y);
+    paintLamps(town, ROAD.y);
+    this.paintRoad(town.pic, world.weather, outside.phase);
+    this.placeDoors(areas, kind);
+    // What the new home no longer shows need not stay in the graphics memory.
+    const used = new Set([...this.furniture.map((f) => f.texture), ...this.animated.flatMap((a) => [a.frames.off, ...a.frames.on])]);
+    for (const t of old) if (!used.has(t)) forgetTexture(t);
 
-    const lane = town.under;
-    flecked(lane, road, snow ? "#c3ccd4" : "#45464b", snow ? "#dfe7ed" : "#37383d", 0.1);
+    replace(this.town, town.pic.canvas);
+    replace(this.townGlow, town.glow.canvas);
+    replace(this.background, home.pic.canvas);
+    this.onTown(tops);
+  }
+
+  /** Puts the furniture of a room in place: sprites among the people, shadows on the floor, and what is in the way. */
+  private furnish(id: string, r: Rect, world: World, season: string, dog: boolean, ground: CanvasRenderingContext2D): void {
+    const floor = floorOf(id, r);
+    const { kind } = world.home;
+    const { wood, sofa } = HOME_STYLE[kind];
+    const blocks: Block[] = [];
+    this.ceilings.set(id, r.y);
+    this.floors.set(id, { area: { x: r.x + 10, y: floor + 11, w: r.w - 20, h: r.y + r.h - 5 - (floor + 11) }, blocks });
+    const add = (img: HTMLCanvasElement, x: number, base: number, z: number) => {
+      const s = new Sprite(tex(img));
+      s.anchor.set(0.5, 1);
+      s.position.set(x, base + 1);
+      s.zIndex = z;
+      this.people.addChild(s);
+      this.furniture.push(s);
+      return s;
+    };
+    const animate = (sprite: Sprite, use: Animated["use"], off: HTMLCanvasElement, on: HTMLCanvasElement[]) => this.animated.push({ sprite, use, frames: { off: tex(off), on: on.map(tex) } });
+    for (const f of furnitureIn(id as never, r, season, world.weather, kind, world.money.comfort, dog)) {
+      const s = add(f.img, f.x, f.base, f.flat ? 0 : f.front ? f.base - 9 : f.base);
+      if (f.front) {
+        const near = add(f.front, f.x, f.base, f.base);
+        if (f.id === "bed") this.quilts.push(near);
+      }
+      if (!f.flat && f.id !== "snowman") shade(ground, f.x, f.base + 1, widthOf(f.img) * 0.94);
+      // Things against the wall end above the floor people use; the rest stand in the way.
+      if (!f.flat && f.base > floor + FREE_FROM) {
+        const half = widthOf(f.img) / 2 + 4;
+        blocks.push({ left: f.x - half, right: f.x + half, top: f.base - (f.deep ?? Math.min(9, heightOf(f.img) * 0.6)), bottom: f.base + 2, hides: f.base - heightOf(f.img) + 12 });
+      }
+      if (f.id === "windy") this.windy.push(s);
+      if (f.id === "tv") animate(s, "tv", f.img, Array.from({ length: TV_PICTURES }, (_, n) => tvFrame(wood.wood, n)));
+      if (f.id === "stove") animate(s, "cook", f.img, [0, 1].map(stoveFrame));
+      if (f.id === "snowman") animate(s, "snowman", f.img, [snowmanFrame(0), snowmanFrame(1)]);
+      if (f.id === "fan") animate(s, "fan", f.img, [0, 1, 2, 3].map(fanFrame));
+      if (f.id === "table") animate(s, "eat", f.img, MEALS.map((meal) => tableFrame(wood.wood, sofa[0], world.money.comfort ?? "ふつう", meal)));
+    }
+  }
+
+  private paintRoad(lane: CanvasRenderingContext2D, weather: World["weather"], phase: ReturnType<typeof dayPhase>): void {
+    const snow = weather === "雪";
+    flecked(lane, ROAD, snow ? "#c3ccd4" : "#4d4e54", snow ? "#dfe7ed" : "#3f4046", 0.1);
     if (snow) {
       // Two wheel tracks through the snow.
       lane.fillStyle = "#8d959c";
       for (const dy of [-1.8, 3.2]) lane.fillRect(0, this.roadY + dy, VIEW_W, 1.5);
     } else {
       lane.fillStyle = "#f4efe4";
-      for (let x = 4; x < VIEW_W; x += 16) lane.fillRect(x, this.roadY, 8, 0.9);
+      for (let x = 4; x < VIEW_W; x += 16) lane.fillRect(x, this.roadY - 0.4, 8, 0.8);
     }
-    if (["雨", "台風"].includes(world.weather)) {
-      // Puddles that hold the colour of the sky.
-      const [, , , low] = skyColors(outside.phase, world.weather);
-      for (let i = 0; i < 9; i++) {
-        const [x, y, w] = [(i * 91 + 20) % (VIEW_W - 24), road.y + 3 + ((i * 3) % (road.h - 5)), 9 + ((i * 5) % 9)];
-        for (const [dx, dy, size, color] of [[0, 0, 1, mix(low, "#45464b", 0.3)], [-w * 0.08, -0.25, 0.6, mix(low, "#ffffff", 0.25)]] as const) {
-          lane.fillStyle = color;
-          lane.beginPath();
-          lane.ellipse(x + w / 2 + dx, y + dy, (w / 2) * size, 1.25 * size, 0, 0, Math.PI * 2);
-          lane.fill();
-        }
+    if (!["雨", "台風"].includes(weather)) return;
+    // Puddles that hold the colour of the sky.
+    const [, , , low] = skyColors(phase, weather);
+    for (let i = 0; i < 9; i++) {
+      const [x, y, w] = [(i * 91 + 20) % (VIEW_W - 24), ROAD.y + 2.5 + ((i * 3) % (ROAD.h - 4)), 9 + ((i * 5) % 9)];
+      for (const [dx, dy, size, color] of [[0, 0, 1, mix(low, "#45464b", 0.3)], [-w * 0.08, -0.25, 0.6, mix(low, "#ffffff", 0.25)]] as const) {
+        lane.fillStyle = color;
+        lane.beginPath();
+        lane.ellipse(x + w / 2 + dx, y + dy, (w / 2) * size, 1.25 * size, 0, 0, Math.PI * 2);
+        lane.fill();
       }
     }
-    ctx.fillStyle = INK;
-    ctx.fillRect(0, road.y + road.h - 1, VIEW_W, 1);
-    this.placeDoors(areas);
-
-    replace(this.town, town.flat());
-    replace(this.townGlow, town.glow.canvas);
-    replace(this.background, rooms.flat());
   }
 
   private buildSky(): void {
@@ -392,46 +432,48 @@ export class FamilyScene {
     this.lightKey = key;
     const rooms = Object.entries(areas)
       .filter(([id]) => !isTown(id))
-      .map(([id, a]) => ({ id, rect: toPx(a!), lamps: lampsIn(id, toPx(a!), busy(id)) }));
-    replace(
-      this.light,
-      paintLighting({ phase, overcast: overcast(world.weather), rooms, road: toPx({ x: 0, ...ROAD_BAND, w: 100 }), lampXs: LAMP_XS }),
-    );
+      .map(([id, rect]) => ({ id, rect: rect!, lamps: lampsIn(id, rect!, busy(id)) }));
+    const beside = nextDoor(world);
+    const outside = [...(beside ? [nextDoorLight(beside)] : []), ...(areas.garden ? [] : forecourtLights(world.home.kind, YARD))];
+    const { shade, shine } = paintLighting({ phase, overcast: overcast(world.weather), rooms, lampXs: LAMP_XS, outside });
+    replace(this.shade, shade);
+    replace(this.shine, shine);
   }
 
   private syncWeather(world: World): void {
-    const street = toPx({ x: 0, y: TOWN_BAND.y, w: 100, h: TOWN_BAND.h + ROAD_BAND.h });
-    const garden = areasFor(world).garden;
-    this.weather.sync(world.weather, { x: 0, y: 0, w: VIEW_W, h: street.y + street.h }, toPx({ x: 0, ...ROAD_BAND, w: 100 }), garden ? toPx(garden) : null);
+    this.weather.sync(world.weather, { x: 0, y: 0, w: VIEW_W, h: ROAD.y + ROAD.h + 14 }, ROAD, YARD);
   }
 
-  /** One door per home room, on its back wall (a gate for the garden). */
-  private placeDoors(areas: ReturnType<typeof areasFor>): void {
+  /** One door per home room, on its back wall (a gate for the garden), and the front door. */
+  private placeDoors(areas: ReturnType<typeof areasFor>, kind: World["home"]["kind"]): void {
     for (const d of this.doors.values()) d.sprite.destroy();
     this.doors.clear();
+    const hang = (id: string, which: "gate" | "entrance" | "door", x: number, floor: number) => {
+      const { closed, open } = doorTextures(which, kind);
+      const sprite = new Sprite(closed);
+      sprite.anchor.set(0.5, 1);
+      sprite.position.set(x, floor + (which === "gate" ? 1.6 : 0.8));
+      this.doorLayer.addChild(sprite);
+      this.doors.set(id, { sprite, closed, open, foot: { x, y: floor + 4 }, openFor: 0 });
+    };
     for (const id of HOME_ROOMS) {
-      const a = areas[id as keyof typeof areas];
-      if (!a) continue;
-      const r = toPx(a);
-      const wh = wallHeight(r);
-      const gate = id === "garden";
-      const { closed, open } = doorTextures(gate);
-      const x = Math.round(r.x + Math.max(3, r.w * DOOR_AT[id]));
-      const s = new Sprite(closed);
-      s.anchor.set(0.5, 1);
-      s.position.set(x, r.y + wh - (gate ? 2 : 1));
-      this.doorLayer.addChild(s);
-      this.doors.set(id, { sprite: s, closed, open, foot: { x, y: r.y + wh + 3 }, openFor: 0 });
-      if (id === ENTRANCE_ROOM) {
-        const e = entranceTextures();
-        const ex = Math.round(r.x + r.w * ENTRANCE_AT);
-        const es = new Sprite(e.closed);
-        es.anchor.set(0.5, 1);
-        es.position.set(ex, r.y + wh + 2); // the mat lies on the floor
-        this.doorLayer.addChild(es);
-        this.doors.set("entrance", { sprite: es, closed: e.closed, open: e.open, foot: { x: ex, y: r.y + wh + 5 }, openFor: 0 });
-      }
+      const r = areas[id as keyof typeof areas];
+      if (!r) continue;
+      hang(id, id === "garden" ? "gate" : "door", doorX(id, r), floorOf(id, r));
+      if (id === ENTRANCE_ROOM) hang("entrance", "entrance", entranceX(r), floorOf(id, r));
     }
+  }
+
+  /** Turns the hands of the living room clock to the hour of the world. */
+  private setClock(world: World): void {
+    const r = areasFor(world).living;
+    this.hands.clear();
+    if (!r) return;
+    const { x, y, size } = clockAt(r);
+    const minutes = world.minutes % 1440;
+    for (const [turn, long, width] of [[minutes / 720, 0.23, 0.9], [(minutes % 60) / 60, 0.34, 0.6]] as const)
+      this.hands.moveTo(x, y).lineTo(x + Math.sin(turn * Math.PI * 2) * size * long, y - Math.cos(turn * Math.PI * 2) * size * long).stroke({ width, color: 0x2b2018, cap: "round" });
+    this.hands.circle(x, y, 0.7).fill(0xd0392b);
   }
 
   private openDoor(id: string | undefined): void {
@@ -442,14 +484,11 @@ export class FamilyScene {
   /* -------------------------- characters -------------------------- */
 
   private targetOf(m: Member, spot: { x: number; area: string }, areas: ReturnType<typeof areasFor>): { x: number; y: number } {
-    const a = areas[spot.area as keyof typeof areas];
-    if (!a) return { x: VIEW_W / 2, y: this.roadY };
-    const r = toPx(a);
-    const x = (spot.x / 100) * VIEW_W;
-    if (placeOf(m)) return { x, y: r.y + r.h - 5 };
-    const wh = wallHeight(r);
-    const depth = hash(`${m.id}:${m.action}`) * Math.max(0, r.h - wh - 14);
-    return { x, y: r.y + wh + 10 + depth };
+    const r = areas[spot.area as keyof typeof areas];
+    if (!r) return { x: VIEW_W / 2, y: this.roadY };
+    if (placeOf(m)) return { x: spot.x, y: r.y + r.h - 5 };
+    const first = floorOf(spot.area, r) + 11;
+    return { x: spot.x, y: first + hash(`${m.id}:${m.action}`) * Math.max(0, r.y + r.h - 5 - first) };
   }
 
   private syncActors(world: World): void {
@@ -484,7 +523,7 @@ export class FamilyScene {
       const group = `${spot.area}|${shared}|${kind}`;
       const n = seated.get(group) ?? 0;
       seated.set(group, n + 1);
-      const seat = seatFor(spot.area, m.action, n, kind, toPx(box), season);
+      const seat = seatFor(spot.area, m.action, n, kind, box, season, world.home.kind);
       if (!seat) continue;
       // A baby at the heated table sits on a cushion, or only the hair would show above it.
       if (warm && kind === "human" && n < 2 && m.age < 3) seat.y -= 6;
@@ -501,15 +540,14 @@ export class FamilyScene {
       const place = areas[spot.area as keyof typeof areas];
       if (place && goesIn(spot.area, world.minutes)) {
         indoors = target;
-        target = { x: toPx(place).x + toPx(place).w / 2, y: target.y - 4 };
+        target = { x: place.x + place.w / 2, y: target.y - 4 };
       }
-      if (place && strolls(m.action, spot.area)) target.x = strollTo(spot.area, this.clock, hash(m.id), target.x, toPx(place));
+      if (place && strolls(m.action, spot.area)) target.x = strollTo(spot.area, this.clock, hash(m.id), target.x, place);
       let pastime: Pastime = "none";
       if (place && !seat && spot.area === "living" && m.action === "idle" && !isPet(m) && m.role !== "ロボット" && m.age >= 3) {
-        const r = toPx(place);
-        const p = pastimeOf(idlers++, this.clock, r);
+        const p = pastimeOf(idlers++, this.clock, place, hasBooks(world));
         pastime = p.kind;
-        if (pastime !== "none") target = { x: p.x, y: r.y + wallHeight(r) + p.depth };
+        if (pastime !== "none") target = { x: p.x, y: floorOf(spot.area, place) + p.depth };
       }
       const floor = this.floors.get(spot.area);
       if (!seat && floor) {
@@ -518,7 +556,7 @@ export class FamilyScene {
         const partner = m.action === "talk" ? stands.get(m.partnerId ?? "") : undefined;
         if (partner?.area === spot.area) {
           const right = partner.x < floor.area.x + floor.area.w / 2;
-          target = { x: partner.x + (right ? TALK_GAP : -TALK_GAP), y: partner.y };
+          target = { x: partner.x + (right ? 1 : -1) * TALK_GAP * AT_HOME, y: partner.y };
         }
         target = standAt(target, others, floor);
         taken.set(spot.area, [...others, target]);
@@ -555,11 +593,14 @@ export class FamilyScene {
       actor.bubbleText.text = says;
       actor.bubble.visible = !!says;
       if (says) {
-        const w = actor.bubbleText.width + 12;
-        const h = actor.bubbleText.height + 8;
-        actor.bubbleBg.clear().roundRect(0, 0, w, h, 6).fill(0xffffff).stroke({ color: 0x1f1a17, width: 2 });
-        actor.bubbleBg.moveTo(w / 2 - 4, h).lineTo(w / 2, h + 6).lineTo(w / 2 + 4, h).fill(0xffffff);
-        actor.bubbleText.position.set(6, 4);
+        const w = actor.bubbleText.width + 20;
+        const h = actor.bubbleText.height + 12;
+        const shape = (dy: number, fill: { color: number; alpha: number }) =>
+          actor.bubbleBg.roundRect(0, dy, w, h, 11).fill(fill).moveTo(w / 2 - 6, h + dy).quadraticCurveTo(w / 2 - 1, h + dy + 1, w / 2, h + dy + 7).quadraticCurveTo(w / 2 + 1, h + dy + 1, w / 2 + 6, h + dy).fill(fill);
+        actor.bubbleBg.clear();
+        shape(2.5, { color: INK, alpha: 0.28 });
+        shape(0, { color: 0xfffdf8, alpha: 1 });
+        actor.bubbleText.position.set(10, 6);
       }
     }
   }
@@ -592,26 +633,36 @@ export class FamilyScene {
     seat.anchor.set(0.5, 1);
     seat.y = -1;
     seat.visible = false;
-    body.addChild(shadow, seat, s, scarf, hat, prop, umbrella);
+    const bed = bedding("futon", QUILTS[Math.floor(hash(m.id) * QUILTS.length)], "#8a5a2b");
+    const futon = [bed.whole, bed.quilt].map((img) => {
+      const part = new Sprite(tex(img));
+      part.anchor.set(0.5, 1);
+      // Laid so that its pillow is where the head is, at its own size.
+      part.scale.set(1 / AT_HOME);
+      part.position.set(-PILLOW.futon.x / AT_HOME, (PILLOW.futon.up + 1) / AT_HOME);
+      part.visible = false;
+      return part;
+    }) as [Sprite, Sprite];
+    body.addChild(shadow, seat, futon[0], s, scarf, hat, prop, umbrella, futon[1]);
     this.people.addChild(body);
-    const label = new Text({ text: m.name, style: { fontFamily: "BIZ UDGothic, Hiragino Sans, Noto Sans JP, sans-serif", fontSize: 11, fill: 0x1f1a17, fontWeight: "bold", padding: 2 } });
+    const label = new Text({ text: m.name, style: { fontFamily: FONT, fontSize: 12, fill: INK, fontWeight: "600", padding: 2 } });
     label.anchor.set(0.5, 0);
     const labelBg = new Graphics();
     this.ui.addChild(labelBg);
     (label as Text & { bg?: Graphics }).bg = labelBg;
     const bubbleBg = new Graphics();
-    const bubbleText = new Text({ text: "", style: { fontFamily: "BIZ UDGothic, Hiragino Sans, Noto Sans JP, sans-serif", fontSize: 12, fill: 0x1f1a17, wordWrap: true, wordWrapWidth: 170, breakWords: true } });
+    const bubbleText = new Text({ text: "", style: { fontFamily: FONT, fontSize: 13, lineHeight: 19, fill: INK, wordWrap: true, wordWrapWidth: 176, breakWords: true } });
     const bubble = new Container();
     bubble.addChild(bubbleBg, bubbleText);
     bubble.visible = false;
-    const zz = new Text({ text: "Zz", style: { fontFamily: "monospace", fontSize: 13, fill: 0xdfe4ff, stroke: { color: 0x1f1a17, width: 2 }, fontWeight: "bold" } });
+    const zz = new Text({ text: "Zz", style: { fontFamily: FONT, fontSize: 14, fontStyle: "italic", fill: 0xf1efff, stroke: { color: INK, width: 3, join: "round" }, fontWeight: "700", padding: 3 } });
     zz.visible = false;
     this.ui.addChild(label, zz, bubble);
     const cloud = new Sprite();
     cloud.anchor.set(0.5, 1);
     cloud.visible = false;
     this.ui.addChildAt(cloud, 0); // over the evening light, under names and talk
-    return { id: m.id, body, prop, umbrella, scarf, hat, stool: seat, seat: null, indoors: null, pastime: "none", nextParticle: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
+    return { id: m.id, body, prop, umbrella, scarf, hat, stool: seat, futon, seat: null, indoors: null, pastime: "none", nextParticle: 0, nameShift: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
   }
 
   /* -------------------------- per-frame -------------------------- */
@@ -648,6 +699,8 @@ export class FamilyScene {
   private step(dt: number): void {
     if (!this.world) return;
     const S = this.scale;
+    // Names and words keep their size on the screen; only on a phone they shrink with the picture.
+    const letters = Math.min(1, Math.max(0.75, S / 1.8));
     this.clock += dt;
     this.stepScenery(dt);
     for (const c of this.clouds) {
@@ -666,6 +719,7 @@ export class FamilyScene {
     const visit = this.stepVisit(dt);
     const catches = this.stepCatch();
     const bubbles: Rect[] = [];
+    const names: Rect[] = [];
     for (const a of this.actors.values()) {
       a.clock += dt;
       let moving = false;
@@ -754,19 +808,32 @@ export class FamilyScene {
       // Pets keep facing the way they last walked; people turn back to the viewer.
       a.sprite.scale.x = moving || pet || toward ? a.facing : 1;
       a.sprite.tint = this.night && isTown(a.area) && a.y <= this.roadY ? 0x9aa2cc : 0xffffff;
-      // A slow breath while standing still keeps everyone alive.
-      const breathe = settled && pose === "stand" && !pet && Math.sin(a.clock * 2.2) > 0.75 ? 1 : 0;
+      // People at home are closer to us than those in town.
+      const size = isTown(a.here) ? 1 : AT_HOME;
+      const tall = heightOf(frame) * size;
+      // A slow breath while they are still keeps everyone alive.
+      const breath = settled && !asleep ? 1 + Math.sin(a.clock * 2.4) * (pet ? 0.02 : 0.011) : 1;
       // Those at the television laugh at the same moment.
       const laugh = pose === "sit" && m.action === "tv" && a.area === "living" ? laughAt(this.clock) : 0;
       if (laugh && a.clock > a.nextParticle) {
         a.nextParticle = a.clock + 2;
-        this.emit("laugh", a.x, a.y - a.sprite.height - 1);
+        this.emit("laugh", a.x, a.y - tall - 1);
       }
-      a.body.position.set(Math.round(a.x), Math.round(a.y) + breathe - laugh * 1.2);
+      // Small children have a high chair, so that they can see over the table.
+      const lift = pose === "sit" && m.action === "eat" && !a.seat?.stool && !pet ? Math.max(0, Math.min(9, 24 - tall)) : 0;
+      a.body.position.set(a.x, a.y - laugh * 1.2 - lift);
+      a.body.scale.set(size, size * breath);
+      // The head lies with its middle on the pillow.
+      a.sprite.y = asleep && a.seat?.bed ? heightOf(frame) / 2 : 0;
+      for (const part of a.futon) part.visible = asleep && a.seat?.bed === "futon";
+      if (asleep && a.seat?.bed) {
+        const rise = 1 + (1 + Math.sin(a.clock * 1.6)) * 0.018;
+        a.futon[1].scale.y = rise / AT_HOME;
+        for (const q of this.quilts) if (Math.abs(q.zIndex - a.seat.z - 1) < 1 && Math.abs(q.x + PILLOW.bed.x - a.seat.x) < 5) q.scale.y = rise;
+      }
       a.body.zIndex = settled && a.seat ? a.seat.z : a.y;
       a.stool.visible = pose === "sit" && !!a.seat?.stool && m.age >= 3; // babies sit on the floor
       a.shadow.visible = pose === "stand" || a.stool.visible;
-      a.shadow.y = -breathe;
       a.prop.visible = !!carrying && !asleep;
       // In the rain and snow people put up umbrellas in town; children at play do not care, and pets have none.
       a.umbrella.visible = ["雨", "雪"].includes(this.world.weather) && isTown(a.here) && a.member.action !== "play" && !pet;
@@ -802,72 +869,81 @@ export class FamilyScene {
         a.prop.rotation = carrying.motion === "sweep" ? wave * 0.22 : 0;
         if (settled && carrying.particle && a.clock > a.nextParticle) {
           a.nextParticle = a.clock + (carrying.every ?? 1);
-          this.emit(carrying.particle, a.x + a.prop.x + (carrying.aside ?? 0) + (carrying.particle === "water" ? -5 * side : 0), a.y + a.prop.y + (carrying.particle === "dust" || carrying.particle === "swept" ? 8 : -3), side);
+          const [dx, dy] = [(carrying.aside ?? 0) + (carrying.particle === "water" ? -5 * side : 0), carrying.particle === "dust" || carrying.particle === "swept" ? 8 : -3];
+          this.emit(carrying.particle, a.x + (a.prop.x + dx) * size, a.y + (a.prop.y + dy) * size, side);
         }
       }
       if (settled && m.action === "talk" && m.feelings.joy > 60 && a.clock > a.nextParticle) {
         a.nextParticle = a.clock + 2.4;
-        this.emit("heart", a.x + 7, a.y - a.sprite.height + 2);
+        this.emit("heart", a.x + 7, a.y - tall + 2);
       }
       const gone = settled ? a.indoors : null;
       if (gone) a.alpha = Math.max(0, a.alpha - dt * FADE_SPEED);
       else if (!a.fadingOut && a.alpha < 1) a.alpha = Math.min(1, a.alpha + dt * FADE_SPEED);
       a.body.alpha = a.alpha;
       const shown = a.alpha > 0.5;
-      const top = a.y - a.sprite.height;
+      const top = a.y - tall;
       // Keep the name inside the canvas: near the bottom edge it goes above the head instead.
       const tag = gone && !shown ? gone : a;
       const below = (tag.y + 1) * S;
-      const ly = below + a.label.height + 2 > VIEW_H * S ? (a.y - a.sprite.height - 2) * S - a.label.height : below;
-      a.label.position.set(tag.x * S, ly);
-      a.label.scale.set(Math.min(1, Math.max(0.6, S / 4)));
+      const own = below + a.label.height + 2 > VIEW_H * S ? (top - 2) * S - a.label.height : below;
+      a.label.scale.set(letters);
       a.label.visible = (shown || !!gone) && (!asleep || a.id === this.selectedId);
       const bg = (a.label as Text & { bg?: Graphics }).bg!;
       bg.visible = a.label.visible;
       if (bg.visible) {
+        const w = a.label.width + 14 * letters;
+        const h = a.label.height + 3;
+        // Side by side at the table the names would cover each other, so every other one goes a line lower.
+        const x = tag.x * S - w / 2;
+        const clear = (y: number) => y + h < VIEW_H * S && !names.some((o) => x < o.x + o.w && x + w > o.x && y < o.y + o.h && y + h > o.y);
+        const row = [0, 1, 2, -1].map((n) => own + n * (h + 1)).find(clear) ?? own;
+        names.push({ x, y: row, w, h });
+        a.nameShift += (row - own - a.nameShift) * Math.min(1, dt * 10);
         // Drawn only when it changes; every frame just moves it.
-        const w = a.label.width + 8;
-        const h = a.label.height + 2;
         const look = `${w}|${h}|${a.id === this.selectedId}`;
         if (bg.label !== look) {
           bg.label = look;
-          bg.clear().roundRect(-w / 2, 0, w, h, 4).fill({ color: a.id === this.selectedId ? 0xf08a24 : 0xffffff, alpha: 0.9 });
+          bg.clear().roundRect(-w / 2, 1.5, w, h, h / 2).fill({ color: INK, alpha: 0.3 });
+          bg.roundRect(-w / 2, 0, w, h, h / 2).fill({ color: a.id === this.selectedId ? 0xf5963a : 0xfffdf8, alpha: a.id === this.selectedId ? 1 : 0.94 });
         }
-        bg.position.set(tag.x * S, ly - 1);
+        a.label.position.set(tag.x * S, own + a.nameShift);
+        bg.position.set(tag.x * S, own + a.nameShift - 1);
       }
       a.zz.visible = asleep && shown;
       a.bubble.alpha = a.alpha;
       if (asleep) a.zz.position.set((a.x + 4) * S, (top - 6 + Math.sin(a.clock * 2) * 2) * S);
-      a.bubble.scale.set(Math.min(1, Math.max(0.6, S / 4)));
+      a.bubble.scale.set(letters);
       // Clamp the bubble horizontally so it never runs off the canvas.
       // At home it also keeps clear of the room's name in the corner, which lies over the canvas.
       const home = this.floors.get(a.area);
-      const from = home ? (home.area.x - 9) * S + ROOM_NAME_W : 0;
+      const from = home ? (home.area.x - 10) * S + ROOM_NAME_W : 0;
       const wanted = a.x * S - a.bubble.width / 2;
       const bx = Math.min(Math.max(wanted < from && a.x * S > from - ROOM_NAME_W ? from : 0, wanted), VIEW_W * S - a.bubble.width);
       let by = (top - 4) * S - a.bubble.height;
-      // Two talks at once: the later bubble goes above the earlier one.
-      if (a.bubble.visible) {
+      // Two talks at once: the later bubble goes above the earlier one. More would hide the rooms; the log has them all.
+      a.bubble.renderable = bubbles.length < 2;
+      if (a.bubble.visible && a.bubble.renderable) {
         for (const o of bubbles) if (bx < o.x + o.w && bx + a.bubble.width > o.x && by < o.y + o.h && by + a.bubble.height > o.y) by = o.y - a.bubble.height - 2;
         bubbles.push({ x: bx, y: by, w: a.bubble.width, h: a.bubble.height });
       }
       a.bubble.position.set(bx, by);
-      const size = a.mood && shown && !asleep && !a.bubble.visible && a.id !== this.selectedId ? moodSize(a.clock - a.moodFrom) : 0;
-      a.cloud.visible = size > 0;
-      if (size > 0) {
-        const bob = Math.sin(a.clock * 3) > 0 ? 0 : -1;
+      const puff = a.mood && shown && !asleep && !a.bubble.visible && a.id !== this.selectedId ? moodSize(a.clock - a.moodFrom) : 0;
+      a.cloud.visible = puff > 0;
+      if (puff > 0) {
+        const bob = Math.sin(a.clock * 3) * 0.5;
         // Under a low ceiling it sits beside the head, clear of the room's name.
         const ceiling = this.ceilings.get(a.here) ?? 0;
         const low = top - CLOUD_H < ceiling + 1;
         const beside = a.x + 16 > VIEW_W - 8 ? a.x - 16 : a.x + 16;
         const cx = low ? Math.max(beside, from / S + 8) : a.x;
         const cy = low ? Math.max(top + 5, ceiling + CLOUD_H + 2) : top;
-        a.cloud.scale.set(size * S);
-        a.cloud.position.set(Math.round(cx) * S, Math.round(cy + bob) * S);
+        a.cloud.scale.set(puff * S);
+        a.cloud.position.set(cx * S, (cy + bob) * S);
       }
       if (a.id === this.selectedId) {
         this.arrow.visible = true;
-        this.arrow.position.set(Math.round(a.x - 2), Math.round(top - 6 + Math.sin(a.clock * 5)));
+        this.arrow.position.set(a.x - 3.5, top - 5 + Math.sin(a.clock * 4));
       }
     }
     if (!this.selectedId || !this.actors.has(this.selectedId)) this.arrow.visible = false;
@@ -886,7 +962,7 @@ export class FamilyScene {
         continue;
       }
       const used = [...this.actors.values()].some((a) => (f.use === "fan" ? a.here === "living" : a.member.action === f.use && a.path.length === 0));
-      f.sprite.texture = used ? f.frames.on[Math.floor(this.clock * FRAME_RATE[f.use]) % 2] : f.frames.off;
+      f.sprite.texture = used ? f.frames.on[this.pictureOf(f.use)] : f.frames.off;
     }
     this.particles = this.particles.filter((p) => {
       p.life -= dt;
@@ -903,10 +979,14 @@ export class FamilyScene {
     const season = seasonOf(world.minutes);
     if ((season === "春" || season === "秋") && this.clock > this.nextLeaf) {
       this.nextLeaf = this.clock + 0.7;
-      const areas = areasFor(world);
-      const homes = [areas.park && world.home.area !== "海辺の町" ? toPx(areas.park) : null, areas.garden ? toPx(areas.garden) : null].filter((r) => r !== null);
-      const r = homes[Math.floor(Math.random() * homes.length)];
-      if (r) this.emit(season === "春" ? "petal" : "leaf", r.x + Math.random() * (r.w - 30), r.y + r.h - 46 + Math.random() * 10);
+      // They fall from the crowns of the trees: in the park, and in the garden.
+      const { park, garden: yard } = areasFor(world);
+      const crowns = [
+        ...(park && world.home.area !== "海辺の町" ? [{ x: park.x + 4, y: park.y + 28, w: 50 }] : []),
+        ...(yard ? [{ x: yard.x + garden.tree[0] - 22, y: floorOf("garden", yard) + garden.tree[1] - 42, w: 40 }] : []),
+      ];
+      const from = crowns[Math.floor(Math.random() * crowns.length)];
+      if (from) this.emit(season === "春" ? "petal" : "leaf", from.x + Math.random() * from.w, from.y + Math.random() * 14);
     }
     this.cars = this.cars.filter((c) => {
       c.s.x += c.v * dt;
@@ -918,16 +998,25 @@ export class FamilyScene {
     if (this.clock > this.nextCar && this.cars.length < 2 && world.weather !== "台風") {
       this.nextCar = this.clock + (this.night ? 16 : 5) + Math.random() * 8;
       const right = this.cars.length ? this.cars[0].v < 0 : Math.random() < 0.5;
-      const lane = this.roadY + (right ? 1 : 4);
+      const lane = this.roadY + (right ? 0.5 : 4);
       const s = new Sprite(tex(carImage(this.carCount++)));
       s.anchor.set(0.5, 1);
       s.scale.x = right ? 1 : -1;
-      s.position.set(right ? -26 : VIEW_W + 26, Math.round(lane));
+      s.position.set(right ? -26 : VIEW_W + 26, lane);
       s.zIndex = lane;
       s.tint = this.night ? 0x8a92bc : 0xffffff;
       this.people.addChild(s);
       this.cars.push({ s, v: right ? 58 : -58 });
     }
+  }
+
+  /** Which of its pictures a thing in use shows now. */
+  private pictureOf(use: "tv" | "cook" | "fan" | "eat"): number {
+    const { minutes } = this.world!;
+    if (use === "eat") return MEALS.indexOf(mealAt(Math.floor((minutes % 1440) / 60), seasonOf(minutes)));
+    const n = Math.floor(this.clock * FRAME_RATE[use]);
+    if (use === "tv") return (Math.floor(this.clock / PROGRAMME) * 2 + (n % 2)) % TV_PICTURES;
+    return n % (use === "fan" ? 4 : 2);
   }
 
   private emit(kind: ParticleKind, x: number, y: number, side = 1): void {

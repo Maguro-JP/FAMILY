@@ -11,7 +11,7 @@ import sys
 
 from .server import start_server
 from .single import AlreadyRunning, claim
-from .words import DEFAULT_MODEL, EchoWriter, LazyWriter, QwenWriter
+from .words import DEFAULT_MODEL, LazyWriter, NoWriter, QwenWriter
 
 
 def main(argv=None):
@@ -27,7 +27,7 @@ def main(argv=None):
     except AlreadyRunning:
         return say_already_open(window=not args.serve)
 
-    writer = EchoWriter() if args.echo else LazyWriter(lambda: QwenWriter(args.model))
+    writer = NoWriter() if args.echo else LazyWriter(lambda: QwenWriter(args.model))
     server = start_server(writer, args.port)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"AI FAMILY: {url}", flush=True)

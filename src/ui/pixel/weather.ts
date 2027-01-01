@@ -2,7 +2,7 @@
 import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import type { World } from "../../sim/types";
 import { built, type Pen } from "./builder";
-import { VIEW_W, type Rect } from "./scenery";
+import { VIEW_W, type Rect } from "../layout";
 import { tex } from "./textures";
 
 type Weather = World["weather"];

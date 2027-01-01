@@ -5,7 +5,9 @@ import time
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
+from family import app
 from family.server import start_server
 from family.words import EchoWriter, LazyWriter
 from tests.worlds import saved_world
@@ -66,6 +68,15 @@ class ServerTest(unittest.TestCase):
             post(base + "/llm/generate", {"system": "s", "user": "u"})
         self.assertEqual(ctx.exception.code, 503)
 
+    def test_started_without_a_model_the_page_is_left_to_its_own_lines(self):
+        class Started(Exception):
+            pass
+
+        with mock.patch("family.app.claim"), mock.patch("family.app.start_server", side_effect=Started) as start:
+            with self.assertRaises(Started):
+                app.main(["--serve", "--echo"])
+        base = self.serve(start.call_args.args[0])
+        self.assertEqual(json.loads(get(base + "/llm/health")[1]), {"status": "unavailable", "model": None})
 
     def test_world_snapshot_and_lan_watch(self):
         base = self.serve(EchoWriter())
