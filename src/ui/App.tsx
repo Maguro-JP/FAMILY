@@ -1,30 +1,27 @@
-import { SpectacleLayer } from "./SpectacleLayer";
-import type { Spectacle } from "../sim/spectacle";
-import { PixelHouse } from "./pixel/PixelHouse";
-import { ChoiceBanner, GodPanel, LogPanel, MoneyPanel, TodayStrip, type GodActions } from "./Panels";
+import { Download, FastForward, Flower2, Menu as MenuIcon, Newspaper, Pause, Play, Save, Smartphone, Sprout, Undo2, Users, Wallet, Zap } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { generateWorld, isPet, migrateWorld } from "../sim/family";
+import { generateWorld, migrateWorld } from "../sim/family";
 import { createRng, randomSeed } from "../sim/random";
-import { ROOM_LABEL, type LogEntry, type Member, type World } from "../sim/types";
-import { moodLabel } from "../sim/mind";
+import type { LogEntry, World } from "../sim/types";
 import { checkLocalModel, chooseOption, choosePlan, createLocalGenerate, speak, talkToGod, thinkAbout, writeDiary, type Generate } from "../sim/voice";
 import { judgeChoice, obeyGod, runDueOrders, runGodEvent } from "../sim/god";
-import { actionLabel, advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
-import { Portrait } from "./pixel/Portrait";
-import { momentIcon } from "./pixel/moments";
-import { countMoments, digestByYear, digestStory, joinQuiet, newcomers } from "../sim/digest";
+import { advance, applyThought, formatClock, MAX_CATCH_UP_MINUTES, pushLog, tick, type WorldEvent } from "../sim/world";
 import { diaryEntry } from "../sim/diary";
 import { clockStep } from "./clock";
+import { AwayDigest } from "./Digest";
 import { LINKED, linkWarning, nextLink } from "./link";
+import { ChoiceBanner, GodPanel, LogPanel, MoneyPanel, News, TodayStrip, type GodActions } from "./Panels";
+import { Ancestors, FamilyList, MemberCard } from "./People";
+import { loadCast } from "./pixel/people";
+import { PixelHouse } from "./pixel/PixelHouse";
+import { SpectacleLayer } from "./SpectacleLayer";
 import { archiveWorld, browserCopyUnreadable, downloadWorld, loadPreviousWorld, loadSavedWorld, loadWorld, saveWorld, swapWithPrevious } from "./storage";
-
-const WEATHER_ICON: Record<World["weather"], string> = { 晴れ: "☀", くもり: "☁", 雨: "☂", 雪: "❄", 台風: "🌀", 猛暑: "🔥" };
-
+import { Ask, Menu, TopBar, type Question } from "./TopBar";
 
 /** Each tick advances 1 simulated minute. The standard pace is 1 real second = 1 minute. */
 const SPEEDS = [
-  { label: "1秒=1分", ms: 1000 },
-  { label: "早送り×10", ms: 100 },
+  { label: "ふつう", icon: <Play size={15} aria-hidden />, note: "1秒で1分進みます", ms: 1000 },
+  { label: "10倍", icon: <FastForward size={15} aria-hidden />, note: "1秒で10分進みます", ms: 100 },
 ];
 
 /**
@@ -34,7 +31,15 @@ const SPEEDS = [
 const viewerKey = new URLSearchParams(location.search).get("k");
 
 export default function App() {
+  // The people are illustrations; nobody is shown before their pictures are in.
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => void loadCast().finally(() => setDrawn(true)), []);
+  if (!drawn) return <Waiting>家族を呼んでいます…</Waiting>;
   return viewerKey ? <Viewer viewKey={viewerKey} /> : <Loader />;
+}
+
+function Waiting({ children }: { children: ReactNode }) {
+  return <p className="waiting">{children}</p>;
 }
 
 /**
@@ -53,7 +58,7 @@ function Loader() {
     }, setUnreadable);
   }, []);
   if (unreadable) throw unreadable; // the rescue screen offers the backups instead of replacing the family
-  if (!initial) return <p className="viewer-wait">家族を呼んでいます…</p>;
+  if (!initial) return <Waiting>家族を呼んでいます…</Waiting>;
   return <Host initial={initial} />;
 }
 
@@ -75,6 +80,7 @@ function Host({ initial }: { initial: World }) {
   const [paused, setPaused] = useState(false);
   const [model, setModel] = useState<string | null>(null);
   const [lanUrl, setLanUrl] = useState<string | null>(null);
+  const [question, setQuestion] = useState<Question | null>(null);
   const rng = useMemo(() => createRng(randomSeed()), []);
   const worldRef = useRef(world);
   worldRef.current = world;
@@ -266,23 +272,34 @@ function Host({ initial }: { initial: World }) {
   };
 
   const startNewFamily = async () => {
-    if (!confirm("いまの家族は「ひとつ前の家族」として保存され、ファイルにもバックアップを残してから新しい家族が生まれます。よろしいですか？")) return;
-    if (!(await archiveWorld(world))) {
+    if (!(await archiveWorld(worldRef.current))) {
       return setNotice({ text: "いまの家族をファイルに残せなかったので、新しい家族は始めていません。", retry: startNewFamily });
     }
     await saveNow(); // a named backup of the current family before it is replaced
     setWorld(generateWorld(randomSeed()));
   };
 
-  const restorePrevious = async () => {
+  const askNewFamily = () =>
+    setQuestion({
+      title: "新しい家族を始めますか",
+      text: `いまの${worldRef.current.familyName}家は「ひとつ前の家族」として残り、いつでも戻せます。ファイルにもバックアップを残します。`,
+      yes: "新しい家族を始める",
+      onYes: startNewFamily,
+    });
+
+  const askPrevious = async () => {
     const previous = await loadPreviousWorld();
-    if (!previous) return alert("ひとつ前の家族はまだいません。");
-    if (!confirm(`${previous.familyName}家に戻します。いまの家族とは入れ替わります（いまの家族が「ひとつ前」になります）。`)) return;
-    const onDisk = await swapWithPrevious(worldRef.current, previous);
-    setWorld(previous);
-    if (!onDisk) {
-      setNotice({ text: "入れ替えた家族をファイルに保存できませんでした。このブラウザには控えています。", retry: saveNow });
-    }
+    if (!previous) return setNotice({ text: "ひとつ前の家族はまだいません。新しい家族を始めると、いまの家族がここに残ります。" });
+    setQuestion({
+      title: `${previous.familyName}家に戻しますか`,
+      text: `いまの${worldRef.current.familyName}家とは入れ替わり、${worldRef.current.familyName}家が「ひとつ前の家族」になります。`,
+      yes: `${previous.familyName}家に戻す`,
+      onYes: async () => {
+        const onDisk = await swapWithPrevious(worldRef.current, previous);
+        setWorld(previous);
+        if (!onDisk) setNotice({ text: "入れ替えた家族をファイルに保存できませんでした。このブラウザには控えています。", retry: saveNow });
+      },
+    });
   };
 
   const toggleLan = async () => {
@@ -305,7 +322,8 @@ function Host({ initial }: { initial: World }) {
 
   return (
     <>
-    <CatchUpPanel state={catchUp} members={world.members} />
+    {(catchUp.running || catchUp.digest) && <AwayDigest {...catchUp} members={world.members} onClose={catchUp.close} />}
+    {question && <Ask question={question} onClose={() => setQuestion(null)} />}
     {warning && (
       <div className="link-warning" role="alert">
         <span>{warning}</span>
@@ -340,40 +358,62 @@ function Host({ initial }: { initial: World }) {
           }
         },
       }}
-      header={
+      controls={
         <>
-          <div className="controls">
-            <button onClick={() => setPaused((p) => !p)}>{paused ? "▶ 再開" : "❚❚ 一時停止"}</button>
+          <div className="pace" role="group" aria-label="時間の進み方">
+            <button className={paused ? "on" : ""} aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
+              <Pause size={15} aria-hidden /> {paused ? "止めています" : "止める"}
+            </button>
             {SPEEDS.map((s, i) => (
-              <button key={s.label} className={i === speed ? "on" : ""} onClick={() => setSpeed(i)}>
-                {s.label}
+              <button
+                key={s.label}
+                className={!paused && i === speed ? "on" : ""}
+                aria-pressed={!paused && i === speed}
+                title={s.note}
+                onClick={() => {
+                  setSpeed(i);
+                  setPaused(false);
+                }}
+              >
+                {s.icon} {s.label}
               </button>
             ))}
           </div>
-          <div className={`model ${model ? "live" : ""}`} title="Qwen の読み込みが終わると言葉を書きます">
-            {model ? `言葉: ${model}` : "言葉: 定型文（Qwen 未接続）"}
-          </div>
+          <button onClick={saveNow}>
+            <Save size={16} aria-hidden /> 保存
+          </button>
+          <Menu
+            label={
+              <>
+                <MenuIcon size={16} aria-hidden /> メニュー
+              </>
+            }
+            items={[
+              { icon: <Smartphone size={18} aria-hidden />, label: lanUrl ? "スマホへの公開を止める" : "スマホで見る", note: lanUrl ? "スマホの画面は見られなくなります" : "同じ Wi-Fi のスマホから見守れます", onPick: toggleLan },
+              { icon: <Download size={18} aria-hidden />, label: "家族を書き出す", note: "記録をファイルで受け取ります", onPick: () => downloadWorld(worldRef.current) },
+              { icon: <Undo2 size={18} aria-hidden />, label: "ひとつ前の家族に戻す", note: "いまの家族と入れ替えます", onPick: askPrevious },
+              { icon: <Sprout size={18} aria-hidden />, label: "新しい家族を始める", note: "家族も家も、おまかせで決まります", danger: true, onPick: askNewFamily },
+            ]}
+            foot={
+              <>
+                <span className={`voice ${model ? "live" : ""}`}>言葉: {model ?? "定型文（Qwen の準備ができると替わります）"}</span>
+                <span>種: {world.seed}</span>
+              </>
+            }
+          />
         </>
       }
-      footer={
-        <>
-          <div className="manage">
-            <button className="primary" onClick={saveNow}>
-              💾 保存
-            </button>
-            <button onClick={toggleLan}>{lanUrl ? "スマホへの公開を止める" : "📱 スマホで見る"}</button>
-            <button onClick={() => downloadWorld(world)}>家族を書き出す</button>
-            <button onClick={restorePrevious}>ひとつ前の家族に戻す</button>
-            <button className="danger" onClick={startNewFamily}>
-              新しい家族（ランダム）
-            </button>
-          </div>
-          {lanUrl && (
-            <p className="lan">
-              同じ Wi-Fi のスマホで次の番地を開くと、見るだけの画面が出ます: <code>{lanUrl}</code>
+      aside={
+        lanUrl && (
+          <section className="panel lan" aria-label="スマホで見る">
+            <Smartphone size={20} aria-hidden />
+            <p>
+              同じ Wi-Fi のスマホで、この番地を開いてください。
+              <code>{lanUrl}</code>
             </p>
-          )}
-        </>
+            <button onClick={toggleLan}>止める</button>
+          </section>
+        )
       }
     />
     </>
@@ -444,117 +484,6 @@ function useCatchUp(worldRef: React.RefObject<World>, setWorld: React.Dispatch<R
   return { running, progress, awayMinutes, digest, start, close: () => setDigest(null) };
 }
 
-function describeAway(minutes: number): string {
-  const days = Math.floor(minutes / 1440);
-  const years = Math.floor(days / 4);
-  if (years > 0) return `${years}年と${days % 4}季節`;
-  if (days > 0) return `${days}季節と${Math.floor((minutes % 1440) / 60)}時間`;
-  return `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
-}
-
-function CatchUpPanel({ state, members }: { state: CatchUpState; members: Member[] }) {
-  if (!state.running && !state.digest) return null;
-  return (
-    <div className="overlay" role="dialog" aria-label="留守のあいだのできごと">
-      <div className="digest">
-        <h2>留守のあいだに {describeAway(state.awayMinutes)} が過ぎました</h2>
-        {state.running ? (
-          <>
-            <p>早回ししています… {Math.round(state.progress * 100)}%</p>
-            <div className="track">
-              <div className="fill" style={{ width: `${state.progress * 100}%` }} />
-            </div>
-          </>
-        ) : (
-          <>
-            <DigestFamily entries={state.digest!} members={members} />
-            {state.digest!.length === 0 ? (
-              <p>大きなできごとはありませんでした。いつもどおりの毎日でした。</p>
-            ) : (
-              <DigestYears entries={state.digest!} members={members} />
-            )}
-            <button onClick={state.close}>見守りに戻る</button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-const MOMENT_LABEL: Partial<Record<string, string>> = { birth: "誕生", death: "お別れ", wedding: "結婚", move: "住まい", career: "仕事", fortune: "幸運", quake: "地震" };
-
-/** The faces of the family as it is now, with the ones who joined while away marked. */
-function DigestFamily({ entries, members }: { entries: LogEntry[]; members: Member[] }) {
-  const fresh = newcomers(entries, members);
-  return (
-    <ul className="digest-family" aria-label="いまの家族">
-      {members.map((m) => (
-        <li key={m.id} className={fresh.has(m.id) ? "fresh" : undefined}>
-          <Portrait member={m} crop="head" scale={2.6} />
-          {fresh.has(m.id) && <b>新しい家族</b>}
-          <span>{m.name}</span>
-          <small>{m.age}歳</small>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Moments without a scene of their own still get a picture. */
-const iconFor = (entry: LogEntry, kind: Spectacle["kind"] | null) => momentIcon(kind ?? (/結婚して家を出ました/.test(entry.text) ? "wedding" : "move"));
-
-/** Big moments up front, year by year; everyday happenings are folded away. */
-function DigestYears({ entries, members }: { entries: LogEntry[]; members: Member[] }) {
-  const years = digestByYear(entries);
-  const counts = countMoments(years);
-  const story = digestStory(years);
-  return (
-    <>
-      {story.length > 0 && <p className="digest-story">{story.join("")}</p>}
-      {counts.length > 0 && (
-        <div className="digest-counts">
-          {counts.map(([kind, n]) => (
-            <span key={kind}>
-              <img src={momentIcon(kind)} alt="" /> {MOMENT_LABEL[kind]} <b>{n}</b>
-            </span>
-          ))}
-        </div>
-      )}
-      {joinQuiet(years).map((y) => (
-        <section key={y.year} className="digest-year">
-          <h3>{y.until > y.year ? `${y.year}〜${y.until}年目` : `${y.year}年目`}</h3>
-          {y.big.length === 0 && <p className="quiet">大きなできごとのない、おだやかな{y.until > y.year ? "日々" : "年"}でした。</p>}
-          <ul>
-            {y.big.map(({ entry, kind }, i) => (
-              <li key={i}>
-                <img src={iconFor(entry, kind)} alt="" />
-                <span>
-                  <time>{formatClock(entry.at).replace(/^\d+年目 /, "")}</time>
-                  {entry.text}
-                </span>
-                {members
-                  .filter((m) => m.id === entry.memberId)
-                  .map((m) => (
-                    <Portrait key={m.id} member={m} crop="head" scale={1.6} />
-                  ))}
-              </li>
-            ))}
-          </ul>
-          {y.small.length + y.lessons > 0 && (
-            <details>
-              <summary>日々のこと（{y.small.length + y.lessons}件）</summary>
-              {y.small.map((e, i) => (
-                <p key={i}>{e.text}</p>
-              ))}
-              {y.lessons > 0 && <p>家族どうしで {y.lessons}回、知っていることを教え合いました。</p>}
-            </details>
-          )}
-        </section>
-      ))}
-    </>
-  );
-}
-
 function Viewer({ viewKey }: { viewKey: string }) {
   const [world, setWorld] = useState<World | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -576,7 +505,7 @@ function Viewer({ viewKey }: { viewKey: string }) {
     const id = setInterval(load, 2000);
     return () => clearInterval(id);
   }, [viewKey]);
-  if (!world) return <p className="viewer-wait">{error ?? "読み込んでいます…"}</p>;
+  if (!world) return <Waiting>{error ?? "家族を呼んでいます…"}</Waiting>;
   return (
     <>
       {error && (
@@ -584,74 +513,58 @@ function Viewer({ viewKey }: { viewKey: string }) {
           <span>{error}最後に見えたのは {formatClock(world.minutes)} です。</span>
         </div>
       )}
-      <WorldView world={world} header={<div className="model">見守り表示</div>} />
+      <WorldView world={world} />
     </>
   );
 }
 
-function WorldView({ world, hold, header, footer, god }: { world: World; hold?: boolean; header?: ReactNode; footer?: ReactNode; god?: GodActions }) {
+type Tab = "family" | "money" | "news" | "ancestors" | "god";
+
+function WorldView({ world, hold, controls, aside, god }: { world: World; hold?: boolean; controls?: ReactNode; aside?: ReactNode; god?: GodActions }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"family" | "ancestors" | "news" | "money" | "god">("family");
+  const [tab, setTab] = useState<Tab>("family");
   const selected = world.members.find((m) => m.id === selectedId) ?? null;
-  const generation = Math.max(1, ...world.members.filter((m) => !isPet(m) && m.role !== "ロボット").map((m) => m.generation));
+  const tabs: { id: Tab; label: string; icon: ReactNode; body: () => ReactNode }[] = [
+    { id: "family", label: "家族", icon: <Users size={18} aria-hidden />, body: () => <FamilyList world={world} onSelect={setSelectedId} /> },
+    { id: "money", label: "家計", icon: <Wallet size={18} aria-hidden />, body: () => <MoneyPanel world={world} /> },
+    { id: "news", label: "ニュース", icon: <Newspaper size={18} aria-hidden />, body: () => <News world={world} /> },
+    { id: "ancestors", label: "ご先祖さま", icon: <Flower2 size={18} aria-hidden />, body: () => <Ancestors world={world} /> },
+  ];
+  if (god) tabs.push({ id: "god", label: "神さま", icon: <Zap size={18} aria-hidden />, body: () => <GodPanel world={world} god={god} /> });
 
   return (
     <div className="app">
       <SpectacleLayer world={world} hold={hold} />
-      <header className="top">
-        <h1>
-          <span className="brand">AI FAMILY</span> {world.familyName}家 <small>{generation}代目</small>
-        </h1>
-        <div className="clock">
-          {formatClock(world.minutes)} <span className="weather">{WEATHER_ICON[world.weather]} {world.weather}</span>
-          <span className={`purse ${world.money.savings < 0 ? "minus" : ""}`} title="貯金">💰 {world.money.savings.toLocaleString()}万円</span>
-        </div>
-        {header}
-      </header>
-
-      <div className="day-progress" aria-hidden>
-        <div style={{ width: `${((world.minutes % 1440) / 1440) * 100}%` }} />
-      </div>
+      <TopBar world={world}>{controls}</TopBar>
       <main className="main">
         <div className="stage">
-          <ChoiceBanner world={world} />
-          <PixelHouse world={world} selectedId={selectedId} onSelect={(id) => setSelectedId((cur) => (id === cur ? null : id))} />
+          <div className="scene">
+            <PixelHouse world={world} selectedId={selectedId} onSelect={(id) => setSelectedId((cur) => (id === cur ? null : id))} />
+            <ChoiceBanner world={world} />
+          </div>
           <TodayStrip world={world} />
         </div>
 
         <aside className="side">
+          {aside}
           {selected ? (
-            <MemberCard member={selected} world={world} onClose={() => setSelectedId(null)} />
+            <MemberCard key={selected.id} member={selected} world={world} onSelect={setSelectedId} onClose={() => setSelectedId(null)} />
           ) : (
-            <div className="card">
-              <div className="tabs">
-                <button className={tab === "family" ? "on" : ""} onClick={() => setTab("family")}>
-                  家族（{world.members.length}）
-                </button>
-                <button className={tab === "ancestors" ? "on" : ""} onClick={() => setTab("ancestors")}>
-                  ご先祖さま（{world.ancestors.length}）
-                </button>
-                <button className={tab === "news" ? "on" : ""} onClick={() => setTab("news")}>
-                  ニュース
-                </button>
-                <button className={tab === "money" ? "on" : ""} onClick={() => setTab("money")}>
-                  家計
-                </button>
-                {god && (
-                  <button className={`god-tab ${tab === "god" ? "on" : ""}`} onClick={() => setTab("god")}>
-                    ⚡神さま
+            <section className="panel tabbed">
+              <div className="tabs" role="tablist" aria-label="家のこと">
+                {tabs.map((t) => (
+                  <button key={t.id} role="tab" aria-selected={tab === t.id} className={`${t.id}-tab ${tab === t.id ? "on" : ""}`} onClick={() => setTab(t.id)}>
+                    {t.icon}
+                    {t.label}
                   </button>
-                )}
+                ))}
               </div>
-              {tab === "family" && <FamilyList world={world} onSelect={setSelectedId} />}
-              {tab === "ancestors" && <Ancestors world={world} />}
-              {tab === "news" && <News world={world} />}
-              {tab === "money" && <MoneyPanel world={world} />}
-              {tab === "god" && god && <GodPanel world={world} god={god} />}
-            </div>
+              <div className="tab-body" key={tab}>
+                {tabs.find((t) => t.id === tab)!.body()}
+              </div>
+            </section>
           )}
           <LogPanel world={world} />
-          {footer}
         </aside>
       </main>
     </div>
@@ -671,167 +584,4 @@ function withLog(world: World, entry: World["log"][number]): World {
   const next = structuredClone(world);
   pushLog(next, entry);
   return next;
-}
-
-function FamilyList({ world, onSelect }: { world: World; onSelect: (id: string) => void }) {
-  return (
-    <>
-      <ul className="family">
-        {world.members.map((m) => (
-          <li key={m.id}>
-            <button onClick={() => onSelect(m.id)}>
-              <Portrait member={m} crop="head" scale={2} />
-              <span>
-                {m.name}（{m.role}・{m.age}歳）
-                <span className="doing">
-                  {actionLabel(m.action, world.minutes)}・{moodLabel(m.feelings)}
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="seed">種: {world.seed}</p>
-    </>
-  );
-}
-
-function News({ world }: { world: World }) {
-  if (world.news.length === 0) return <p className="empty">毎晩19時にテレビでニュースが流れます。</p>;
-  return (
-    <ul className="ancestors">
-      {[...world.news].reverse().map((n, i) => (
-        <li key={i}>
-          <span className={`news-kind ${n.kind === "実際" ? "real" : ""}`}>{n.kind === "実際" ? "実際" : "世界"}</span> {formatClock(n.at)}　{n.title}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Ancestors({ world }: { world: World }) {
-  if (world.ancestors.length === 0) return <p className="empty">まだいません。</p>;
-  return (
-    <ul className="ancestors">
-      {[...world.ancestors].reverse().map((a) => (
-        <li key={a.id}>
-          {a.name}（{a.role}）{a.bornYear}年〜{a.diedYear}年・享年{a.ageAtDeath}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-const NEED_LABEL = { hunger: "満腹", energy: "体力", fun: "楽しさ", social: "人恋しさ充足" } as const;
-const FEELING_LABEL = { joy: "喜び", sorrow: "悲しみ", worry: "不安" } as const;
-const TRAIT_LABEL = { sociable: "社交的", tidy: "几帳面", curious: "好奇心" } as const;
-
-function MemberCard({ member, world, onClose }: { member: Member; world: World; onClose: () => void }) {
-  const nameOf = (id: string) =>
-    world.members.find((m) => m.id === id)?.name ?? world.ancestors.find((a) => a.id === id)?.name ?? "家を出た人";
-  const spouse = member.spouseId ? nameOf(member.spouseId) : null;
-  const children = world.members.filter((m) => m.parentIds.includes(member.id));
-  return (
-    <div className="card member">
-      <button className="close" onClick={onClose} aria-label="閉じる">
-        ×
-      </button>
-      <div className="member-head">
-        <Portrait member={member} crop="body" scale={4} />
-        <div>
-          <h2>
-            {member.name}（{member.role}・{member.age}歳）
-          </h2>
-          <p>
-            いま: {actionLabel(member.action, world.minutes)}（{ROOM_LABEL[member.room]}）
-          </p>
-          <p>
-            趣味: {member.hobby}（腕前 {Math.floor(member.skill / 10)}段）
-          </p>
-          {member.parentIds.length > 0 && <p>親: {member.parentIds.map(nameOf).join("・")}</p>}
-          {spouse && <p>配偶者: {spouse}</p>}
-          {children.length > 0 && <p>子: {children.map((c) => c.name).join("・")}</p>}
-        </div>
-      </div>
-      {member.persona.tone !== "鳴き声" && (
-        <>
-          <h3>人柄</h3>
-          <p className="persona">
-            一人称「{member.persona.firstPerson}」・{member.persona.tone}
-            <br />
-            大切にしていること: {member.persona.values.join("、")}
-            {member.persona.dream && (
-              <>
-                <br />夢: {member.persona.dream}
-              </>
-            )}
-            {member.intent && (
-              <>
-                <br />
-                今日やりたいこと: {member.intent.label}
-              </>
-            )}
-          </p>
-          {member.persona.memories.length > 0 && (
-            <ul className="mind">
-              {[...member.persona.memories].reverse().slice(0, 4).map((x, i) => (
-                <li key={i}>
-                  <span className="src">思い出</span> {x.text}
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-      <h3>気持ち: {moodLabel(member.feelings)}</h3>
-      {(Object.keys(FEELING_LABEL) as (keyof typeof FEELING_LABEL)[]).map((k) => (
-        <Bar key={k} label={FEELING_LABEL[k]} value={member.feelings[k]} kind={k} />
-      ))}
-      <h3>体の調子{member.sickDays > 0 ? "（風邪ぎみ）" : ""}</h3>
-      {(Object.keys(NEED_LABEL) as (keyof typeof NEED_LABEL)[]).map((k) => (
-        <Bar key={k} label={NEED_LABEL[k]} value={member.needs[k]} />
-      ))}
-      {member.thoughts.length > 0 && (
-        <>
-          <h3>考えていること</h3>
-          <ul className="mind">
-            {[...member.thoughts].reverse().slice(0, 4).map((t, i) => (
-              <li key={i}>「{t.text}」</li>
-            ))}
-          </ul>
-        </>
-      )}
-      {member.knowledge.length > 0 && (
-        <>
-          <h3>知っていること（{member.knowledge.length}）</h3>
-          <ul className="mind">
-            {[...member.knowledge].reverse().slice(0, 6).map((k, i) => (
-              <li key={i}>
-                <span className="src">{k.from ? `${k.from}から` : k.source}</span> {k.text}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <div className="traits">
-        {(Object.keys(TRAIT_LABEL) as (keyof typeof TRAIT_LABEL)[]).map((k) => (
-          <span key={k}>
-            {TRAIT_LABEL[k]} {Math.round(member.personality[k] * 10)}/10
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Bar({ label, value, kind }: { label: string; value: number; kind?: string }) {
-  const tone = kind ? `feel-${kind}` : value < 25 ? "low" : "";
-  return (
-    <div className="bar">
-      <span>{label}</span>
-      <div className="track">
-        <div className={`fill ${tone}`} style={{ width: `${value}%` }} />
-      </div>
-    </div>
-  );
 }

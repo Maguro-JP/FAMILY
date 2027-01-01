@@ -1,7 +1,7 @@
 /** Neighbours, their dogs and birds: life in the town that is only for show and never part of the world's rules. */
 import { Container, Sprite, type Texture } from "pixi.js";
 import type { Look, World } from "../../sim/types";
-import { dayPhase } from "../layout";
+import { dayPhase, VIEW_W } from "../layout";
 import { seasonOf } from "../../sim/lifecycle";
 import { heightOf, tone } from "./art";
 import { browOf, neckOf } from "./people";
@@ -9,7 +9,6 @@ import { scarfOf, wrap } from "./scarf";
 import { HAT_ANCHOR, hatsOut, putOn, strawHat, wearsHat } from "./strawhat";
 import { built } from "./builder";
 import { framesFor, type CharacterFrames, type Person } from "./characters";
-import { VIEW_W } from "./scenery";
 import { overcast, townLight } from "./sky";
 import { tex } from "./textures";
 
