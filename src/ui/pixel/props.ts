@@ -44,6 +44,14 @@ const bowl = once(() => built(6, 4, (px) => {
   px.shape([[0, 1.2], [6, 1.2], [5.2, 3], [4, 3.7], [2, 3.7], [0.8, 3]], "#e8452c");
   px.round(1.9, 3.4, 2.2, 0.6, 0.2, "#c43a24");
 }));
+/** A bowl for mixing, with a wooden spoon standing in it. */
+const mixing = once(() => built(8, 7, (px) => {
+  px.line([[4.8, 3.4], [6.9, 0.5]], 0.8, "#b07a45");
+  px.oval(3.8, 3.4, 3.4, 1, "#dfe6ea");
+  px.oval(3.8, 3.5, 2.8, 0.7, "#f2c14e");
+  px.shape([[0.3, 3.6], [7.3, 3.6], [6.7, 5.6], [5.4, 6.8], [2.2, 6.8], [0.9, 5.6]], "#f4f7f8");
+  px.shape([[0.5, 4.5], [7.1, 4.5], [6.8, 5.2], [0.8, 5.2]], "#4a90c2");
+}));
 const riceBall = once(() => built(6, 5, (px) => {
   px.shape([[3, 0], [3.7, 0.3], [5.9, 4], [5.4, 5], [0.6, 5], [0.1, 4], [2.3, 0.3]], "#ffffff");
   px.round(1.9, 2.9, 2.2, 2.1, 0.2, "#2f3a33");
@@ -106,6 +114,8 @@ export function heldFor(action: ActionId | "lunch", season = ""): Held | null {
   switch (action) {
     case "cook":
       return { img: pan(), dx: 9, dy: -11, motion: "toss", particle: "steam", every: 0.35, aside: 1 };
+    case "help":
+      return { img: mixing(), dx: 0, dy: -7, motion: "bounce" };
     case "clean":
       return { img: broom(), dx: 8, dy: -8, motion: "sweep", particle: "dust", every: 0.4 };
     case "hobby":

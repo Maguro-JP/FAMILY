@@ -108,6 +108,7 @@ export type ActionId =
   | "sleep"
   | "eat"
   | "cook"
+  | "help"
   | "talk"
   | "hobby"
   | "tv"
@@ -168,6 +169,8 @@ export interface Member {
   strolled?: number;
   /** The day this member last made a snowman. */
   snowman?: number;
+  /** The day this member last helped with the cooking. */
+  helped?: number;
   /** How often the member has cleaned on that day. */
   cleaned?: { day: number; times: number };
   /** Latest short line shown in a speech bubble. */

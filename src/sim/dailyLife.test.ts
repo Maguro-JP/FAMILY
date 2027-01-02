@@ -131,4 +131,21 @@ describe("毎日の暮らし", () => {
     expect(score({})).toBeUndefined();
     expect(score({ minutes: world.minutes + 1440 })).toBeGreaterThan(0);
   });
+
+  it("料理を手伝うのは、だれかが料理をしているあいだだけで、1 日に 1 回", () => {
+    const world = generateWorld(1);
+    const [cook, child] = world.members.filter((m) => !isPet(m) && m.role !== "ロボット");
+    Object.assign(child, { age: 8, sickDays: 0, job: undefined, helped: undefined });
+    world.minutes = 18 * 60 + 10;
+    for (const m of world.members) Object.assign(m, { action: "idle", remaining: 60, partnerId: undefined });
+    expect(scoreActions(world, child).help).toBeUndefined();
+    Object.assign(cook, { action: "cook", room: "kitchen" });
+    expect(scoreActions(world, child).help).toBeGreaterThan(0);
+    expect(scoreActions({ ...world }, { ...child, helped: dayOf(world.minutes) }).help).toBeUndefined();
+    Object.assign(child, { action: "help", room: "kitchen" });
+    const helper = () => tick(world, createRng(1), 1).world.members.find((m) => m.id === child.id)!;
+    expect(helper().action).toBe("help");
+    cook.action = "tv";
+    expect(helper().action).not.toBe("help");
+  });
 });
