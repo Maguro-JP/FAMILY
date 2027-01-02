@@ -86,7 +86,7 @@ export function nextDoor(world: World): Rect | null {
 export const floorOf = (area: string, r: Rect): number => r.y + (area === "garden" ? FENCE_H : WALL_H);
 
 /** Where in a room each action happens (0..1 across the room), so people walk to the bed, table or TV. */
-const SPOT: Partial<Record<ActionId, number>> = { sleep: 0.2, rest: 0.2, eat: 0.3, cook: 0.15, tv: 0.6, hobby: 0.45, garden: 0.35, splash: 0.74, snowman: 0.74 };
+const SPOT: Partial<Record<ActionId, number>> = { sleep: 0.2, rest: 0.2, eat: 0.3, cook: 0.15, help: 0.3, tv: 0.6, hobby: 0.45, garden: 0.35, splash: 0.74, snowman: 0.74 };
 /** A person with a little air around them. People at home are drawn larger than those far away in town. */
 const PERSON = 19;
 export const AT_HOME = 1.18;

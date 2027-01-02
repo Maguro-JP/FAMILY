@@ -103,6 +103,8 @@ interface Actor {
   nextParticle: number;
   /** How far the name has moved up or down, in canvas pixels, to keep clear of a neighbour's. */
   nameShift: number;
+  /** How far the name has moved aside, to lie clear of the others. */
+  nameAside: number;
 }
 
 /** Covers for a night on the floor: everyone has their own. */
@@ -662,7 +664,7 @@ export class FamilyScene {
     cloud.anchor.set(0.5, 1);
     cloud.visible = false;
     this.ui.addChildAt(cloud, 0); // over the evening light, under names and talk
-    return { id: m.id, body, prop, umbrella, scarf, hat, stool: seat, futon, seat: null, indoors: null, pastime: "none", nextParticle: 0, nameShift: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
+    return { id: m.id, body, prop, umbrella, scarf, hat, stool: seat, futon, seat: null, indoors: null, pastime: "none", nextParticle: 0, nameShift: 0, nameAside: 0, sprite: s, shadow, label, bubble, bubbleText, bubbleBg, zz, cloud, moodFrom: 0, x: at.x, y: at.y, path: [], alpha: 1, fadingOut: false, facing: 1, heading: "walk", area: "", here: "", frames, member: m, clock: Math.random() * 3, blinkAt: 2 + Math.random() * 3, speakUntil: 0 };
   }
 
   /* -------------------------- per-frame -------------------------- */
@@ -895,10 +897,16 @@ export class FamilyScene {
         const w = a.label.width + 14 * letters;
         const h = a.label.height + 3;
         // Side by side at the table the names would cover each other, so every other one goes a line lower.
-        const x = tag.x * S - w / 2;
-        const clear = (y: number) => y + h < VIEW_H * S && !names.some((o) => x < o.x + o.w && x + w > o.x && y < o.y + o.h && y + h > o.y);
-        const row = [0, 1, 2, -1].map((n) => own + n * (h + 1)).find(clear) ?? own;
-        names.push({ x, y: row, w, h });
+        // On a phone the names are large for the map: when no line is free, one goes half its width aside.
+        const mid = tag.x * S;
+        const clear = ({ x, y }: { x: number; y: number }) => x >= 0 && x + w <= VIEW_W * S && y + h < VIEW_H * S && !names.some((o) => x < o.x + o.w && x + w > o.x && y < o.y + o.h && y + h > o.y);
+        const at = (aside: number, line: number) => ({ x: mid - w / 2 + aside * w, y: own + line * (h + 1) });
+        // Upwards, over the faces, only as a last resort.
+        const places = [...[0, -0.5, 0.5, -0.9, 0.9].flatMap((aside) => [0, 1, 2].map((line) => at(aside, line))), at(0, -1)];
+        const place = places.find(clear) ?? places[0];
+        names.push({ ...place, w, h });
+        const row = place.y;
+        a.nameAside += (place.x + w / 2 - mid - a.nameAside) * Math.min(1, dt * 10);
         a.nameShift += (row - own - a.nameShift) * Math.min(1, dt * 10);
         // Drawn only when it changes; every frame just moves it.
         const look = `${w}|${h}|${a.id === this.selectedId}`;
@@ -907,8 +915,8 @@ export class FamilyScene {
           bg.clear().roundRect(-w / 2, 1.5, w, h, h / 2).fill({ color: INK, alpha: 0.3 });
           bg.roundRect(-w / 2, 0, w, h, h / 2).fill({ color: a.id === this.selectedId ? 0xf5963a : 0xfffdf8, alpha: a.id === this.selectedId ? 1 : 0.94 });
         }
-        a.label.position.set(tag.x * S, own + a.nameShift);
-        bg.position.set(tag.x * S, own + a.nameShift - 1);
+        a.label.position.set(tag.x * S + a.nameAside, own + a.nameShift);
+        bg.position.set(tag.x * S + a.nameAside, own + a.nameShift - 1);
       }
       a.zz.visible = asleep && shown;
       a.bubble.alpha = a.alpha;

@@ -327,6 +327,8 @@ export function seatFor(room: string, action: ActionId, n: number, kind: "human"
   }
   if (kind === "pet") return action === "eat" ? seat([-12 - n * 18, 31], "stand") : null;
   if (action === "cook") return seat([kitchen.stove[0] + 2 + n * 23, 11], "stand");
+  // At the end of the table away from the stove, so that nobody hides the cook.
+  if (action === "help") return seat([[kitchen.table[0] + 32, 29], [kitchen.table[0] + 51, 25], [kitchen.table[0] + 46, 36]][n % 3] as Spot, "stand");
   if (action === "eat") {
     const [x] = kitchen.table;
     if (n < 3) return seat([x + [-13, 13, 0][n], kitchen.chairDepth + 2], "sit");

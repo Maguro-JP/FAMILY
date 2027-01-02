@@ -8,7 +8,7 @@ import { seatFor } from "./furniture";
 const homes = (["アパート", "マンション", "一戸建て", "二世帯住宅", "古民家"] as const).map((kind) => areasFor({ ...generateWorld(5), home: makeHome(kind, "郊外", 0) }));
 /** The room `id` in every kind of home that has one. */
 const roomsOf = (id: RoomId): Rect[] => homes.flatMap((areas) => areas[id as keyof typeof areas] ?? []);
-const uses: [RoomId, ActionId][] = [["bedroom", "sleep"], ["kids", "sleep"], ["kitchen", "eat"], ["living", "tv"]];
+const uses: [RoomId, ActionId][] = [["bedroom", "sleep"], ["kids", "sleep"], ["kitchen", "eat"], ["kitchen", "help"], ["living", "tv"]];
 
 describe("家具の席", () => {
   it.each(uses)("%s で %s をする3人は、別々の席で部屋の中に収まる", (room, action) => {
