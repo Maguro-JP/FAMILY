@@ -1,5 +1,5 @@
 import {
-  Baby, Banknote, BedDouble, Bell, Briefcase, Brush, Cake, Cloud, CloudRain, CloudSnow, Coffee, CookingPot, DoorOpen, Flower, Flower2,
+  Baby, Banknote, BedDouble, Bell, Briefcase, Brush, Cake, Cloud, CloudRain, CloudSnow, Coffee, CookingPot, Soup, DoorOpen, Flower, Flower2,
   Footprints, Gem, Gift, GraduationCap, House, Lightbulb, type LucideIcon, Mail, MessageCircle, Moon, Newspaper, NotebookPen, Palette, Pill,
   Receipt, Shovel, ShoppingBag, Snowflake, Star, Sun, Thermometer, ThermometerSun, Ticket, Tornado, ToyBrick, TrainFront, TriangleAlert, Tv,
   Users, Utensils, Waves, Zap,
@@ -10,7 +10,7 @@ import type { ActionId, LogEntry, World } from "../sim/types";
 const WEATHER: Record<World["weather"], LucideIcon> = { 晴れ: Sun, くもり: Cloud, 雨: CloudRain, 雪: CloudSnow, 台風: Tornado, 猛暑: ThermometerSun };
 
 const ACTION: Record<ActionId, LucideIcon> = {
-  sleep: Moon, eat: Utensils, cook: CookingPot, talk: MessageCircle, hobby: Palette, tv: Tv, clean: Brush, garden: Shovel, work: Briefcase,
+  sleep: Moon, eat: Utensils, cook: CookingPot, help: Soup, talk: MessageCircle, hobby: Palette, tv: Tv, clean: Brush, garden: Shovel, work: Briefcase,
   school: GraduationCap, walk: Footprints, rest: BedDouble, outing: TrainFront, shop: ShoppingBag, play: ToyBrick, splash: Waves, snowman: Snowflake,
   friends: Users, idle: Coffee,
 };

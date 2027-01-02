@@ -26,6 +26,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   sleep: { label: "眠っている", room: (m) => (isChild(m) ? "kids" : m.role === "ロボット" ? "living" : "bedroom"), minutes: [60, 120], effect: { energy: 0.35, hunger: 0.05 } },
   eat: { label: "ごはんを食べている", room: () => "kitchen", minutes: [20, 30], effect: { hunger: 2.5, social: 0.3 } },
   cook: { label: "料理をしている", room: () => "kitchen", minutes: [30, 45], effect: { fun: 0.3 } },
+  help: { label: "料理を手伝っている", room: () => "kitchen", minutes: [25, 40], effect: { fun: 1.0, social: 1.0 } },
   talk: { label: "おしゃべりしている", room: () => "living", minutes: [10, 25], effect: { social: 2.0, fun: 0.4 } },
   hobby: { label: "趣味に夢中", room: (m) => (isChild(m) ? "kids" : m.age >= 18 ? "study" : "living"), minutes: [30, 60], effect: { fun: 1.2 } },
   tv: { label: "テレビを見ている", room: () => "living", minutes: [20, 40], effect: { fun: 0.8 } },
@@ -68,6 +69,11 @@ export function hourOf(minutes: number): number {
 
 export function dayOf(minutes: number): number {
   return Math.floor(minutes / 1440) + 1;
+}
+
+/** Whoever in the family is cooking, for a child who would like to help. */
+export function cookFor(world: Pick<World, "members">, child: Member): Member | undefined {
+  return world.members.find((m) => m.id !== child.id && m.action === "cook");
 }
 
 /** The paddling pool is out in the garden on summer days without rain. */
@@ -155,7 +161,7 @@ function tickInPlace(next: World, rng: Rng, step: number, events: WorldEvent[]):
     member.remaining -= step;
   }
   for (const member of next.members) {
-    if (member.remaining <= 0 || (member.action === "splash" && !poolIsOut(next)) || (member.action === "snowman" && !snowLies(next))) startNextAction(next, member, rng, events);
+    if (member.remaining <= 0 || (member.action === "splash" && !poolIsOut(next)) || (member.action === "snowman" && !snowLies(next)) || (member.action === "help" && !cookFor(next, member))) startNextAction(next, member, rng, events);
   }
 
   // One diary per day, written at 22:00 by a member chosen in turn.
@@ -231,6 +237,11 @@ function startNextAction(world: World, member: Member, rng: Rng, events: WorldEv
   }
   if (action === "work" || action === "school" || action === "shop" || action === "friends") member.attended = { ...member.attended, [action]: dayOf(world.minutes) };
   if (action === "snowman") member.snowman = dayOf(world.minutes);
+  if (action === "help") {
+    member.helped = dayOf(world.minutes);
+    // Both enjoy it, and it takes the edge off a bad day.
+    for (const m of [member, cookFor(world, member)]) if (m) feel(m, { joy: 8, worry: -3 });
+  }
   if (action === "walk" && !isPet(member)) member.strolled = dayOf(world.minutes);
   if (action === "clean") {
     const day = dayOf(world.minutes);
@@ -333,6 +344,8 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
   if ((isWorker(member) || member.role === "ロボット") && [6, 11, 18].includes(hour)) scores.cook = 70;
   if (isWorker(member) && member.job?.income !== 0 && weekday && hour >= 8 && hour < 10 && member.attended?.work !== dayOf(world.minutes)) scores.work = 110;
   if (isChild(member) && weekday && hour >= 7 && hour < 9 && member.attended?.school !== dayOf(world.minutes)) scores.school = 110;
+  // A child helps whoever is cooking, once a day, and sociable ones more readily.
+  if (isHuman(member) && member.age >= 5 && member.age <= 12 && member.helped !== dayOf(world.minutes) && cookFor(world, member)) scores.help = (100 - fun) * 0.5 + p.sociable * 20 + 40;
   // Life outside the house: shopping, the park, friends, walks.
   const today = dayOf(world.minutes);
   const daytime = hour >= 9 && hour < 18;
@@ -384,7 +397,7 @@ export function scoreActions(world: World, member: Member): Partial<Record<Actio
 }
 
 /** Talking would cut these short. */
-const NOT_NOW: ActionId[] = ["sleep", "talk", "eat", "cook", "rest"];
+const NOT_NOW: ActionId[] = ["sleep", "talk", "eat", "cook", "help", "rest"];
 
 function findTalkPartner(world: World, member: Member, rng: Rng): Member | undefined {
   const candidates = world.members.filter(
